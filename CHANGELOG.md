@@ -6,6 +6,7 @@ What changed in each release of the Eternity suite, newest first. Every addon sh
 
 ### Added
 - Bags: the tooltip of supply crates and writs shows what handing them in gives (money, items, Merchant's Favor and reputation), as the game says it once their quest has been seen, with an option to turn it off.
+- Bags: the tooltip of a crafting writ shows the item its quest will ask for and, beside it, the recipe that makes it (reagents, how many you have, profession and skill) and the item's own tooltip, for every writ from the first time (an option, on by default).
 
 ### Fixed
 - Range: out of combat it failed with "table index is nil" on every refresh (the duel and follow distances have no spell).

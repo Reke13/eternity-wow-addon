@@ -83,6 +83,7 @@ local Module = {
     locks = Locks,
     viewer = ns.Viewer,
     supplies = ns.Supplies,
+    writs = ns.Writs,
     rewards = ns.Rewards,
     L = L,
 }

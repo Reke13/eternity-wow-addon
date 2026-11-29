@@ -347,6 +347,22 @@
       ]
     },
     {
+      "id": "writs",
+      "label": { "enUS": "Writs", "esES": "Libranzas" },
+      "options": [
+        {
+          "id": "enabled",
+          "type": "toggle",
+          "default": true,
+          "label": { "enUS": "Item each writ's quest asks for", "esES": "Objeto que pide la misión de cada libranza" },
+          "description": {
+            "enUS": "In the tooltip of the crafting writs: the item their quest will ask for and, beside it, the recipe that makes it (reagents, profession and skill) and the item's own tooltip.",
+            "esES": "En el tooltip de las libranzas: el objeto que pedirá su misión y, al lado, la receta que lo fabrica (reactivos, profesión y habilidad) y el tooltip del propio objeto."
+          }
+        }
+      ]
+    },
+    {
       "id": "rewards",
       "label": { "enUS": "Crate and writ rewards", "esES": "Recompensas de cajones y libranzas" },
       "options": [

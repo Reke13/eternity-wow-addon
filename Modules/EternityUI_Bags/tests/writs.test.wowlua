@@ -1,0 +1,319 @@
+-- Crafting writs: their tooltip names the item their quest asks for, with the recipe that makes it
+-- and the item's own tooltip beside it.
+import test, expect from "wowlua:test"
+
+local NAME = "EternityUI_Bags"
+local WRIT = 264079 -- Craftsman's Writ: Heavy Mithril Axe
+local AXE = 7941 -- Heavy Mithril Axe
+local RECIPE = 9993 -- the Blacksmithing recipe that makes it
+local MITHRIL_BAR, SOLID_STONE = 3860, 7966
+local BLACKSMITHING = 164
+local WRIT_NAME = "Libranza del artesano: hacha de mitril pesado"
+local RECIPE_LINK = "|cffffd000|Henchant:9993|h[Herrería: Hacha pesada de mitril]|h|r"
+
+local function module()
+    return EternityUI:GetModule(NAME)
+end
+
+local function L()
+    return module().L
+end
+
+-- A tooltip that keeps its lines.
+local function fakeTip()
+    local tip = { lines = {} }
+    function tip:AddLine(text)
+        self.lines[#self.lines + 1] = text
+    end
+    function tip:AddDoubleLine(left)
+        self.lines[#self.lines + 1] = left
+    end
+    return tip
+end
+
+local function has(tip, text)
+    for _, line in ipairs(tip.lines) do
+        if type(line) == "string" and line:find(text, 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
+-- The lines a real tooltip shows.
+local function shows(tip, text)
+    local name = tip:GetName()
+    for i = 1, tip:NumLines() do
+        local line = _G[name .. "TextLeft" .. i]:GetText()
+        if type(line) == "string" and line:find(text, 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
+local function writData(id, name)
+    return { id = id or WRIT, lines = { { leftText = name or WRIT_NAME }, { leftText = "Este objeto inicia una misión" } } }
+end
+
+-- Runs `run` with nothing saved, and optionally without the generated table (what's learned in
+-- game alone), then puts everything back.
+local function isolated(run, withoutTable)
+    local writs = module().writs
+    local db = module().inventory:Bind()
+    local before, savedRecipes, axe = writs.data, db.recipes, db.items[AXE]
+    db.recipes = {}
+    if withoutTable then
+        writs.data = { writs = {}, recipes = {}, professions = {} }
+    end
+    local ok, err = pcall(run, writs, db)
+    writs.data, db.recipes, db.items[AXE] = before, savedRecipes, axe
+    writs.HideItem()
+    GameTooltip:Hide()
+    if not ok then
+        error(err, 0)
+    end
+end
+
+local function hoverWrit(id, name)
+    GameTooltip:SetOwner(UIParent, "ANCHOR_NONE")
+    GameTooltip:AddLine(name or WRIT_NAME)
+    GameTooltip:Show()
+    module().inventory:OnTooltipItem(GameTooltip, writData(id, name))
+end
+
+-- The generated table ----------------------------------------------------------------------
+
+@test("the generated table knows the writ, its item and the recipe that makes it")
+local function generated()
+    local data = module().writs.data
+    expect(data.writs[WRIT]).toBe(AXE)
+    local recipe = data.recipes[RECIPE]
+    expect(recipe.item).toBe(AXE)
+    expect(recipe.skill).toBe(BLACKSMITHING)
+    expect(recipe.orange).toBe(210)
+    expect(recipe.reagents[1]).toBe(MITHRIL_BAR)
+    expect(recipe.reagents[2]).toBe(12)
+    expect(data.professions[BLACKSMITHING].esES).toBe("Herrería")
+end
+
+@test("a known writ gives its item and recipe from the first hover, with nothing saved")
+local function fromTable()
+    isolated(function(writs)
+        local isWrit, name, id, recipe = writs.Target(WRIT, writData())
+        expect(isWrit).toBe(true)
+        expect(name).toBe(nil)
+        expect(id).toBe(AXE)
+        expect(recipe.id).toBe(RECIPE)
+        expect(recipe.skill).toBe(BLACKSMITHING)
+        expect(#recipe.reagents).toBe(4)
+        expect(recipe.reagents[3].item).toBe(SOLID_STONE)
+        expect(recipe.reagents[3].count).toBe(1)
+        local tip = fakeTip()
+        module().inventory:OnTooltipItem(tip, writData())
+        expect(has(tip, L().WRIT_TITLE)).toBe(true)
+        expect(has(tip, module().supplies.MaterialText(AXE))).toBe(true)
+        expect(has(tip, L().WRIT_NO_RECIPE)).toBe(false)
+        expect(has(tip, L().WRIT_UNSEEN)).toBe(false)
+    end)
+end
+
+@test("a recipe the game showed adds its link and what it needs to the table's")
+local function merged()
+    isolated(function(writs)
+        writs.Recipes()[AXE] = { id = RECIPE, link = RECIPE_LINK, needs = { "Yunque" }, reagents = {} }
+        local recipe = writs.RecipeFor(AXE)
+        expect(recipe.link).toBe(RECIPE_LINK)
+        expect(recipe.needs[1]).toBe("Yunque")
+        expect(#recipe.reagents).toBe(4)
+    end)
+end
+
+@test("the recipe's tooltip and the item's open beside the writ's, one after the other")
+local function both()
+    isolated(function(writs)
+        hoverWrit()
+        expect(writs.owner).toBe(GameTooltip)
+        expect(writs.shownKey).toBe(RECIPE .. ":" .. AXE)
+        expect(writs.itemSide:IsShown()).toBe(true)
+        -- Named as other addons (Auctionator's prices) expect an addon's item tooltips to be.
+        expect(writs.itemSide:GetName():find("^NotGameTooltip") ~= nil).toBe(true)
+        expect(writs.side:GetName():find("^NotGameTooltip") ~= nil).toBe(true)
+        if writs.side:IsShown() then
+            -- The recipe's: its profession is there, from the link or added.
+            local profession = writs.ProfessionName(BLACKSMITHING)
+            expect(shows(writs.side, profession)).toBe(true)
+            local _, anchor = writs.itemSide:GetPoint(1)
+            expect(anchor).toBe(writs.side)
+        end
+        GameTooltip:Hide()
+        expect(writs.side:IsShown()).toBe(false)
+        expect(writs.itemSide:IsShown()).toBe(false)
+        expect(writs.owner).toBe(nil)
+    end)
+end
+
+@test("another item in the same tooltip closes the tooltips beside")
+local function moveOn()
+    isolated(function(writs)
+        hoverWrit()
+        expect(writs.itemSide:IsShown()).toBe(true)
+        module().inventory:OnTooltipItem(GameTooltip, { id = 6948, lines = { { leftText = "Piedra de hogar" } } })
+        expect(writs.side:IsShown()).toBe(false)
+        expect(writs.itemSide:IsShown()).toBe(false)
+    end)
+end
+
+@test("the recipe lines list each reagent with how many you have, the profession and skill, once")
+local function recipeLines()
+    local writs = module().writs
+    module().inventory:Bind().items[MITHRIL_BAR] = { name = "Barra de mitril" }
+    local side = CreateFrame("GameTooltip", "EternityUIBagsWritTestTooltip", UIParent, "GameTooltipTemplate")
+    side:SetOwner(UIParent, "ANCHOR_NONE")
+    side:AddLine("Herrería: Hacha pesada de mitril")
+    local recipe = {
+        id = RECIPE,
+        skill = BLACKSMITHING,
+        orange = 210,
+        reagents = { { item = MITHRIL_BAR, count = 12 } },
+        needs = { "Yunque" },
+    }
+    writs.AddRecipeLines(side, recipe)
+    expect(shows(side, L().RECIPE_REAGENTS)).toBe(true)
+    expect(shows(side, L().RECIPE_SKILL:format(writs.ProfessionName(BLACKSMITHING), 210))).toBe(true)
+    expect(shows(side, L().RECIPE_NEEDS:format("Yunque"))).toBe(true)
+    -- Already there (the link showed them): not added again.
+    local count = side:NumLines()
+    writs.AddRecipeLines(side, recipe)
+    expect(side:NumLines()).toBe(count)
+    side:Hide()
+end
+
+@test("a writ whose item no recipe makes shows the item's tooltip alone")
+local function noRecipe()
+    isolated(function(writs)
+        local eelWrit = 22622 -- Craftsman's Writ - Stonescale Eel: fished, not crafted
+        local eel = writs.data.writs[eelWrit]
+        expect(eel ~= nil).toBe(true)
+        local _, _, id, recipe = writs.Target(eelWrit)
+        expect(id).toBe(eel)
+        expect(recipe).toBe(nil)
+        local tip = fakeTip()
+        module().inventory:OnTooltipItem(tip, { id = eelWrit })
+        expect(has(tip, L().WRIT_NO_RECIPE)).toBe(false)
+        hoverWrit(eelWrit, "Craftsman's Writ - Stonescale Eel")
+        expect(writs.shownKey).toBe("0:" .. eel)
+        expect(writs.side:IsShown()).toBe(false)
+        expect(writs.itemSide:IsShown()).toBe(true)
+    end)
+end
+
+-- What's learned in game, for writs the table lacks ---------------------------------------
+
+@test("a writ's name gives the item its quest asks for; sealed writs and other items give nothing")
+local function names()
+    local writs = module().writs
+    expect(writs.TargetName(WRIT_NAME)).toBe("hacha de mitril pesado")
+    expect(writs.TargetName("Craftsman's Writ: Heavy Mithril Axe")).toBe("Heavy Mithril Axe")
+    expect(writs.TargetName("Craftsman's Writ - Runecloth Bag")).toBe("Runecloth Bag")
+    expect(writs.TargetName("|cff0070ddLibranza del experto: tubo de torio|r")).toBe("tubo de torio")
+    expect(writs.TargetName("Libranza del artesano sellada")).toBe(nil)
+    expect(writs.TargetName("Sealed Craftsman's Writ")).toBe(nil)
+    expect(writs.TargetName("Cajón saqueado: lingotes de aprendiz")).toBe(nil)
+    expect(writs.TargetName(nil)).toBe(nil)
+end
+
+@test("without the table, the item is found by name among the items the bags remember")
+local function remembered()
+    isolated(function(writs, db)
+        db.items[AXE] = { name = "Hacha de mitril pesado", icon = 132400 }
+        local isWrit, name, id, recipe = writs.Target(WRIT, writData())
+        expect(isWrit).toBe(true)
+        expect(name).toBe("hacha de mitril pesado")
+        expect(id).toBe(AXE)
+        expect(recipe).toBe(nil)
+        local tip = fakeTip()
+        module().inventory:OnTooltipItem(tip, writData())
+        expect(has(tip, L().WRIT_NO_RECIPE)).toBe(true)
+    end, true)
+end
+
+@test("without the table, an item not seen yet shows its name and how to get it known")
+local function unseen()
+    isolated(function()
+        local tip = fakeTip()
+        module().inventory:OnTooltipItem(tip, writData(WRIT, "Libranza del artesano: martillo imaginario"))
+        expect(has(tip, "martillo imaginario")).toBe(true)
+        expect(has(tip, L().WRIT_UNSEEN)).toBe(true)
+    end, true)
+end
+
+-- The open profession, as C_TradeSkillUI answers it: one recipe that makes the axe, one dummy.
+local function fakeTS()
+    return {
+        GetAllRecipeIDs = function()
+            return { RECIPE, 1 }
+        end,
+        GetRecipeInfo = function(id)
+            if id == 1 then
+                return { recipeID = 1, isDummyRecipe = true }
+            end
+            return {
+                recipeID = id,
+                name = "Hacha pesada de mitril",
+                learned = true,
+                hyperlink = "|cnIQ2:|Hitem:7941::::::::55:1491:::1:3524::::::|h[Hacha de mitril pesado]|h|r",
+            }
+        end,
+        GetRecipeSchematic = function()
+            return {
+                outputItemID = AXE,
+                reagentSlotSchematics = {
+                    { reagentType = 1, quantityRequired = 12, reagents = { { itemID = MITHRIL_BAR } } },
+                    { reagentType = 1, quantityRequired = 1, reagents = { { itemID = SOLID_STONE } } },
+                },
+            }
+        end,
+        GetRecipeRequirements = function()
+            return { { name = "Yunque", met = true }, { name = "Martillo de herrero", met = true } }
+        end,
+        GetRecipeLink = function()
+            return RECIPE_LINK
+        end,
+    }
+end
+
+@test("an open profession's recipes are saved by the item they make and found by the writ's name")
+local function scan()
+    isolated(function(writs)
+        local before = writs.TS
+        writs.TS = fakeTS()
+        local saved = writs.ScanRecipes()
+        writs.TS = before
+        expect(saved).toBe(1)
+        local recipe = writs.Recipes()[AXE]
+        expect(recipe.id).toBe(RECIPE)
+        expect(recipe.name).toBe("Hacha de mitril pesado")
+        expect(recipe.link).toBe(RECIPE_LINK)
+        expect(recipe.reagents[1].count).toBe(12)
+        expect(recipe.needs[1]).toBe("Yunque")
+        expect(writs.Recipes()[1]).toBe(nil)
+        local _, _, id, found = writs.Target(WRIT, writData())
+        expect(id).toBe(AXE)
+        expect(found.id).toBe(RECIPE)
+    end, true)
+end
+
+@test("the option turns the writ lines and the tooltips beside off")
+local function option()
+    isolated(function(writs)
+        local store = EternityUI.store
+        store:Set(NAME, "writs.enabled", false)
+        local tip = fakeTip()
+        module().inventory:OnTooltipItem(tip, writData())
+        expect(has(tip, L().WRIT_TITLE)).toBe(false)
+        hoverWrit()
+        expect(writs.itemSide == nil or not writs.itemSide:IsShown()).toBe(true)
+        store:Set(NAME, "writs.enabled", true)
+    end)
+end

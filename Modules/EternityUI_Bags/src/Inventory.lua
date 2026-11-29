@@ -955,6 +955,12 @@ function Inventory:OnTooltipItem(tip, data)
     if opt("supplies.enabled") then
         ns.Supplies.AddLines(tip, id, data)
     end
+    -- A crafting writ: the item its quest asks for, and its recipe's and its own tooltip beside it.
+    if opt("writs.enabled") then
+        ns.Writs.AddLines(tip, id, data)
+    else
+        ns.Writs.Forget(tip)
+    end
     -- A supply crate or a writ: what handing it in gives.
     if opt("rewards.enabled") then
         ns.Rewards.AddLines(tip, id, data)
@@ -1048,6 +1054,7 @@ function Inventory:InstallHooks()
             self:OnTooltipItem(tip, data)
         end)
     end
+    ns.Writs.Install()
     -- What's attached is read right after SendMail, before Blizzard empties the form.
     if _G.SendMail then
         hooksecurefunc("SendMail", function(recipient)
@@ -1084,5 +1091,6 @@ end
 
 function Inventory:Stop()
     self.running = false
+    ns.Writs.HideItem()
     ns.Rewards.active = false
 end

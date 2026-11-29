@@ -7,6 +7,7 @@
 ---@field Inventory EternityUIBagsInventory what every character carries (Inventory.lua)
 ---@field Locks EternityUIBagsLocks locked slots and the sort around them (Locks.lua)
 ---@field Supplies EternityUIBagsSupplies supply crates: their material and who has it (Supplies.lua)
+---@field Writs EternityUIBagsWrits crafting writs: the item their quest asks for (Writs.lua)
 ---@field Rewards EternityUIBagsRewards what a crate or a writ gives when handed in (Rewards.lua)
 ---@field Taint table /etbags taint, the blocked item use diagnostic (Taint.lua)
 
@@ -76,6 +77,13 @@ local strings = {
         SHIFT_LINK = "Shift-click to link it",
         SUPPLY_TITLE = "Supply crate: what you have",
         SUPPLY_ENOUGH = "(enough for %d)",
+        WRIT_TITLE = "Its quest asks for:",
+        WRIT_UNSEEN = "Not seen yet: open the profession that makes it once to show its recipe.",
+        WRIT_NO_RECIPE = "Open the profession that makes it once to show its recipe.",
+        RECIPE_REAGENTS = "Reagents (you have / it needs):",
+        RECIPE_NEEDS = "Requires: %s",
+        RECIPE_SKILL = "Requires %s (%d)",
+        RECIPE_PROFESSION = "Requires %s",
         REWARD_TITLE = "Handing it in gives:",
         REWARD_REPUTATION = "+%d reputation with %s",
         REWARD_NO_REPUTATION = "Reputation: known once you hand one in.",
@@ -151,6 +159,13 @@ local strings = {
         SHIFT_LINK = "Mayús-clic para enlazarlo",
         SUPPLY_TITLE = "Cajón de suministros: lo que tienes",
         SUPPLY_ENOUGH = "(da para %d)",
+        WRIT_TITLE = "Su misión pide:",
+        WRIT_UNSEEN = "Aún sin ver: abre una vez la profesión que lo fabrica para ver su receta.",
+        WRIT_NO_RECIPE = "Abre una vez la profesión que lo fabrica para ver su receta.",
+        RECIPE_REAGENTS = "Reactivos (tienes / pide):",
+        RECIPE_NEEDS = "Requiere: %s",
+        RECIPE_SKILL = "Requiere %s (%d)",
+        RECIPE_PROFESSION = "Requiere %s",
         REWARD_TITLE = "Al entregarlo da:",
         REWARD_REPUTATION = "+%d de reputación con %s",
         REWARD_NO_REPUTATION = "Reputación: se sabrá cuando entregues uno.",
