@@ -7,6 +7,7 @@
 ---@field Inventory EternityUIBagsInventory what every character carries (Inventory.lua)
 ---@field Locks EternityUIBagsLocks locked slots and the sort around them (Locks.lua)
 ---@field Supplies EternityUIBagsSupplies supply crates: their material and who has it (Supplies.lua)
+---@field Rewards EternityUIBagsRewards what a crate or a writ gives when handed in (Rewards.lua)
 ---@field Taint table /etbags taint, the blocked item use diagnostic (Taint.lua)
 
 ---@type string, EternityUIBagsNamespace
@@ -75,6 +76,12 @@ local strings = {
         SHIFT_LINK = "Shift-click to link it",
         SUPPLY_TITLE = "Supply crate: what you have",
         SUPPLY_ENOUGH = "(enough for %d)",
+        REWARD_TITLE = "Handing it in gives:",
+        REWARD_REPUTATION = "+%d reputation with %s",
+        REWARD_NO_REPUTATION = "Reputation: known once you hand one in.",
+        REWARD_UNKNOWN = "Not seen yet: known once you open its quest or hand it in.",
+        REWARD_UNKNOWN_CRATE = "Not seen yet: known once you fill a crate like this one and open its quest or hand it in.",
+        CURRENCY_N = "Currency %d",
         ITEM_N = "Item %d",
         TAINT_HOVER = "Eternity Bags: put the mouse on the item within %d seconds.",
         TAINT_NO_BUTTON = "Eternity Bags: the mouse wasn't on a bag item.",
@@ -144,6 +151,12 @@ local strings = {
         SHIFT_LINK = "Mayús-clic para enlazarlo",
         SUPPLY_TITLE = "Cajón de suministros: lo que tienes",
         SUPPLY_ENOUGH = "(da para %d)",
+        REWARD_TITLE = "Al entregarlo da:",
+        REWARD_REPUTATION = "+%d de reputación con %s",
+        REWARD_NO_REPUTATION = "Reputación: se sabrá cuando entregues uno.",
+        REWARD_UNKNOWN = "Aún sin ver: se sabrá cuando abras su misión o la entregues.",
+        REWARD_UNKNOWN_CRATE = "Aún sin ver: se sabrá cuando llenes un cajón como este y abras su misión o la entregues.",
+        CURRENCY_N = "Moneda %d",
         ITEM_N = "Objeto %d",
         TAINT_HOVER = "Eternity Bags: pon el ratón sobre el objeto en %d segundos.",
         TAINT_NO_BUTTON = "Eternity Bags: el ratón no estaba sobre un objeto de las bolsas.",

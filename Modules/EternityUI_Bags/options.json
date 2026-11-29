@@ -347,6 +347,22 @@
       ]
     },
     {
+      "id": "rewards",
+      "label": { "enUS": "Crate and writ rewards", "esES": "Recompensas de cajones y libranzas" },
+      "options": [
+        {
+          "id": "enabled",
+          "type": "toggle",
+          "default": true,
+          "label": { "enUS": "What handing in each crate or writ gives", "esES": "Lo que da entregar cada cajón o libranza" },
+          "description": {
+            "enUS": "In the tooltip of the supply crates, the writs and any item that starts a quest: the money, items, currencies (Merchant's Favor) and reputation its quest gives. The game says it once the quest has been seen: the reputation is saved the first time you hand one in, and an empty crate learns its reward when you fill one.",
+            "esES": "En el tooltip de los cajones de suministros, las libranzas y cualquier objeto que empiece una misión: el dinero, los objetos, las monedas (Favor de mercader) y la reputación que da su misión. El juego lo dice una vez vista la misión: la reputación se guarda la primera vez que entregas uno, y un cajón vacío aprende su recompensa cuando llenas uno."
+          }
+        }
+      ]
+    },
+    {
       "id": "slots",
       "tab": "appearance",
       "label": { "enUS": "Slots", "esES": "Huecos" },

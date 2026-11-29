@@ -955,6 +955,10 @@ function Inventory:OnTooltipItem(tip, data)
     if opt("supplies.enabled") then
         ns.Supplies.AddLines(tip, id, data)
     end
+    -- A supply crate or a writ: what handing it in gives.
+    if opt("rewards.enabled") then
+        ns.Rewards.AddLines(tip, id, data)
+    end
     if opt("tooltip.enabled") and modifierHeld() then
         self:AddLines(tip, id)
     end
@@ -1025,11 +1029,13 @@ function Inventory:OnEvent(event)
         self:ScanMoney()
     elseif event == "PLAYER_ENTERING_WORLD" then
         self:ScanAll()
+        ns.Rewards.ScanBags()
     elseif event == "PLAYER_EQUIPMENT_CHANGED" then
         self:ScanEquipped()
     elseif event == "BAG_UPDATE_DELAYED" then
         self:ScanBags()
         self:ScanBank()
+        ns.Rewards.ScanBags()
     else
         self:ScanBank()
     end
@@ -1058,10 +1064,12 @@ function Inventory:InstallHooks()
         self:OnEvent(event)
     end)
     self.events = events
+    ns.Rewards.Install()
 end
 
 function Inventory:Start()
     self.running = true
+    ns.Rewards.active = true
     if not self.hooked then
         self:InstallHooks()
         -- Enabled with the bank already open: the events of this visit were missed.
@@ -1076,4 +1084,5 @@ end
 
 function Inventory:Stop()
     self.running = false
+    ns.Rewards.active = false
 end

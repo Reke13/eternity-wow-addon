@@ -4,6 +4,9 @@ What changed in each release of the Eternity suite, newest first. Every addon sh
 
 ## Unreleased
 
+### Added
+- Bags: the tooltip of supply crates and writs shows what handing them in gives (money, items, Merchant's Favor and reputation), as the game says it once their quest has been seen, with an option to turn it off.
+
 ### Fixed
 - Range: out of combat it failed with "table index is nil" on every refresh (the duel and follow distances have no spell).
 - Bags: every character showed twice in the gold list (and the total counted them twice) since the game started answering an empty realm name. Eternity now keeps the last realm name seen, and the characters, guild banks and Discs keys saved under the empty realm go back to the real one.
