@@ -1,7 +1,8 @@
 -- The loot window: replaces Blizzard's while the option is on. LootFrame only stops listening to the
 -- two events that open and close it, so giving it back is registering them again. Opens at the mouse
 -- or at a holder placed with the Mover: the holder keeps its top left corner while the window changes
--- height with the loot.
+-- height with the loot. Master loot goes through Blizzard's own menu and candidate list: that list is a
+-- child of LootFrame, which stays hidden, so while this window handles the loot it hangs from UIParent.
 
 ---@type string, EternityUILootNamespace
 local addonName, ns = ...
@@ -27,6 +28,7 @@ local SAMPLE_ICON = 134400 -- the question mark
 ---@field looting boolean? the game has a loot session open
 ---@field preview boolean? showing the sample rows
 ---@field taken boolean? Blizzard's window isn't listening
+---@field masterParent table? where Blizzard's master loot list hung before this window took it
 local Window = { rows = {} }
 ns.Window = Window
 
@@ -125,6 +127,13 @@ local function markSelected(row)
     StaticPopup_Hide("CONFIRM_LOOT_DISTRIBUTION")
 end
 
+local function hideMasterList()
+    local list = _G.MasterLooterFrame
+    if list and list:IsShown() then
+        list:Hide()
+    end
+end
+
 local function onClick(row)
     local item = row.item
     if not item or not item.slot then
@@ -134,6 +143,9 @@ local function onClick(row)
         HandleModifiedItemClick(GetLootSlotLink(item.slot))
     else
         markSelected(row)
+        -- What Blizzard's window does on a click (its "LootFrame.ItemLooted"): the list shown is
+        -- for the slot clicked before. A master loot slot answers with OPEN_MASTER_LOOT_LIST.
+        hideMasterList()
         LootSlot(item.slot)
     end
 end
@@ -309,6 +321,8 @@ local function create()
         end
         StaticPopup_Hide("LOOT_BIND")
         StaticPopup_Hide("CONFIRM_LOOT_DISTRIBUTION")
+        -- Blizzard hides it on "LootFrame.Hide", which its hidden window never sends.
+        hideMasterList()
         if Window.looting then
             Window.looting = false
             CloseLoot()
@@ -336,6 +350,31 @@ local function register()
     })
 end
 
+-- Blizzard's master loot list is a child of LootFrame: while LootFrame stays hidden the list would show
+-- nowhere. It goes to UIParent, keeping its own strata, and back when Blizzard's window returns.
+local function adoptMasterList(on)
+    local list = _G.MasterLooterFrame
+    if not list then
+        return
+    end
+    if on then
+        local parent = list:GetParent()
+        if parent == UIParent then
+            return
+        end
+        Window.masterParent = parent
+        local strata = list:GetFrameStrata()
+        list:SetParent(UIParent)
+        list:SetFrameStrata(strata)
+    elseif Window.masterParent then
+        list:Hide()
+        local strata = list:GetFrameStrata()
+        list:SetParent(Window.masterParent)
+        list:SetFrameStrata(strata)
+        Window.masterParent = nil
+    end
+end
+
 -- Makes Blizzard's window listen or not.
 local function take(on)
     local blizzard = _G.LootFrame
@@ -343,6 +382,7 @@ local function take(on)
         return
     end
     Window.taken = on
+    adoptMasterList(on)
     for _, event in ipairs(BLIZZARD_EVENTS) do
         if on then
             blizzard:UnregisterEvent(event)
