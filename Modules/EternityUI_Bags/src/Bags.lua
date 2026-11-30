@@ -264,6 +264,23 @@ local function styleButton(b, size)
     paintSlot(b.etBack, "field", "border")
 end
 
+--- The stack count, written on the button's text without SetItemButtonCount: that one keeps the
+--- count on the button (button.count), and a right click at a vendor reads it before using the
+--- item (ContainerFrame_GetExtendedPriceString); stored by our code, it would taint the sale.
+local function setCount(b, count)
+    local text = b.Count
+    if not text then
+        return
+    end
+    if count and count > 1 then
+        text:SetText(count > 9999 and "*" or count)
+        text:SetTextColor(1, 1, 1)
+        text:Show()
+    else
+        text:Hide()
+    end
+end
+
 --- What Blizzard's ContainerFrameMixin:UpdateItems does for one button, plus our look.
 --- Its tooltip refresh (CheckUpdateTooltip) is left out on purpose: run from here, on the bag
 --- events that using an item fires while the mouse is still on it, Blizzard's UpdateTooltip runs
@@ -281,7 +298,7 @@ local function updateButton(b, special)
     b:SetHasItem(texture)
     b:SetItemButtonTexture(texture)
     SetItemButtonQuality(b, quality, info and info.hyperlink, false, info and info.isBound)
-    SetItemButtonCount(b, info and info.stackCount)
+    setCount(b, info and info.stackCount)
     SetItemButtonDesaturated(b, info and info.isLocked)
     if b.UpdateExtended then
         b:UpdateExtended()
@@ -1450,6 +1467,21 @@ function Module:AnyBlizzardBagOpen()
     return false
 end
 
+--- Closes Blizzard's bag frames with the client's own Hide, never Blizzard's CloseAllBags. Run from
+--- our code, CloseAllBags writes Blizzard's record of which frame opened the bags under our
+--- taint; the next OpenAllBags that a vendor, mailbox or bank runs reads it, and everything that
+--- opening writes afterwards is tainted too (MerchantFrame.selectedTab). A right click on an item
+--- reads that before C_Container.UseContainerItem, and the client forbids the use ("EternityUI_Bags
+--- was forbidden to call UNKNOWN()"). Inside our hidden parent the frames run no OnHide, so no
+--- Blizzard code runs here; the record stays Blizzard's own.
+function Module:CloseBlizzardBags()
+    for _, frame in ipairs(blizzardBagFrames()) do
+        if frame:IsShown() then
+            frame:Hide()
+        end
+    end
+end
+
 function Module:BagsReplaced()
     return self.bagsHidden ~= nil
 end
@@ -1548,9 +1580,7 @@ function Module:OnWindowHidden(grid)
     end
     if grid.kind == "bags" then
         self.bankBags = false
-        if self:AnyBlizzardBagOpen() then
-            CloseAllBags()
-        end
+        self:CloseBlizzardBags()
     elseif self.bankOpen and not self.blizzardBank then
         self.userClosedAt = GetTime()
         self:CloseBank()
@@ -1607,9 +1637,7 @@ function Module:OnBagsToggled()
     end
     self.bankBags = false
     self.userClosedAt = GetTime()
-    if self:AnyBlizzardBagOpen() then
-        CloseAllBags()
-    end
+    self:CloseBlizzardBags()
     self:SyncBags()
     if opt("windows.bankWithBags") then
         self:CloseBank()

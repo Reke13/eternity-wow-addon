@@ -2,6 +2,11 @@
 
 What changed in each release of the Eternity suite, newest first. Every addon shares the release's version.
 
+## Unreleased
+
+### Fixed
+- Bags: after closing the bags window with its close button (or with B while the bank kept them open), using or selling an item from the bags at the next vendor no longer fails with "EternityUI_Bags was forbidden to call UNKNOWN()".
+
 ## 0.11.0 (2026-11-30)
 
 ### Added
