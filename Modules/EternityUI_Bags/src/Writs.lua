@@ -31,6 +31,7 @@ local L = ns.L
 ---@field itemSide GameTooltip? the item's tooltip, after the recipe's
 ---@field owner GameTooltip? the tooltip they're shown beside
 ---@field shownKey string? what they show: "<recipe spell or 0>:<itemID>"
+---@field filling boolean? the tooltips beside are being filled by this file
 ---@field TS table the client's C_TradeSkillUI (tests replace its functions)
 ---@field data table the generated table (tests replace it)
 local Writs = {}
@@ -314,11 +315,28 @@ end
 
 -- The tooltips beside -------------------------------------------------------------------------
 
+-- Lines another addon adds once a tooltip is shown (Auctionator adds a gear item's price when its
+-- data loads, without showing the tooltip again in Forever): the tooltips are sized and placed
+-- again on the next frame, once for all those lines.
+local relayoutPending = false
+
+local function lateLine(tip)
+    if Writs.filling or relayoutPending or not tip:IsShown() then
+        return
+    end
+    relayoutPending = true
+    C_Timer.After(0, function()
+        Writs.Relayout()
+    end)
+end
+
 -- "NotGameTooltip..." names: the prefix other addons (Auctionator's prices...) look for to add
 -- their lines to an addon's item tooltips, as they do to GameTooltip's.
 local function newTooltip(name)
     local tip = CreateFrame("GameTooltip", name, UIParent, "GameTooltipTemplate")
     tip:SetFrameStrata("TOOLTIP")
+    hooksecurefunc(tip, "AddLine", lateLine)
+    hooksecurefunc(tip, "AddDoubleLine", lateLine)
     return tip
 end
 
@@ -493,34 +511,65 @@ end
 ---@param tip GameTooltip
 ---@param targetID integer
 ---@param recipe EternityUIBagsRecipe?
-function Writs.ShowItem(tip, targetID, recipe)
-    local side, itemSide = sideTooltips()
-    hookTip(tip)
-    local key = (recipe and recipe.id or 0) .. ":" .. targetID
-    if Writs.owner ~= tip or Writs.shownKey ~= key or not itemSide:IsShown() then
-        local scale = tip:GetEffectiveScale() / UIParent:GetEffectiveScale()
-        side:Hide()
-        if recipe then
-            side:SetScale(scale)
-            if setRecipe(side, recipe, tip) then
-                Writs.AddRecipeLines(side, recipe)
-                side:Show()
-            else
-                side:Hide()
-            end
+-- Fills the tooltips beside `tip` (our own lines don't count as late ones).
+local function fill(tip, targetID, recipe)
+    local side, itemSide = Writs.side, Writs.itemSide
+    local scale = tip:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    side:Hide()
+    if recipe then
+        side:SetScale(scale)
+        if setRecipe(side, recipe, tip) then
+            Writs.AddRecipeLines(side, recipe)
+            side:Show()
+        else
+            side:Hide()
         end
-        itemSide:SetOwner(tip, "ANCHOR_NONE")
-        itemSide:SetScale(scale)
-        itemSide:SetItemByID(targetID)
-        itemSide:Show()
-        Writs.owner, Writs.shownKey = tip, key
+    end
+    itemSide:SetOwner(tip, "ANCHOR_NONE")
+    itemSide:SetScale(scale)
+    itemSide:SetItemByID(targetID)
+    itemSide:Show()
+end
+
+--- Places the tooltips beside their writ's again, sized to their lines (after another addon added
+--- some once they were shown).
+function Writs.Relayout()
+    relayoutPending = false
+    local tip, side, itemSide = Writs.owner, Writs.side, Writs.itemSide
+    if not tip or not itemSide or not itemSide:IsShown() then
+        return
     end
     local shown = {}
     if side:IsShown() then
+        -- Show again: a tooltip is sized to its lines when shown.
+        side:Show()
         shown[#shown + 1] = side
     end
+    itemSide:Show()
     shown[#shown + 1] = itemSide
     place(shown, tip)
+end
+
+--- Shows beside `tip` the recipe that makes `targetID` and, after it, the item's tooltip (only
+--- the item's without a recipe). A tooltip refreshes often: they're filled again only when what
+--- they show changes.
+---@param tip GameTooltip
+---@param targetID integer
+---@param recipe EternityUIBagsRecipe?
+function Writs.ShowItem(tip, targetID, recipe)
+    local _, itemSide = sideTooltips()
+    hookTip(tip)
+    local key = (recipe and recipe.id or 0) .. ":" .. targetID
+    if Writs.owner ~= tip or Writs.shownKey ~= key or not itemSide:IsShown() then
+        Writs.filling = true
+        local ok, err = pcall(fill, tip, targetID, recipe)
+        Writs.filling = false
+        if not ok then
+            error(err, 0)
+        end
+        Writs.owner, Writs.shownKey = tip, key
+    end
+    Writs.Relayout()
 end
 
 --- The writ's lines: the item its quest asks for, and beside the writ's tooltip that item's recipe

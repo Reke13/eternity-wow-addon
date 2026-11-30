@@ -153,6 +153,23 @@ local function both()
     end)
 end
 
+@test("lines another addon adds once the item's tooltip is shown are sized and placed again")
+local function lateLines()
+    isolated(function(writs)
+        hoverWrit()
+        local itemSide = writs.itemSide
+        local count = itemSide:NumLines()
+        -- What Auctionator does when a gear item's data loads: lines, without showing it again.
+        itemSide:AddDoubleLine("Subasta", "12 g")
+        writs.Relayout()
+        expect(itemSide:NumLines()).toBe(count + 1)
+        expect(itemSide:IsShown()).toBe(true)
+        expect(shows(itemSide, "Subasta")).toBe(true)
+        local _, anchor = itemSide:GetPoint(1)
+        expect(anchor == writs.side or anchor == GameTooltip).toBe(true)
+    end)
+end
+
 @test("another item in the same tooltip closes the tooltips beside")
 local function moveOn()
     isolated(function(writs)
