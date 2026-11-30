@@ -2,7 +2,7 @@
 
 What changed in each release of the Eternity suite, newest first. Every addon shares the release's version.
 
-## Unreleased
+## 0.11.0 (2026-11-30)
 
 ### Added
 - Bags: the tooltip of supply crates and writs shows what handing them in gives (money, items, Merchant's Favor and reputation), as the game says it once their quest has been seen, with an option to turn it off.
