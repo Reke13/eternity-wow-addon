@@ -487,6 +487,31 @@ end
 -- The tooltips the ones beside were hooked to hide with.
 local hookedTips = setmetatable({}, { __mode = "k" })
 
+-- Writs whose lines came while their tooltip wasn't shown yet (the auction house sets the item
+-- before showing GameTooltip): tooltip -> { targetID, recipe }, shown beside it once it shows.
+local pending = setmetatable({}, { __mode = "k" })
+
+-- Whether the player sees `tip`: visible and placed by an owner, unlike other addons' hidden
+-- scanning tooltips (owned by WorldFrame, or never shown).
+local function seen(tip)
+    if not tip:IsVisible() then
+        return false
+    end
+    local owner = tip.GetOwner and tip:GetOwner()
+    return owner ~= nil and owner ~= _G.WorldFrame
+end
+
+--- Shows the tooltips beside `tip` for the writ whose lines came before it was shown, if the
+--- player sees it now.
+---@param tip GameTooltip
+function Writs.ShowPending(tip)
+    local wanted = pending[tip]
+    pending[tip] = nil
+    if wanted and seen(tip) then
+        Writs.ShowItem(tip, wanted[1], wanted[2])
+    end
+end
+
 local function hookTip(tip)
     if hookedTips[tip] or not tip.HookScript then
         return
@@ -495,6 +520,7 @@ local function hookTip(tip)
     -- Hidden, or cleared for something else (a unit, a spell): the writ's lines come back on a
     -- refresh, and with them the tooltips beside.
     local function forget(self)
+        pending[self] = nil
         if Writs.owner == self then
             Writs.HideItem()
         end
@@ -503,14 +529,9 @@ local function hookTip(tip)
     if tip.HasScript and tip:HasScript("OnTooltipCleared") then
         tip:HookScript("OnTooltipCleared", forget)
     end
+    tip:HookScript("OnShow", Writs.ShowPending)
 end
 
---- Shows beside `tip` the recipe that makes `targetID` and, after it, the item's tooltip (only
---- the item's without a recipe). A tooltip refreshes often: they're filled again only when what
---- they show changes.
----@param tip GameTooltip
----@param targetID integer
----@param recipe EternityUIBagsRecipe?
 -- Fills the tooltips beside `tip` (our own lines don't count as late ones).
 local function fill(tip, targetID, recipe)
     local side, itemSide = Writs.side, Writs.itemSide
@@ -593,16 +614,35 @@ function Writs.AddLines(tip, itemID, data)
         if not recipe and name then
             tip:AddLine(L.WRIT_NO_RECIPE, 0.6, 0.6, 0.6, true)
         end
-        -- Beside the tooltips the player looks at (not other addons' hidden scanning ones).
-        if (tip == _G.GameTooltip or tip == _G.ItemRefTooltip) and tip:IsShown() then
-            Writs.ShowItem(tip, targetID, recipe)
-        end
+        Writs.Offer(tip, targetID, recipe)
     else
         tip:AddLine(name, 1, 1, 1)
         tip:AddLine(L.WRIT_UNSEEN, 0.6, 0.6, 0.6, true)
         Writs.Forget(tip)
     end
     return true
+end
+
+--- Shows the tooltips beside `tip` when the player sees it: now if it's shown, else when it shows
+--- (or on the next frame, if it shows without OnShow). Only GameTooltip and ItemRefTooltip, the
+--- tooltips the player looks at; never other addons' hidden scanning ones.
+---@param tip GameTooltip
+---@param targetID integer
+---@param recipe EternityUIBagsRecipe?
+function Writs.Offer(tip, targetID, recipe)
+    if tip ~= _G.GameTooltip and tip ~= _G.ItemRefTooltip then
+        return
+    end
+    if seen(tip) then
+        pending[tip] = nil
+        Writs.ShowItem(tip, targetID, recipe)
+        return
+    end
+    hookTip(tip)
+    pending[tip] = { targetID, recipe }
+    C_Timer.After(0, function()
+        Writs.ShowPending(tip)
+    end)
 end
 
 --- A tooltip that moved on from a writ (or with the option off) hides the tooltips beside it.
