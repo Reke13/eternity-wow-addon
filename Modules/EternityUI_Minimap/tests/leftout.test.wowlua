@@ -1,0 +1,149 @@
+-- Buttons left out of the panel from the Buttons tab stay on the minimap as their addon placed
+-- them, are still listed, and go back to the panel when switched on again.
+import test, expect from "wowlua:test"
+
+local NAME = "EternityUI_Minimap"
+
+local function module()
+    return EternityUI:GetModule(NAME)
+end
+
+local function button(name)
+    local b = CreateFrame("Button", name, Minimap)
+    b:SetSize(31, 31)
+    b:SetPoint("TOPLEFT", Minimap, "TOPLEFT", 5, -7)
+    b:SetScale(0.9)
+    return b
+end
+
+local function entry(m, name)
+    for _, e in ipairs(m:ButtonList()) do
+        if e.name == name then
+            return e
+        end
+    end
+    return nil
+end
+
+@test("a button left out goes back to its own parent, point and scale")
+local function leftOut()
+    local m = module()
+    local b = button("LibDBIcon10_EternityTestLeftOut")
+    m:Scan()
+    expect(m.captured[b] ~= nil).toBe(true)
+    expect(b:GetParent() == m.panel).toBe(true)
+
+    m:SetLeftOut("LibDBIcon10_EternityTestLeftOut", true)
+    expect(m.captured[b] == nil).toBe(true)
+    expect(b:GetParent() == Minimap).toBe(true)
+    expect(b:GetScale()).toBe(0.9)
+    local point, relative, relPoint, x, y = b:GetPoint(1)
+    expect(point).toBe("TOPLEFT")
+    expect(relative == Minimap).toBe(true)
+    expect(relPoint).toBe("TOPLEFT")
+    expect(x).toBe(5)
+    expect(y).toBe(-7)
+
+    -- Another scan doesn't take it again, and the list still shows it, switched off.
+    m:Scan()
+    expect(m.captured[b] == nil).toBe(true)
+    local e = entry(m, "LibDBIcon10_EternityTestLeftOut")
+    expect(e ~= nil).toBe(true)
+    expect(e.label).toBe("EternityTestLeftOut")
+    expect(e.leftOut).toBe(true)
+    expect(e.missing).toBe(false)
+
+    m:SetLeftOut("LibDBIcon10_EternityTestLeftOut", false)
+    expect(m.captured[b] ~= nil).toBe(true)
+    expect(entry(m, "LibDBIcon10_EternityTestLeftOut").leftOut).toBe(false)
+end
+
+@test("the choice is saved in the profile's data and the list keeps buttons not found now")
+local function saved()
+    local m = module()
+    m:SetLeftOut("LibDBIcon10_EternityTestAbsent", true)
+    local data = EternityUI.store:GetData(NAME)
+    expect(data ~= nil and data.leftOut["LibDBIcon10_EternityTestAbsent"]).toBe(true)
+    local e = entry(m, "LibDBIcon10_EternityTestAbsent")
+    expect(e ~= nil and e.missing).toBe(true)
+    m:SetLeftOut("LibDBIcon10_EternityTestAbsent", false)
+    expect(entry(m, "LibDBIcon10_EternityTestAbsent") == nil).toBe(true)
+end
+
+@test("a button left out by the text option is listed as such")
+local function byFilter()
+    local m = module()
+    local b = button("LibDBIcon10_EternityTestFiltered")
+    EternityUI.store:Set(NAME, "buttons.exclude", "testfiltered")
+    m:Scan()
+    expect(m.captured[b] == nil).toBe(true)
+    local e = entry(m, "LibDBIcon10_EternityTestFiltered")
+    expect(e ~= nil and e.byFilter).toBe(true)
+    EternityUI.store:Set(NAME, "buttons.exclude", "")
+    m:Scan()
+    expect(m.captured[b] ~= nil).toBe(true)
+end
+
+@test("in combat the button moves when the fight ends")
+local function combat()
+    local m = module()
+    local b = button("LibDBIcon10_EternityTestCombat")
+    m:Scan()
+    expect(m.captured[b] ~= nil).toBe(true)
+    local was = InCombatLockdown
+    _G.InCombatLockdown = function()
+        return true
+    end
+    m:SetLeftOut("LibDBIcon10_EternityTestCombat", true)
+    expect(m.captured[b] ~= nil).toBe(true)
+    _G.InCombatLockdown = was
+    EternityUI.Combat.Flush()
+    expect(m.captured[b] == nil).toBe(true)
+    m:SetLeftOut("LibDBIcon10_EternityTestCombat", false)
+end
+
+@test("disabling the module gives back the buttons and keeps the left out ones where they are")
+local function disable()
+    local m = module()
+    local kept = button("LibDBIcon10_EternityTestKept")
+    local inPanel = button("LibDBIcon10_EternityTestInPanel")
+    m:SetLeftOut("LibDBIcon10_EternityTestKept", true)
+    expect(m.captured[inPanel] ~= nil).toBe(true)
+    EternityUI.store:SetModuleEnabled(NAME, false)
+    expect(inPanel:GetParent() == Minimap).toBe(true)
+    expect(kept:GetParent() == Minimap).toBe(true)
+    EternityUI.store:SetModuleEnabled(NAME, true)
+    expect(m.captured[inPanel] ~= nil).toBe(true)
+    expect(m.captured[kept] == nil).toBe(true)
+    m:SetLeftOut("LibDBIcon10_EternityTestKept", false)
+end
+
+@test("the Buttons tab lists the buttons and its switch leaves one out")
+local function tab()
+    local m = module()
+    local b = button("LibDBIcon10_EternityTestTab")
+    local height
+    local view = m.tabs[1].build(CreateFrame("Frame", nil, UIParent), function(h)
+        height = h
+    end)
+    expect(height ~= nil and height > 0).toBe(true)
+    local row
+    for _, r in ipairs(view.rows) do
+        if r.entry and r.entry.name == "LibDBIcon10_EternityTestTab" then
+            row = r
+        end
+    end
+    expect(row ~= nil).toBe(true)
+    expect(row.toggle.value).toBe(true)
+    row.toggle:Click()
+    expect(m.captured[b] == nil).toBe(true)
+    expect(b:GetParent() == Minimap).toBe(true)
+    for _, r in ipairs(view.rows) do
+        if r.entry and r.entry.name == "LibDBIcon10_EternityTestTab" then
+            row = r
+        end
+    end
+    expect(row.toggle.value).toBe(false)
+    row.toggle:Click()
+    expect(m.captured[b] ~= nil).toBe(true)
+end

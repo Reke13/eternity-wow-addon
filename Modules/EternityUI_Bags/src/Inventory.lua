@@ -138,8 +138,80 @@ end
 
 -- Database ----------------------------------------------------------------------------------
 
+-- The one realm of the saved characters, if there's only one: the core's guess when the game
+-- answers an empty realm and none was ever seen.
+local function onlyRealm(db)
+    local found
+    for realm in pairs(db and db.realms or {}) do
+        if realm ~= "" and realm ~= "?" then
+            if found then
+                return nil
+            end
+            found = realm
+        end
+    end
+    return found
+end
+
 local function realmName()
-    return GetRealmName() or "?"
+    local db = Inventory.db or _G.EternityUIBagsDB
+    return E.RealmName(onlyRealm(type(db) == "table" and db or nil)) or "?"
+end
+
+-- Two saved copies of one character (or guild bank): the newer scan wins, and the bank of the
+-- newer visit.
+local function newer(a, b)
+    local new, old = a, b
+    if (tonumber(b.updated) or 0) > (tonumber(a.updated) or 0) then
+        new, old = b, a
+    end
+    if (tonumber(old.bankUpdated) or 0) > (tonumber(new.bankUpdated) or 0) then
+        new.bank, new.bankUpdated = old.bank, old.bankUpdated
+    end
+    return new
+end
+
+--- Characters and guild banks saved under an empty realm (GetRealmName answered "") go back to
+--- the real realm, merged with the copies saved there. Returns how many characters it moved.
+---@param db table
+---@param realm string?
+---@return number
+function Inventory.MergeEmptyRealm(db, realm)
+    if not realm or realm == "" or realm == "?" then
+        return 0
+    end
+    local moved = 0
+    local empty = db.realms[""]
+    if type(empty) == "table" then
+        db.realms[realm] = type(db.realms[realm]) == "table" and db.realms[realm] or {}
+        local target = db.realms[realm]
+        for name, char in pairs(empty) do
+            if type(char) == "table" then
+                local other = target[name]
+                target[name] = type(other) == "table" and newer(other, char) or char
+                moved = moved + 1
+            end
+        end
+        db.realms[""] = nil
+    end
+    for key, guild in pairs(db.guilds or {}) do
+        local name = type(key) == "string" and key:match("^/(.+)$")
+        if name and type(guild) == "table" then
+            local real = realm .. "/" .. name
+            guild.realm = realm
+            local other = db.guilds[real]
+            db.guilds[real] = type(other) == "table" and newer(other, guild) or guild
+            db.guilds[key] = nil
+        end
+    end
+    for _, chars in pairs(db.realms) do
+        for _, char in pairs(chars) do
+            if type(char) == "table" and type(char.guild) == "string" and char.guild:sub(1, 1) == "/" then
+                char.guild = realm .. char.guild
+            end
+        end
+    end
+    return moved
 end
 
 -- The whole name: Forever's UnitName gives the first name and the surname apart, and two characters
@@ -168,6 +240,7 @@ function Inventory:Bind()
     db.guilds = type(db.guilds) == "table" and db.guilds or {}
     _G.EternityUIBagsDB = db
     self.db = db
+    Inventory.MergeEmptyRealm(db, realmName())
     return db
 end
 
@@ -882,6 +955,16 @@ function Inventory:OnTooltipItem(tip, data)
     if opt("supplies.enabled") then
         ns.Supplies.AddLines(tip, id, data)
     end
+    -- A crafting writ: the item its quest asks for, and its recipe's and its own tooltip beside it.
+    if opt("writs.enabled") then
+        ns.Writs.AddLines(tip, id, data)
+    else
+        ns.Writs.Forget(tip)
+    end
+    -- A supply crate or a writ: what handing it in gives.
+    if opt("rewards.enabled") then
+        ns.Rewards.AddLines(tip, id, data)
+    end
     if opt("tooltip.enabled") and modifierHeld() then
         self:AddLines(tip, id)
     end
@@ -952,11 +1035,13 @@ function Inventory:OnEvent(event)
         self:ScanMoney()
     elseif event == "PLAYER_ENTERING_WORLD" then
         self:ScanAll()
+        ns.Rewards.ScanBags()
     elseif event == "PLAYER_EQUIPMENT_CHANGED" then
         self:ScanEquipped()
     elseif event == "BAG_UPDATE_DELAYED" then
         self:ScanBags()
         self:ScanBank()
+        ns.Rewards.ScanBags()
     else
         self:ScanBank()
     end
@@ -969,6 +1054,7 @@ function Inventory:InstallHooks()
             self:OnTooltipItem(tip, data)
         end)
     end
+    ns.Writs.Install()
     -- What's attached is read right after SendMail, before Blizzard empties the form.
     if _G.SendMail then
         hooksecurefunc("SendMail", function(recipient)
@@ -985,10 +1071,12 @@ function Inventory:InstallHooks()
         self:OnEvent(event)
     end)
     self.events = events
+    ns.Rewards.Install()
 end
 
 function Inventory:Start()
     self.running = true
+    ns.Rewards.active = true
     if not self.hooked then
         self:InstallHooks()
         -- Enabled with the bank already open: the events of this visit were missed.
@@ -1003,4 +1091,6 @@ end
 
 function Inventory:Stop()
     self.running = false
+    ns.Writs.HideItem()
+    ns.Rewards.active = false
 end

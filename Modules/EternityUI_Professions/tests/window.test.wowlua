@@ -1,0 +1,269 @@
+-- The module with a profession open: a stand-in C_TradeSkillUI (the emulator has no trade
+-- skills), the window, crafting from it and from the queue.
+import test, expect from "wowlua:test"
+
+local NAME = "EternityUI_Professions"
+
+local function module(): any
+    return EternityUI:GetModule(NAME)
+end
+
+local calls: any = {}
+
+local RECIPES: any = {
+    [2662] = { name = "Copper Chain Pants", cat = 2, diff = 0, item = 2852, reagents = { { 2840, 4 } } },
+    [2663] = { name = "Copper Bracers", cat = 2, diff = 2, item = 2853, reagents = { { 2840, 2 } } },
+    [3115] = { name = "Rough Sharpening Stone", cat = 3, diff = 3, item = 2862, reagents = { { 2835, 1 } } },
+}
+
+-- Replaces C_TradeSkillUI's functions for one profession; returns a function that puts them back.
+local function openBlacksmithing()
+    local TS = module().Data.TS
+    local saved = {}
+    local function set(key: string, fn: any)
+        saved[key] = TS[key] or false
+        TS[key] = fn
+    end
+    set("IsTradeSkillReady", function() return true end)
+    set("IsTradeSkillLinked", function() return false end)
+    set("IsTradeSkillGuild", function() return false end)
+    set("IsNPCCrafting", function() return false end)
+    set("GetBaseProfessionInfo", function()
+        return { professionID = 164, professionName = "Blacksmithing", skillLevel = 75, maxSkillLevel = 150 }
+    end)
+    -- As Forever answers: a child profession of all zeros.
+    set("GetChildProfessionInfo", function() return { professionID = 0, skillLevel = 0, maxSkillLevel = 0 } end)
+    set("GetAllRecipeIDs", function() return { 2662, 2663, 3115 } end)
+    set("GetRecipeInfo", function(id)
+        local r = RECIPES[id]
+        return r and { recipeID = id, name = r.name, categoryID = r.cat, relativeDifficulty = r.diff, learned = true, icon = 134400 }
+    end)
+    set("GetRecipeSchematic", function(id)
+        local r = RECIPES[id]
+        local slots = {}
+        for i, reagent in ipairs(r.reagents) do
+            slots[i] = { reagents = { { itemID = reagent[1] } }, quantityRequired = reagent[2], required = true, reagentType = Enum.CraftingReagentType and Enum.CraftingReagentType.Basic }
+        end
+        return { recipeID = id, outputItemID = r.item, quantityMin = 1, quantityMax = 1, reagentSlotSchematics = slots }
+    end)
+    set("GetCategoryInfo", function(id)
+        return ({ [2] = { name = "Armor", uiOrder = 1 }, [3] = { name = "Materials", uiOrder = 2 } })[id]
+    end)
+    set("GetRecipeRequirements", function() return {} end)
+    set("GetRecipeCooldown", function() return nil end)
+    set("GetCraftableCount", function(id) return id == 2663 and 3 or 0 end)
+    set("CraftRecipe", function(id, count)
+        calls[#calls + 1] = "craft " .. id .. " x" .. count
+    end)
+    set("OpenTradeSkill", function(id)
+        calls[#calls + 1] = "open " .. id
+    end)
+    set("CloseTradeSkill", function()
+        calls[#calls + 1] = "close"
+    end)
+    return function()
+        for key, fn in pairs(saved) do
+            TS[key] = fn or nil
+        end
+    end
+end
+
+@test("the module starts and stops cleanly")
+local function cycle()
+    expect(module().active).toBe(true)
+    EternityUI.store:SetModuleEnabled(NAME, false)
+    expect(module().active).toBe(false)
+    EternityUI.store:SetModuleEnabled(NAME, true)
+    expect(module().active).toBe(true)
+end
+
+@test("a profession opens the window with its recipes, by category")
+local function opens()
+    local restore = openBlacksmithing()
+    local m = module()
+    m:OnTradeSkillShow()
+    local window = m.window
+    expect(window ~= nil).toBe(true)
+    expect(window.frame:IsShown()).toBe(true)
+    expect(m.viewed).toBe(164)
+    expect(m:IsViewLive()).toBe(true)
+    -- The skill bar reads the base profession when the child one is all zeros.
+    expect(window.skillBar:IsShown()).toBe(true)
+    expect(window.skillBar.text:GetText()).toBe("75 / 150")
+    -- No shadow by default, like Eternity's options window; the option brings it back.
+    expect(window.frame.shadow:IsShown()).toBe(false)
+    EternityUI.store:Set(NAME, "window.shadow", true)
+    expect(window.frame.shadow:IsShown()).toBe(true)
+    EternityUI.store:Set(NAME, "window.shadow", false)
+    expect(window.frame.shadow:IsShown()).toBe(false)
+    local snapshot = m.Data:Snapshot(164)
+    expect(#snapshot.recipes).toBe(3)
+    expect(snapshot.recipes[1].reagents[1].count).toBe(4)
+    -- Two categories, three recipes.
+    local shown = 0
+    for _, row in ipairs(window.rows) do
+        if row:IsShown() then
+            shown = shown + 1
+        end
+    end
+    -- Armor splits by slot (Wrist, Legs); Materials has one kind, so no subheader.
+    expect(shown).toBe(7)
+    -- The queue is docked to its right, and the quick filters show their state.
+    expect(m.queueWindow ~= nil and m.queueWindow.frame:IsShown()).toBe(true)
+    expect(m.queueWindow.frame:GetParent() == window.frame).toBe(true)
+    -- The queue's shadow follows the window's option: none by default.
+    expect(m.queueWindow.frame.shadow:IsShown()).toBe(false)
+    EternityUI.store:Set(NAME, "window.shadow", true)
+    expect(m.queueWindow.frame.shadow:IsShown()).toBe(true)
+    EternityUI.store:Set(NAME, "window.shadow", false)
+    expect(m.queueWindow.frame.shadow:IsShown()).toBe(false)
+    m:ShowQueue(false)
+    expect(m.queueWindow.frame:IsShown()).toBe(false)
+    m:ShowQueue(true)
+    m:OnTradeSkillClose()
+    expect(window.frame:IsShown()).toBe(false)
+    restore()
+end
+
+@test("Create crafts the selected recipe of the open profession, and waits until it ends")
+local function create()
+    local restore = openBlacksmithing()
+    local m = module()
+    calls = {}
+    m:OnTradeSkillShow()
+    local recipe = m.Data:Recipe(2663)
+    m:Craft(recipe, 10)
+    expect(calls[1]).toBe("craft 2663 x3")
+    expect(m.crafting).toBe(true)
+    -- While it crafts, nothing else starts.
+    m:Craft(recipe, 1)
+    expect(#calls).toBe(1)
+    m:OnCraftStopped()
+    expect(m.crafting).toBe(false)
+    m:OnTradeSkillClose()
+    restore()
+end
+
+@test("the queue crafts what it can, then opens the profession of the rest")
+local function queue()
+    local restore = openBlacksmithing()
+    local m = module()
+    calls = {}
+    m:ClearQueue()
+    m:OnTradeSkillShow()
+    m:Enqueue(m.Data:Recipe(2663), 2)
+    -- A saved recipe of another profession (mining).
+    local char = m.Data:Char()
+    char.professions[186] = {
+        id = 186,
+        name = "Mining",
+        recipes = { { id = 2657, name = "Smelt Copper", reagents = {}, order = 1 } },
+        categories = {},
+    }
+    m.Queue.Add(m:QueueList(), char.professions[186].recipes[1], 186, 5)
+    expect(m:Plan().action).toBe("craft")
+    m:CraftNext()
+    expect(calls[1]).toBe("craft 2663 x2")
+    m:OnSpellcast("UNIT_SPELLCAST_SUCCEEDED", "player", nil, 2663)
+    m:OnSpellcast("UNIT_SPELLCAST_SUCCEEDED", "player", nil, 2663)
+    m:OnCraftStopped()
+    expect(#m:QueueList()).toBe(1)
+    m:CraftNext()
+    expect(calls[2]).toBe("open 186")
+    -- The switch closes Blizzard's profession first: the window stays.
+    m:OnTradeSkillClose()
+    expect(m.window.frame:IsShown()).toBe(true)
+    m.switchingUntil = nil
+    m:OnTradeSkillClose()
+    m:ClearQueue()
+    char.professions[186] = nil
+    restore()
+end
+
+@test("closing the window mid-batch closes the profession when the batch ends")
+local function keepOpen()
+    local restore = openBlacksmithing()
+    local m = module()
+    calls = {}
+    m:OnTradeSkillShow()
+    m:Craft(m.Data:Recipe(2663), 1)
+    m.window.frame:Hide()
+    expect(#calls).toBe(1)
+    m:OnCraftStopped()
+    expect(calls[2]).toBe("close")
+    m:OnTradeSkillClose()
+    restore()
+end
+
+@test("the filters panel opens and its controls follow the state")
+local function filters()
+    local restore = openBlacksmithing()
+    local m = module()
+    m:OnTradeSkillShow()
+    local state = m:FilterState()
+    state.craftable = true
+    m.window:Refresh()
+    -- The quick filter's icon is on; the popup leaves the recipe's detail in place.
+    expect(m.window.quickButtons[1].isActive).toBe(true)
+    -- A recipe's tooltip shows how to make it, and the made item's tooltip beside it.
+    m.window:RecipeTooltip(m.window.rows[1], m.Data:Recipe(2663))
+    expect(GameTooltip:IsShown()).toBe(true)
+    expect(_G.EternityUIProfessionsItemTooltip:IsShown()).toBe(true)
+    m.window.rows[1]:GetScript("OnLeave")(m.window.rows[1])
+    expect(_G.EternityUIProfessionsItemTooltip:IsShown()).toBe(false)
+    -- The slots it makes as icons, head to feet (wrist before legs); a click keeps only that slot.
+    local slots = m.window.slotButtons
+    expect(slots[1]:IsShown() and slots[2]:IsShown()).toBe(true)
+    expect(slots[1].slot).toBe("INVTYPE_WRIST")
+    expect(slots[2].slot).toBe("INVTYPE_LEGS")
+    slots[1]:Click()
+    expect(state.slot).toBe("INVTYPE_WRIST")
+    expect(slots[1].isActive).toBe(true)
+    slots[1]:Click()
+    expect(state.slot).toBe(nil)
+    m.window:SetFiltersOpen(true)
+    expect(m.window.filterPanel:IsShown()).toBe(true)
+    expect(m.window.detail:IsShown()).toBe(true)
+    expect(m.window.filterControls.grouping.value).toBe("slot")
+    m.Filters.Reset(state)
+    m.window:SetFiltersOpen(false)
+    m:OnTradeSkillClose()
+    restore()
+end
+
+@test("Blizzard's window, parked, isn't left shown: its close reaches those who follow it")
+local function parked()
+    local restore = openBlacksmithing()
+    calls = {}
+    local m = module()
+    -- A stand-in when the emulator hasn't loaded Blizzard_Professions.
+    local made = false
+    local frame: any = _G.ProfessionsFrame
+    if not frame then
+        frame = CreateFrame("Frame", "ProfessionsFrame", UIParent)
+        frame:Hide()
+        made = true
+    end
+    m.hooked = nil
+    m:ApplyBlizzard()
+    expect(EternityUI.Hider.IsHidden(frame)).toBe(true)
+    -- Blizzard shows it as the profession opens; ours takes over and closes it again.
+    frame:Show()
+    m:OnTradeSkillShow()
+    expect(frame:IsShown()).toBe(false)
+    expect(m.window.frame:IsShown()).toBe(true)
+    -- Hiding it parked never ran its close: the trade skill stays open.
+    for _, call in ipairs(calls) do
+        expect(call ~= "close").toBe(true)
+    end
+    -- "Blizzard's window" gives it back, on screen.
+    m:UseBlizzard()
+    expect(EternityUI.Hider.IsHidden(frame)).toBe(false)
+    expect(frame:IsVisible()).toBe(true)
+    m:OnTradeSkillClose()
+    frame:Hide()
+    if made then
+        m.hooked = nil
+    end
+    restore()
+end

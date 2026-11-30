@@ -127,19 +127,28 @@ local function cards()
     setVersion("v1")
 end
 
-@test("two switches share a line and a dependent option is indented under its parent")
+@test("options go down two columns and a dependent option is indented under its parent")
 local function columns()
     setVersion("v2")
     local page = open()
     E.store:Set(NAME, "main.two", true)
+    page.Refresh()
     local items = itemsOf(page)
     local _, _, _, x1, y1 = items["main.one"].row:GetPoint(1)
     local _, _, _, x2, y2 = items["main.two"].row:GetPoint(1)
-    expect(y1).toBe(y2)
-    expect(x2 > x1).toBe(true)
+    local _, _, _, x3, y3 = items["main.size"].row:GetPoint(1)
+    local _, _, _, x4, y4 = items["main.extra"].row:GetPoint(1)
+    -- One, Two and Extra (under Two) on the left; Size starts the right column.
+    expect(x2).toBe(x1)
+    expect(y2 < y1).toBe(true)
+    expect(x3 > x1).toBe(true)
+    expect(y3).toBe(y1)
+    expect(x4 > x2 and x4 < x3).toBe(true)
+    expect(y4 < y2).toBe(true)
     expect(items["main.extra"].indented).toBe(true)
     expect(items["main.size"].indented).toBe(false)
     E.store:Set(NAME, "main.two", false)
+    page.Refresh()
     expect(items["main.extra"].row:IsShown()).toBe(false)
     setVersion("v1")
 end
@@ -387,8 +396,8 @@ local function rhythm()
     setVersion("v2")
     local page = open()
     local items = itemsOf(page)
-    -- One and Two share the first line; Size (a slider) starts the next one.
-    local first, second = items["main.one"].row, items["main.size"].row
+    -- One, and Two under it in the same column.
+    local first, second = items["main.one"].row, items["main.two"].row
     local gap = first:GetBottom() - second:GetTop()
     expect(math.floor(gap + 0.5)).toBe(8)
     expect(math.floor(first:GetHeight() + 0.5)).toBe(math.floor(second:GetHeight() + 0.5))

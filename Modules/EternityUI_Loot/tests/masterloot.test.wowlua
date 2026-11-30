@@ -1,0 +1,157 @@
+-- Master loot: a click on a slot asks the game, which answers with OPEN_MASTER_LOOT_LIST and Blizzard's
+-- menu; "Assign loot" shows Blizzard's list of candidates. That list is a child of LootFrame, hidden
+-- while this window handles the loot, so it has to show from UIParent and give the slot away.
+import test, expect from "wowlua:test"
+
+local NAME = "EternityUI_Loot"
+local LINK = "|cffa335ee|Hitem:1234::::::::60:::::|h[Sample Blade]|h|r"
+local CANDIDATES = {
+    { "Thrall", "Shaman", "SHAMAN" },
+    { "Jaina", "Mage", "MAGE" },
+    { "Anduin", "Priest", "PRIEST" },
+}
+local STUBBED = {
+    "GetNumLootItems",
+    "GetLootSlotType",
+    "GetLootSlotInfo",
+    "GetLootSlotLink",
+    "LootSlot",
+    "CloseLoot",
+    "GetMasterLootCandidate",
+    "GiveMasterLoot",
+}
+
+local function module()
+    return EternityUI:GetModule(NAME)
+end
+
+-- A loot session with one item of this quality and a group of three, while `body` runs.
+local function withMasterLoot(quality, body)
+    local saved = {}
+    for _, name in ipairs(STUBBED) do
+        saved[name] = _G[name]
+    end
+    local calls = { looted = {}, given = {} }
+    _G.GetNumLootItems = function()
+        return 1
+    end
+    _G.GetLootSlotType = function()
+        return Enum.LootSlotType.Item
+    end
+    _G.GetLootSlotInfo = function()
+        return 134400, "Sample Blade", 1, nil, quality, false, false, nil, false
+    end
+    _G.GetLootSlotLink = function()
+        return LINK
+    end
+    _G.LootSlot = function(slot)
+        calls.looted[#calls.looted + 1] = slot
+    end
+    _G.CloseLoot = function() end
+    _G.GetMasterLootCandidate = function(_, index)
+        local candidate = CANDIDATES[index]
+        if candidate then
+            return candidate[1], candidate[2], candidate[3]
+        end
+    end
+    _G.GiveMasterLoot = function(slot, index)
+        calls.given[#calls.given + 1] = { slot = slot, index = index }
+    end
+    local ok, err = pcall(body, calls)
+    module().Window.Close()
+    for _, name in ipairs(STUBBED) do
+        _G[name] = saved[name]
+    end
+    if not ok then
+        error(err, 0)
+    end
+end
+
+-- Opens the window, clicks its first row and does what "Assign loot" does in Blizzard's menu.
+local function assign(calls)
+    local window = module().Window
+    window.Open(false, false)
+    local row = window.rows[1]
+    expect(row:IsVisible()).toBe(true)
+    row:Click()
+    expect(calls.looted[1]).toBe(1)
+    expect(LootFrame.selectedSlot).toBe(1)
+    expect(LootFrame.selectedLootFrame).toBe(row)
+    EventRegistry:TriggerEvent("OPEN_MASTER_LOOT_LIST")
+    -- Blizzard's menu (Assign loot, Request roll) opens on the row clicked.
+    local menu = Menu.GetManager():GetOpenMenu()
+    expect(menu ~= nil).toBe(true)
+    expect(menu:IsVisible()).toBe(true)
+    menu:Hide()
+    MasterLooterFrame_Show()
+end
+
+-- The shown candidate button with this name.
+local function candidate(name)
+    for _, child in ipairs({ MasterLooterFrame:GetChildren() }) do
+        if child.id and child.Name and child:IsShown() and child.Name:GetText() == name then
+            return child
+        end
+    end
+end
+
+@test("Blizzard's master loot list hangs from UIParent while this window handles the loot")
+local function adopted()
+    expect(module().Window.Active()).toBe(true)
+    expect(MasterLooterFrame:GetParent()).toBe(UIParent)
+    expect(MasterLooterFrame:GetFrameStrata()).toBe("DIALOG")
+end
+
+@test("assigning loot shows the group and a click gives the slot to that member")
+local function gives()
+    withMasterLoot(2, function(calls)
+        assign(calls)
+        expect(MasterLooterFrame:IsVisible()).toBe(true)
+        expect(candidate("Thrall") ~= nil).toBe(true)
+        expect(candidate("Jaina") ~= nil).toBe(true)
+        expect(candidate("Anduin") ~= nil).toBe(true)
+        candidate("Jaina"):Click()
+        expect(#calls.given).toBe(1)
+        expect(calls.given[1].slot).toBe(1)
+        expect(calls.given[1].index).toBe(2)
+        expect(MasterLooterFrame:IsShown()).toBe(false)
+    end)
+end
+
+@test("an epic asks for confirmation before giving it away")
+local function confirms()
+    withMasterLoot(4, function(calls)
+        assign(calls)
+        candidate("Anduin"):Click()
+        expect(#calls.given).toBe(0)
+        local dialog = StaticPopup_FindVisible("CONFIRM_LOOT_DISTRIBUTION")
+        expect(dialog ~= nil).toBe(true)
+        dialog:GetButton1():Click()
+        expect(#calls.given).toBe(1)
+        expect(calls.given[1].slot).toBe(1)
+        expect(calls.given[1].index).toBe(3)
+    end)
+end
+
+@test("closing the window or clicking another slot hides the list")
+local function hides()
+    withMasterLoot(2, function(calls)
+        assign(calls)
+        expect(MasterLooterFrame:IsShown()).toBe(true)
+        module().Window.rows[1]:Click()
+        expect(MasterLooterFrame:IsShown()).toBe(false)
+        MasterLooterFrame_Show()
+        expect(MasterLooterFrame:IsShown()).toBe(true)
+        module().Window.frame:Hide()
+        expect(MasterLooterFrame:IsShown()).toBe(false)
+    end)
+end
+
+@test("disabling the module gives the list back to Blizzard's window")
+local function givesBack()
+    EternityUI.store:SetModuleEnabled(NAME, false)
+    expect(MasterLooterFrame:GetParent()).toBe(LootFrame)
+    expect(MasterLooterFrame:GetFrameStrata()).toBe("DIALOG")
+    EternityUI.store:SetModuleEnabled(NAME, true)
+    expect(MasterLooterFrame:GetParent()).toBe(UIParent)
+end

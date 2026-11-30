@@ -1,0 +1,167 @@
+{
+  "format": 1,
+  "module": "EternityUI_Professions",
+  "title": {
+    "enUS": "Professions",
+    "esES": "Profesiones"
+  },
+  "description": {
+    "enUS": "Your professions in a window you can resize, with many more recipe filters (craftable now, difficulty, category, item type, slot, level, reagents in the bank or on your other characters, reagent names, favorites) and a crafting queue across professions. Recipes of a profession are remembered from the last time you opened it.",
+    "esES": "Tus profesiones en una ventana que puedes redimensionar, con muchos más filtros de recetas (se puede fabricar ahora, dificultad, categoría, tipo de objeto, ranura, nivel, reactivos en el banco o en tus otros personajes, nombre de reactivo, favoritas) y una cola de producción con recetas de varias profesiones. Las recetas de cada profesión se recuerdan de la última vez que la abriste."
+  },
+  "groups": [
+    {
+      "id": "window",
+      "label": {
+        "enUS": "Window",
+        "esES": "Ventana"
+      },
+      "options": [
+        {
+          "id": "replace",
+          "type": "toggle",
+          "default": true,
+          "label": {
+            "enUS": "Replace Blizzard's professions window",
+            "esES": "Sustituir la ventana de profesiones de Blizzard"
+          },
+          "description": {
+            "enUS": "The window has a button to switch to Blizzard's for that visit. Recipes of other players, guild members or NPCs always open in Blizzard's.",
+            "esES": "La ventana tiene un botón para cambiar a la de Blizzard en esa visita. Las recetas de otros jugadores, de la hermandad o de PNJ siempre se abren en la de Blizzard."
+          }
+        },
+        {
+          "id": "shadow",
+          "type": "toggle",
+          "default": false,
+          "label": {
+            "enUS": "Shadow",
+            "esES": "Sombra"
+          },
+          "description": {
+            "enUS": "A soft shadow around the window and the queue. Off, they look like Eternity's options window, which has none.",
+            "esES": "Una sombra suave alrededor de la ventana y de la cola. Desactivada, se ven como la ventana de opciones de Eternity, que no tiene."
+          }
+        },
+        {
+          "id": "scale",
+          "type": "range",
+          "default": 1,
+          "min": 0.7,
+          "max": 1.4,
+          "step": 0.05,
+          "label": {
+            "enUS": "Scale",
+            "esES": "Escala"
+          },
+          "description": {
+            "enUS": "Drag the bottom right corner to change its size, and the header to move it (or place it with /etmove).",
+            "esES": "Arrastra la esquina inferior derecha para cambiar su tamaño, y la cabecera para moverla (o colócala con /etmove)."
+          }
+        }
+      ]
+    },
+    {
+      "id": "list",
+      "label": {
+        "enUS": "Recipes",
+        "esES": "Recetas"
+      },
+      "options": [
+        {
+          "id": "grouping",
+          "type": "select",
+          "default": "slot",
+          "label": {
+            "enUS": "Group recipes by",
+            "esES": "Agrupar las recetas por"
+          },
+          "description": {
+            "enUS": "Slot: each category split by the item's slot (Head, Chest...) or, for what isn't worn, its kind. Also in the Filters popup.",
+            "esES": "Ranura: cada categoría dividida por la ranura del objeto (Cabeza, Pecho...) o, para lo que no se lleva puesto, su tipo. También en la ventana de Filtros."
+          },
+          "values": [
+            {
+              "value": "slot",
+              "label": {
+                "enUS": "Category and slot",
+                "esES": "Categoría y ranura"
+              }
+            },
+            {
+              "value": "category",
+              "label": {
+                "enUS": "Category",
+                "esES": "Categoría"
+              }
+            },
+            {
+              "value": "none",
+              "label": {
+                "enUS": "Nothing",
+                "esES": "Nada"
+              }
+            }
+          ]
+        },
+        {
+          "id": "difficultyColors",
+          "type": "toggle",
+          "default": true,
+          "label": {
+            "enUS": "Color by difficulty",
+            "esES": "Colorear por dificultad"
+          },
+          "description": {
+            "enUS": "Orange, yellow, green and gray, as Blizzard's: how likely a craft is to raise your skill.",
+            "esES": "Naranja, amarillo, verde y gris, como en la de Blizzard: lo probable que es que fabricarla suba tu habilidad."
+          }
+        },
+        {
+          "id": "showCount",
+          "type": "toggle",
+          "default": true,
+          "label": {
+            "enUS": "Show how many you can make",
+            "esES": "Mostrar cuántas puedes fabricar"
+          }
+        }
+      ]
+    },
+    {
+      "id": "queue",
+      "label": {
+        "enUS": "Queue",
+        "esES": "Cola"
+      },
+      "options": [
+        {
+          "id": "window",
+          "type": "toggle",
+          "default": true,
+          "label": {
+            "enUS": "Show the queue docked to the window",
+            "esES": "Mostrar la cola acoplada a la ventana"
+          },
+          "description": {
+            "enUS": "On the right side of the professions window; its \"Queue\" button hides and shows it. Its \"Craft next\" button can also be clicked from a macro: /click EternityUIProfessionsCraftNext",
+            "esES": "A la derecha de la ventana de profesiones; su botón «Cola» la oculta y la muestra. Su botón «Fabricar siguiente» también se puede pulsar desde una macro: /click EternityUIProfessionsCraftNext"
+          }
+        },
+        {
+          "id": "keepOpen",
+          "type": "toggle",
+          "default": true,
+          "label": {
+            "enUS": "Don't close the profession while crafting",
+            "esES": "No cerrar la profesión mientras fabrica"
+          },
+          "description": {
+            "enUS": "Closing the window in the middle of a batch waits for it to finish before closing the profession, so the batch isn't cut short.",
+            "esES": "Si cierras la ventana a mitad de una tanda, la profesión se cierra al terminar, para no cortarla."
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,263 @@
+-- Crate and writ rewards: their tooltip says what handing them in gives.
+import test, expect from "wowlua:test"
+
+local NAME = "EternityUI_Bags"
+local WRIT, WRIT_QUEST = 264011, 94004 -- a writ and the quest it starts
+local CRATE, SEALED, SEALED_QUEST = 248703, 248765, 91899 -- an empty crate, its sealed crate and quest
+local POUCH, FAVOR = 284584, 3402
+
+local function module()
+    return EternityUI:GetModule(NAME)
+end
+
+local function L()
+    return module().L
+end
+
+local function rewards()
+    return module().rewards
+end
+
+local function fakeTip()
+    local tip = { lines = {} }
+    function tip:AddLine(text)
+        self.lines[#self.lines + 1] = { text }
+    end
+    function tip:AddDoubleLine(left, right)
+        self.lines[#self.lines + 1] = { left, right }
+    end
+    return tip
+end
+
+local function find(tip, text)
+    for _, line in ipairs(tip.lines) do
+        if type(line[1]) == "string" and line[1]:find(text, 1, true) then
+            return line
+        end
+    end
+    return nil
+end
+
+-- Replaces globals (or fields of a table) for one test; the returned function puts them back.
+local function stub(target, values)
+    local before = {}
+    for key, value in pairs(values) do
+        before[key] = { target[key] }
+        target[key] = value
+    end
+    return function()
+        for key, old in pairs(before) do
+            target[key] = old[1]
+        end
+    end
+end
+
+local function reset()
+    local saved = rewards().Bind()
+    saved.quests, saved.items, saved.crates, saved.seen = {}, {}, {}, {}
+end
+
+-- The game says nothing by quest (the quest isn't loaded).
+local function silentGame()
+    local restore = stub(_G, {
+        GetQuestLogRewardMoney = function()
+            return 0
+        end,
+        GetNumQuestLogRewards = function()
+            return 0
+        end,
+    })
+    local restoreLog = stub(C_QuestLog, {
+        GetQuestRewardCurrencies = function()
+            return {}
+        end,
+        RequestLoadQuestByID = function() end,
+    })
+    return function()
+        restoreLog()
+        restore()
+    end
+end
+
+@test("a reputation message gives the faction and the amount")
+local function parse()
+    local restore = stub(_G, { FACTION_STANDING_INCREASED = "Tu reputación con %s ha aumentado en %d." })
+    local faction, amount = rewards().ParseFaction("Tu reputación con Campamento de la Alianza ha aumentado en 75.")
+    expect(faction).toBe("Campamento de la Alianza")
+    expect(amount).toBe(75)
+    expect(rewards().ParseFaction("Has recibido un objeto.")).toBe(nil)
+    restore()
+end
+
+@test("the reputation messages around a hand-in are saved for its quest, before or after it")
+local function pairing()
+    reset()
+    local restore = stub(_G, { FACTION_STANDING_INCREASED = "Reputation with %s increased by %d." })
+    rewards().OnFactionMessage("Reputation with Alliance Camp increased by 75.")
+    rewards().OnTurnIn(WRIT_QUEST, 0)
+    local saved = rewards().Bind().quests[WRIT_QUEST]
+    expect(saved.factions["Alliance Camp"]).toBe(75)
+    rewards().OnTurnIn(SEALED_QUEST, 1500)
+    rewards().OnFactionMessage("Reputation with Alliance Camp increased by 50.")
+    saved = rewards().Bind().quests[SEALED_QUEST]
+    expect(saved.factions["Alliance Camp"]).toBe(50)
+    expect(saved.money).toBe(1500)
+    restore()
+end
+
+@test("the quest window opened from a writ links the writ to its quest and saves what it gives")
+local function window()
+    reset()
+    local restore = stub(_G, {
+        GetQuestID = function()
+            return WRIT_QUEST
+        end,
+        GetRewardMoney = function()
+            return 250
+        end,
+        GetNumQuestRewards = function()
+            return 1
+        end,
+        GetQuestItemLink = function()
+            return "|cffffffff|Hitem:" .. POUCH .. "::::::::|h[Coin Pouch]|h|r"
+        end,
+        GetQuestItemInfo = function()
+            return "Coin Pouch", 133784, 1
+        end,
+    })
+    rewards().OnQuestWindow(WRIT)
+    restore()
+    local saved = rewards().Bind()
+    expect(saved.items[WRIT]).toBe(WRIT_QUEST)
+    expect(saved.quests[WRIT_QUEST].money).toBe(250)
+    expect(saved.quests[WRIT_QUEST].items[1][1]).toBe(POUCH)
+end
+
+@test("a writ's tooltip shows its saved money, items and reputation")
+local function writLines()
+    reset()
+    local restore = silentGame()
+    local saved = rewards().Bind()
+    saved.items[WRIT] = WRIT_QUEST
+    saved.quests[WRIT_QUEST] = {
+        money = 250,
+        items = { { POUCH, 1 } },
+        currencies = {},
+        factions = { ["Alliance Camp"] = 75 },
+    }
+    local tip = fakeTip()
+    module().inventory:OnTooltipItem(tip, { id = WRIT })
+    expect(find(tip, L().REWARD_TITLE) ~= nil).toBe(true)
+    expect(find(tip, L().REWARD_REPUTATION:format(75, "Alliance Camp")) ~= nil).toBe(true)
+    expect(find(tip, L().REWARD_NO_REPUTATION)).toBe(nil)
+    restore()
+end
+
+@test("what the game says by quest comes first, and the reputation is still the saved one")
+local function live()
+    reset()
+    local restore = stub(_G, {
+        GetQuestLogRewardMoney = function()
+            return 0
+        end,
+        GetNumQuestLogRewards = function()
+            return 0
+        end,
+    })
+    local restoreLog = stub(C_QuestLog, {
+        GetQuestRewardCurrencies = function()
+            return { { currencyID = FAVOR, totalRewardAmount = 5, baseRewardAmount = 5 } }
+        end,
+    })
+    local saved = rewards().Bind()
+    saved.items[SEALED] = SEALED_QUEST
+    saved.quests[SEALED_QUEST] = { items = {}, currencies = {}, factions = { ["Horde Camp"] = 50 } }
+    local reward = rewards().Of(SEALED_QUEST)
+    expect(reward.currencies[FAVOR]).toBe(5)
+    expect(reward.factions["Horde Camp"]).toBe(50)
+    local tip = fakeTip()
+    rewards().AddLines(tip, SEALED)
+    expect(find(tip, "5 × ") ~= nil).toBe(true)
+    restoreLog()
+    restore()
+end
+
+@test("an empty crate shows that its reward isn't known yet, then its sealed crate's once linked")
+local function crate()
+    reset()
+    local restore = silentGame()
+    local data = {
+        id = CRATE,
+        lines = {
+            { leftText = "Cajón saqueado: lingotes de aprendiz" },
+            { leftText = "- 20 de barra de cobre" },
+        },
+    }
+    local tip = fakeTip()
+    module().inventory:OnTooltipItem(tip, data)
+    expect(find(tip, L().REWARD_UNKNOWN_CRATE) ~= nil).toBe(true)
+    local saved = rewards().Bind()
+    expect(saved.seen[CRATE]).toBe(true)
+    saved.crates[CRATE] = SEALED
+    saved.items[SEALED] = SEALED_QUEST
+    saved.quests[SEALED_QUEST] = { items = {}, currencies = { [FAVOR] = 5 }, factions = {} }
+    tip = fakeTip()
+    module().inventory:OnTooltipItem(tip, data)
+    expect(find(tip, L().REWARD_UNKNOWN_CRATE)).toBe(nil)
+    expect(find(tip, "5 × ") ~= nil).toBe(true)
+    expect(find(tip, L().REWARD_NO_REPUTATION) ~= nil).toBe(true)
+    restore()
+end
+
+@test("a crate that leaves the bags as a sealed crate comes in is linked to it")
+local function link()
+    reset()
+    rewards().Bind().seen[CRATE] = true
+    local slots = { [0] = { [1] = CRATE } }
+    local restore = stub(C_Container, {
+        GetContainerNumSlots = function(bag)
+            return bag == 0 and 2 or 0
+        end,
+        GetContainerItemID = function(bag, slot)
+            return slots[bag] and slots[bag][slot]
+        end,
+        GetContainerItemInfo = function(bag, slot)
+            return slots[bag] and slots[bag][slot] and { stackCount = 1 } or nil
+        end,
+        GetContainerItemQuestInfo = function(bag, slot)
+            local id = slots[bag] and slots[bag][slot]
+            return { questID = id == SEALED and SEALED_QUEST or nil, isActive = false }
+        end,
+    })
+    rewards().ScanBags()
+    slots[0][1] = SEALED
+    rewards().ScanBags()
+    restore()
+    local saved = rewards().Bind()
+    expect(saved.crates[CRATE]).toBe(SEALED)
+    expect(saved.items[SEALED]).toBe(SEALED_QUEST)
+    expect(rewards().QuestOf(CRATE)).toBe(SEALED_QUEST)
+end
+
+@test("with the option off, no reward lines")
+local function off()
+    reset()
+    local restore = silentGame()
+    local saved = rewards().Bind()
+    saved.items[WRIT] = WRIT_QUEST
+    saved.quests[WRIT_QUEST] = { money = 250, items = {}, currencies = {}, factions = {} }
+    EternityUI.store:Set(NAME, "rewards.enabled", false)
+    local tip = fakeTip()
+    module().inventory:OnTooltipItem(tip, { id = WRIT })
+    expect(find(tip, L().REWARD_TITLE)).toBe(nil)
+    EternityUI.store:Set(NAME, "rewards.enabled", true)
+    restore()
+end
+
+@test("an item that starts no quest and isn't a crate gets nothing")
+local function plain()
+    reset()
+    local tip = fakeTip()
+    expect(rewards().AddLines(tip, 6948)).toBe(false)
+    expect(#tip.lines).toBe(0)
+end

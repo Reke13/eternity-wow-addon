@@ -101,8 +101,8 @@
           "default": false,
           "label": { "enUS": "Sort towards the last bag", "esES": "Ordenar hacia la última bolsa" },
           "description": {
-            "enUS": "The sort fills the bags from the last one. With Blizzard's sort it's the same setting as Blizzard's.",
-            "esES": "La ordenación llena las bolsas desde la última. Con el orden de Blizzard es el mismo ajuste que el de Blizzard."
+            "enUS": "The sort fills the bags from the last one (the bank always from its first slot). With Blizzard's sort it's the same setting as Blizzard's.",
+            "esES": "La ordenación llena las bolsas desde la última (el banco, siempre desde su primera casilla). Con el orden de Blizzard es el mismo ajuste que el de Blizzard."
           }
         },
         {
@@ -342,6 +342,38 @@
           "description": {
             "enUS": "In the tooltip of the Waylaid Supplies crates: the material and how many it needs, how many you have and on which characters (bags, bank, mail and warband bank, as last saved).",
             "esES": "En el tooltip de los cajones de suministros extraviados: el material y cuántos pide, cuántos tienes y en qué personajes (bolsas, banco, correo y banco de la banda guerrera, según lo último guardado)."
+          }
+        }
+      ]
+    },
+    {
+      "id": "writs",
+      "label": { "enUS": "Writs", "esES": "Libranzas" },
+      "options": [
+        {
+          "id": "enabled",
+          "type": "toggle",
+          "default": true,
+          "label": { "enUS": "Item each writ's quest asks for", "esES": "Objeto que pide la misión de cada libranza" },
+          "description": {
+            "enUS": "In the tooltip of the crafting writs: the item their quest will ask for and, beside it, the recipe that makes it (reagents, profession and skill) and the item's own tooltip.",
+            "esES": "En el tooltip de las libranzas: el objeto que pedirá su misión y, al lado, la receta que lo fabrica (reactivos, profesión y habilidad) y el tooltip del propio objeto."
+          }
+        }
+      ]
+    },
+    {
+      "id": "rewards",
+      "label": { "enUS": "Crate and writ rewards", "esES": "Recompensas de cajones y libranzas" },
+      "options": [
+        {
+          "id": "enabled",
+          "type": "toggle",
+          "default": true,
+          "label": { "enUS": "What handing in each crate or writ gives", "esES": "Lo que da entregar cada cajón o libranza" },
+          "description": {
+            "enUS": "In the tooltip of the supply crates, the writs and any item that starts a quest: the money, items, currencies (Merchant's Favor) and reputation its quest gives. The game says it once the quest has been seen: the reputation is saved the first time you hand one in, and an empty crate learns its reward when you fill one.",
+            "esES": "En el tooltip de los cajones de suministros, las libranzas y cualquier objeto que empiece una misión: el dinero, los objetos, las monedas (Favor de mercader) y la reputación que da su misión. El juego lo dice una vez vista la misión: la reputación se guarda la primera vez que entregas uno, y un cajón vacío aprende su recompensa cuando llenas uno."
           }
         }
       ]
