@@ -1,0 +1,277 @@
+-- The recipe filters, the list's order and its category rows.
+import test, expect from "wowlua:test"
+
+local function module()
+    return EternityUI:GetModule("EternityUI_Professions")
+end
+
+local ORE, BAR, COAL = 2770, 2840, 3857
+
+local function recipes(): any
+    return {
+        { id = 1, name = "Copper Bar", diff = "trivial", cat = 10, item = BAR, reagents = { { item = ORE, count = 1 } } },
+        { id = 2, name = "Iron Buckle", diff = "optimal", cat = 20, item = 7071, ups = 1, reagents = { { item = BAR, count = 2 } } },
+        { id = 3, name = "Steel Bar", diff = "medium", cat = 10, item = 3859, cd = 0, reagents = { { item = BAR, count = 1 }, { item = COAL, count = 1 } } },
+        { id = 4, name = "Heavy Grinding Stone", diff = "easy", cat = 30, item = 3486, reagents = {} },
+    }
+end
+
+local function context(counts: any, favorites: any): any
+    local names = { [ORE] = "Copper Ore", [BAR] = "Copper Bar", [COAL] = "Coal" }
+    local items = { [BAR] = { class = 7 }, [7071] = { class = 7 }, [3859] = { class = 7 }, [3486] = { class = 7, ilvl = 35, req = 25 } }
+    return {
+        have = function(item) return counts[item] or 0 end,
+        craftable = function(recipe)
+            return module().Data.Craftable(recipe, function(item) return counts[item] or 0 end)
+        end,
+        item = function(itemID) return itemID and items[itemID] end,
+        itemName = function(itemID) return names[itemID] end,
+        favorite = function(id) return favorites[id] == true end,
+        topCategory = function(cat) return cat end,
+        now = 1000,
+    }
+end
+
+local function names(list: any)
+    local out = {}
+    for _, recipe in ipairs(list) do
+        out[#out + 1] = recipe.name
+    end
+    return table.concat(out, ",")
+end
+
+@test("without filters every recipe shows, by name")
+local function everything()
+    local F = module().Filters
+    local state = F.Defaults()
+    state.sort = "name"
+    local list = F.Apply(recipes(), state, context({}, {}))
+    expect(names(list)).toBe("Copper Bar,Heavy Grinding Stone,Iron Buckle,Steel Bar")
+end
+
+@test("only what can be made counts the reagents")
+local function craftable()
+    local F = module().Filters
+    local state = F.Defaults()
+    state.craftable = true
+    local list = F.Apply(recipes(), state, context({ [ORE] = 3, [BAR] = 1 }, {}))
+    expect(names(list)).toBe("Copper Bar,Heavy Grinding Stone")
+    state.craftable, state.minCount = false, 3
+    expect(names(F.Apply(recipes(), state, context({ [ORE] = 3, [BAR] = 1 }, {})))).toBe("Copper Bar,Heavy Grinding Stone")
+    state.minCount = 4
+    expect(names(F.Apply(recipes(), state, context({ [ORE] = 3, [BAR] = 1 }, {})))).toBe("Heavy Grinding Stone")
+end
+
+@test("difficulty chips and skill-up leave the rest out")
+local function difficulty()
+    local F = module().Filters
+    local state = F.Defaults()
+    state.difficulty.trivial = false
+    state.difficulty.easy = false
+    expect(names(F.Apply(recipes(), state, context({}, {})))).toBe("Iron Buckle,Steel Bar")
+    state = F.Defaults()
+    state.skillUp = true
+    expect(names(F.Apply(recipes(), state, context({}, {})))).toBe("Heavy Grinding Stone,Iron Buckle,Steel Bar")
+    expect(F.ActiveCount(state)).toBe(1)
+end
+
+@test("the search finds recipes by a reagent's name, when asked")
+local function reagentSearch()
+    local F = module().Filters
+    local state = F.Defaults()
+    state.search = "coal"
+    expect(names(F.Apply(recipes(), state, context({}, {})))).toBe("Steel Bar")
+    state.searchReagents = false
+    expect(names(F.Apply(recipes(), state, context({}, {})))).toBe("")
+    state.search = "  BAR "
+    expect(names(F.Apply(recipes(), state, context({}, {})))).toBe("Copper Bar,Steel Bar")
+end
+
+@test("levels, category, favorites and order")
+local function others()
+    local F = module().Filters
+    local state = F.Defaults()
+    state.reqMin = 20
+    -- Items whose level isn't known yet pass; the stone (25) passes too.
+    expect(#F.Apply(recipes(), state, context({}, {}))).toBe(4)
+    state.reqMin, state.reqMax = 30, 40
+    expect(names(F.Apply(recipes(), state, context({}, {})))).toBe("Copper Bar,Iron Buckle,Steel Bar")
+    state = F.Defaults()
+    state.category = 10
+    expect(names(F.Apply(recipes(), state, context({}, {})))).toBe("Copper Bar,Steel Bar")
+    state = F.Defaults()
+    state.favorites = true
+    expect(names(F.Apply(recipes(), state, context({}, { [2] = true })))).toBe("Iron Buckle")
+    state = F.Defaults()
+    state.sort = "difficulty"
+    expect(names(F.Apply(recipes(), state, context({}, {})))).toBe("Iron Buckle,Steel Bar,Heavy Grinding Stone,Copper Bar")
+end
+
+@test("a cooldown that hasn't ended hides the recipe with 'not on cooldown'")
+local function cooldown()
+    local F = module().Filters
+    local list = recipes()
+    list[3].cd = 2000
+    local state = F.Defaults()
+    state.noCooldown = true
+    expect(names(F.Apply(list, state, context({}, {})))).toBe("Copper Bar,Heavy Grinding Stone,Iron Buckle")
+end
+
+@test("rows: favorites first, then each category in its order, collapsible")
+local function rows()
+    local F = module().Filters
+    local snapshot = {
+        categories = {
+            [10] = { name = "Smelting", order = 2 },
+            [20] = { name = "Accessories", order = 1 },
+            [30] = { name = "Materials", order = 3 },
+        },
+    }
+    local ctx = context({}, { [3] = true })
+    local list = F.Apply(recipes(), F.Defaults(), ctx)
+    local out = F.Rows(list, snapshot, "category", ctx, {}, "Favorites", "Other")
+    local text = {}
+    for _, row in ipairs(out) do
+        text[#text + 1] = row.kind == "header" and ("[" .. row.name .. "]") or row.recipe.name
+    end
+    expect(table.concat(text, ",")).toBe(
+        "[Favorites],Steel Bar,[Accessories],Iron Buckle,[Smelting],Copper Bar,Steel Bar,[Materials],Heavy Grinding Stone"
+    )
+    local collapsed = F.Rows(list, snapshot, "category", ctx, { [10] = true }, "Favorites", "Other")
+    expect(#collapsed).toBe(#out - 2)
+end
+
+@test("reset keeps the reagent source and the order")
+local function reset()
+    local F = module().Filters
+    local state = F.Defaults()
+    state.source, state.sort, state.craftable, state.search = "alts", "level", true, "x"
+    F.Reset(state)
+    expect(state.source).toBe("alts")
+    expect(state.sort).toBe("level")
+    expect(state.craftable).toBe(false)
+    expect(state.search).toBe("")
+    expect(F.ActiveCount(state)).toBe(0)
+end
+
+@test("by slot: each category splits into subgroups, head to feet; one subgroup shows no subheader")
+local function bySlot()
+    local F = module().Filters
+    local snapshot = { categories = { [1] = { name = "Armor", order = 1 }, [2] = { name = "Materials", order = 2 } } }
+    local list = {
+        { id = 1, name = "Copper Boots", diff = "easy", cat = 1, reagents = {} },
+        { id = 2, name = "Copper Helm", diff = "easy", cat = 1, reagents = {} },
+        { id = 3, name = "Copper Gloves", diff = "easy", cat = 1, reagents = {} },
+        { id = 4, name = "Copper Bar", diff = "easy", cat = 2, reagents = {} },
+    }
+    local slots = { [1] = { "INVTYPE_FEET", "Feet", 12 }, [2] = { "INVTYPE_HEAD", "Head", 1 }, [3] = { "INVTYPE_HAND", "Hands", 9 }, [4] = { "c7:7", "Metal", 107 } }
+    local ctx = context({}, {})
+    ctx.subgroup = function(recipe)
+        local s = slots[recipe.id]
+        return s[1], s[2], s[3]
+    end
+    local rows = F.Rows(F.Apply(list, F.Defaults(), ctx), snapshot, "slot", ctx, {}, "Favorites", "Other")
+    local text = {}
+    for _, row in ipairs(rows) do
+        text[#text + 1] = (row.kind == "header" and ("[" .. row.name .. "]") or row.recipe.name) .. row.depth
+    end
+    expect(table.concat(text, ",")).toBe(
+        "[Armor]0,[Head]1,Copper Helm2,[Hands]1,Copper Gloves2,[Feet]1,Copper Boots2,[Materials]0,Copper Bar1"
+    )
+    local collapsed = F.Rows(F.Apply(list, F.Defaults(), ctx), snapshot, "slot", ctx, { ["1:INVTYPE_HEAD"] = true }, "Favorites", "Other")
+    expect(#collapsed).toBe(#rows - 1)
+end
+
+@test("a single category shows no header: its slots are the first level, after favorites")
+local function singleCategory()
+    local F = module().Filters
+    local snapshot = { categories = { [1] = { name = "Blacksmithing", order = 1 } } }
+    local list = {
+        { id = 1, name = "Copper Boots", diff = "easy", cat = 1, reagents = {} },
+        { id = 2, name = "Copper Helm", diff = "easy", cat = 1, reagents = {} },
+    }
+    local ctx = context({}, { [1] = true })
+    ctx.subgroup = function(recipe)
+        if recipe.id == 1 then
+            return "INVTYPE_FEET", "Feet", 12
+        end
+        return "INVTYPE_HEAD", "Head", 1
+    end
+    local rows = F.Rows(F.Apply(list, F.Defaults(), ctx), snapshot, "slot", ctx, {}, "Favorites", "Other")
+    local text = {}
+    for _, row in ipairs(rows) do
+        text[#text + 1] = (row.kind == "header" and ("[" .. row.name .. "]") or row.recipe.name) .. row.depth
+    end
+    expect(table.concat(text, ",")).toBe("[Favorites]0,Copper Boots1,[Head]0,Copper Helm1,[Feet]0,Copper Boots1")
+end
+
+@test("the profession's own root category is skipped: its children are the categories")
+local function sharedRoot()
+    local D = module().Data
+    local snapshot = {
+        categories = {
+            [100] = { name = "Blacksmithing" },
+            [1] = { name = "Armor", parent = 100 },
+            [2] = { name = "Weapons", parent = 100 },
+            [11] = { name = "Plate", parent = 1 },
+        },
+        recipes = { { id = 1, cat = 11 }, { id = 2, cat = 2 } },
+    }
+    expect(D.SharedRoot(snapshot)).toBe(100)
+    expect(D.TopCategory(snapshot, 11)).toBe(1)
+    expect(D.TopCategory(snapshot, 2)).toBe(2)
+end
+
+@test("by default, recipes go by the skill they need (when they turn gray), highest first")
+local function bySkill()
+    local F = module().Filters
+    local list = {
+        { id = 1, name = "B", diff = "easy", trivial = 90, reagents = {} },
+        { id = 2, name = "A", diff = "easy", trivial = 30, reagents = {} },
+        { id = 3, name = "C", diff = "easy", reagents = {} },
+        { id = 4, name = "D", diff = "easy", trivial = 30, reagents = {} },
+    }
+    expect(names(F.Apply(list, F.Defaults(), context({}, {})))).toBe("B,A,D,C")
+    -- An old saved state sorted by name moves to the new default once.
+    local old = { sort = "name" }
+    F.Complete(old)
+    expect(old.sort).toBe("skill")
+    old.sort = "name"
+    F.Complete(old)
+    expect(old.sort).toBe("name")
+end
+
+@test("sorted by skill, the slot subgroups go by their hardest recipe too")
+local function subgroupsBySkill()
+    local F = module().Filters
+    local snapshot = { categories = { [1] = { name = "Armor", order = 1 }, [2] = { name = "Weapons", order = 2 } } }
+    local list = {
+        { id = 1, name = "Helm", diff = "easy", cat = 1, trivial = 120, reagents = {} },
+        { id = 2, name = "Boots", diff = "easy", cat = 1, trivial = 40, reagents = {} },
+        { id = 3, name = "Sword", diff = "easy", cat = 2, reagents = {} },
+    }
+    local ctx = context({}, {})
+    ctx.bySkill = true
+    ctx.subgroup = function(recipe)
+        if recipe.id == 1 then
+            return "INVTYPE_HEAD", "Head", 1
+        end
+        return "INVTYPE_FEET", "Feet", 12
+    end
+    local rows = F.Rows(F.Apply(list, F.Defaults(), ctx), snapshot, "slot", ctx, {}, "Favorites", "Other")
+    expect(rows[2].name).toBe("Head")
+    expect(rows[4].name).toBe("Feet")
+    ctx.bySkill = false
+    rows = F.Rows(F.Apply(list, F.Defaults(), ctx), snapshot, "slot", ctx, {}, "Favorites", "Other")
+    expect(rows[2].name).toBe("Head")
+end
+
+@test("durations read as seconds, minutes and hours")
+local function times()
+    local D = module().Data
+    local L = { TIME_S = "%d s", TIME_M = "%d min", TIME_MS = "%d min %d s", TIME_HM = "%d h %d min" }
+    expect(D.FormatTime(3, L)).toBe("3 s")
+    expect(D.FormatTime(90, L)).toBe("1 min 30 s")
+    expect(D.FormatTime(120, L)).toBe("2 min")
+    expect(D.FormatTime(3900, L)).toBe("1 h 5 min")
+end
