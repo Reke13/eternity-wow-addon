@@ -1,0 +1,219 @@
+-- The group role icon on the party and raid frames: tank, healer or damage, from the client's
+-- own art, through Blizzard's role helper when the game hands the role as a secret.
+import test, expect from "wowlua:test"
+
+local NAME = "EternityUI_UnitFrames"
+
+-- Values that play secrets: nothing may compare them.
+local SECRET = {}
+local SECRET_ATLAS = {}
+
+local function module()
+    return EternityUI:GetModule(NAME)
+end
+
+-- Runs `body` with some globals replaced, restoring them afterwards.
+local function with(globals, body)
+    local saved = {}
+    for name, value in pairs(globals) do
+        saved[name] = _G[name]
+        _G[name] = value
+    end
+    local ok, err = pcall(body, module())
+    for name in pairs(globals) do
+        _G[name] = saved[name]
+    end
+    if not ok then
+        error(err)
+    end
+end
+
+-- The game's answer about the unit's role, and Blizzard's helper (nil: none).
+local function game(role, util)
+    return {
+        issecretvalue = function(value)
+            return value == SECRET or value == SECRET_ATLAS
+        end,
+        UnitGroupRolesAssigned = function()
+            return role
+        end,
+        UnitFrameUtil = util or false,
+    }
+end
+
+-- The party's first button, pointed at party1 while `body` runs; what SetAtlas and
+-- SetAlphaFromBoolean got is recorded.
+local function onParty(body)
+    local m = module()
+    local f = m.holders.party.header:GetAttribute("child1")
+    local unit = f.unit
+    f.unit = "party1"
+    local calls = {}
+    f.roleIcon.SetAtlas = function(_, atlas)
+        calls.atlas = atlas
+    end
+    f.roleIcon.SetAlphaFromBoolean = function(_, value)
+        calls.alphaFrom = value
+    end
+    local ok, err = pcall(body, m, f, calls)
+    f.roleIcon.SetAtlas, f.roleIcon.SetAlphaFromBoolean = nil, nil
+    f.unit = unit
+    m.Elements.UpdateRole(f)
+    if not ok then
+        error(err)
+    end
+end
+
+@test("the role icon is on by default on the party and raid frames, the damage icon too")
+local function defaults()
+    local opt = module().Style.Opt
+    for _, key in ipairs({ "party", "raid" }) do
+        expect(opt(key .. "Indicators.role")).toBe(true)
+        expect(opt(key .. "Indicators.roleHideDamage")).toBe(false)
+        expect(opt(key .. "Indicators.roleAnchor")).toBe("left")
+        expect(opt(key .. "Indicators.roleSize")).toBe(100)
+    end
+end
+
+@test("each role shows its own icon; no role, none")
+local function roles()
+    for role, atlas in pairs(module().Elements.ROLE_ATLAS) do
+        with(game(role), function()
+            onParty(function(m, f, calls)
+                m.Elements.UpdateRole(f)
+                expect(f.roleIcon:IsShown()).toBe(true)
+                expect(calls.atlas).toBe(atlas)
+            end)
+        end)
+    end
+    with(game("NONE"), function()
+        onParty(function(m, f)
+            m.Elements.UpdateRole(f)
+            expect(f.roleIcon:IsShown()).toBe(false)
+        end)
+    end)
+end
+
+@test("hiding the damage icon leaves only tanks and healers")
+local function hideDamage()
+    EternityUI.store:Set(NAME, "partyIndicators.roleHideDamage", true)
+    local shown = {}
+    for _, role in ipairs({ "TANK", "HEALER", "DAMAGER" }) do
+        with(game(role), function()
+            onParty(function(m, f)
+                m.Elements.UpdateRole(f)
+                shown[role] = f.roleIcon:IsShown()
+            end)
+        end)
+    end
+    EternityUI.store:Set(NAME, "partyIndicators.roleHideDamage", false)
+    expect(shown.TANK).toBe(true)
+    expect(shown.HEALER).toBe(true)
+    expect(shown.DAMAGER).toBe(false)
+end
+
+@test("a secret role goes through Blizzard's helper, its answers untouched")
+local function secretRole()
+    local asked
+    local util = {
+        GetUnitRoleIconDisplayInfo = function(unit, options)
+            asked = { unit = unit, options = options }
+            return { roleIconTexture = SECRET_ATLAS, showRoleIcon = SECRET, iconWidth = SECRET }
+        end,
+    }
+    EternityUI.store:Set(NAME, "partyIndicators.roleHideDamage", true)
+    with(game(SECRET, util), function()
+        onParty(function(m, f, calls)
+            m.Elements.UpdateRole(f)
+            expect(asked.unit).toBe("party1")
+            expect(asked.options.displayRoleIcon).toBe(true)
+            -- The damage icon, hidden: no picture for it.
+            expect(asked.options.textureMap.DAMAGER).toBe("")
+            expect(calls.atlas == SECRET_ATLAS).toBe(true)
+            expect(calls.alphaFrom == SECRET).toBe(true)
+            expect(f.roleIcon:IsShown()).toBe(true)
+        end)
+    end)
+    EternityUI.store:Set(NAME, "partyIndicators.roleHideDamage", false)
+    with(game(SECRET, util), function()
+        onParty(function(m, f)
+            m.Elements.UpdateRole(f)
+            expect(asked.options.textureMap).toBe(nil)
+        end)
+    end)
+end
+
+@test("a secret role without Blizzard's helper hides the icon")
+local function secretWithoutHelper()
+    with(game(SECRET), function()
+        onParty(function(m, f)
+            m.Elements.UpdateRole(f)
+            expect(f.roleIcon:IsShown()).toBe(false)
+        end)
+    end)
+end
+
+@test("turned off, or on a frame that isn't a group's, the icon stays hidden")
+local function off()
+    EternityUI.store:Set(NAME, "partyIndicators.role", false)
+    with(game("TANK"), function()
+        onParty(function(m, f)
+            m.Elements.UpdateRole(f)
+            expect(f.roleIcon:IsShown()).toBe(false)
+        end)
+    end)
+    EternityUI.store:Set(NAME, "partyIndicators.role", true)
+    with(game("TANK"), function(m)
+        local f = m.holders.target.button
+        m.Elements.UpdateRole(f)
+        expect(f.roleIcon:IsShown()).toBe(false)
+    end)
+end
+
+@test("the icon goes where its position option says, at its size")
+local function placed()
+    local m = module()
+    local f = m.holders.party.header:GetAttribute("child1")
+    local width, height = f:GetWidth(), f:GetHeight()
+    m.Elements.Layout(f, width, height)
+    local point, relative, relativePoint = f.roleIcon:GetPoint(1)
+    expect(point).toBe("CENTER")
+    expect(relative == f).toBe(true)
+    expect(relativePoint).toBe("LEFT")
+    local before = f.roleIcon:GetWidth()
+    EternityUI.store:Set(NAME, "partyIndicators.roleAnchor", "topright")
+    EternityUI.store:Set(NAME, "partyIndicators.roleSize", 200)
+    m.Elements.Layout(f, width, height)
+    local moved = select(3, f.roleIcon:GetPoint(1))
+    local after = f.roleIcon:GetWidth()
+    EternityUI.store:Set(NAME, "partyIndicators.roleAnchor", "left")
+    EternityUI.store:Set(NAME, "partyIndicators.roleSize", 100)
+    m.Elements.Layout(f, width, height)
+    expect(moved).toBe("TOPRIGHT")
+    expect(math.abs(after - before * 2) < 0.01).toBe(true)
+end
+
+@test("the preview shows the made-up group's roles")
+local function preview()
+    local m = module()
+    local holder = CreateFrame("Frame", nil, UIParent)
+    holder:SetSize(600, 40)
+    local strip = m.Preview.Strip(holder)
+    strip.button:Click()
+    strip:Refresh("party")
+    -- Aldric tanks, Brenna heals, Corvin deals damage.
+    local frames = m.Preview.frames
+    local tank, healer, damage = frames[1].roleIcon:IsShown(), frames[2].roleIcon:IsShown(), frames[3].roleIcon:IsShown()
+    EternityUI.store:Set(NAME, "partyIndicators.roleHideDamage", true)
+    strip:Refresh("party")
+    local damageHidden = not frames[3].roleIcon:IsShown()
+    local tankStill = frames[1].roleIcon:IsShown()
+    EternityUI.store:Set(NAME, "partyIndicators.roleHideDamage", false)
+    strip.button:Click()
+    holder:Hide()
+    expect(tank).toBe(true)
+    expect(healer).toBe(true)
+    expect(damage).toBe(true)
+    expect(damageHidden).toBe(true)
+    expect(tankStill).toBe(true)
+end

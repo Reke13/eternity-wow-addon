@@ -10314,6 +10314,127 @@ ns.OptionsSchema = {
                     },
                 },
                 {
+                    id = "role",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Role icon",
+                        esES = "Icono de rol",
+                    },
+                    description = {
+                        enUS = "The role each member has in the group: tank, healer or damage.",
+                        esES = "El rol que tiene cada miembro en el grupo: tanque, sanador o daño.",
+                    },
+                },
+                {
+                    id = "roleAnchor",
+                    type = "select",
+                    default = "left",
+                    label = {
+                        enUS = "Role icon position",
+                        esES = "Posición del icono de rol",
+                    },
+                    values = {
+                        {
+                            value = "topleft",
+                            label = {
+                                enUS = "Top left",
+                                esES = "Arriba a la izquierda",
+                            },
+                        },
+                        {
+                            value = "top",
+                            label = {
+                                enUS = "Top",
+                                esES = "Arriba",
+                            },
+                        },
+                        {
+                            value = "topright",
+                            label = {
+                                enUS = "Top right",
+                                esES = "Arriba a la derecha",
+                            },
+                        },
+                        {
+                            value = "left",
+                            label = {
+                                enUS = "Left",
+                                esES = "Izquierda",
+                            },
+                        },
+                        {
+                            value = "center",
+                            label = {
+                                enUS = "Center",
+                                esES = "Centro",
+                            },
+                        },
+                        {
+                            value = "right",
+                            label = {
+                                enUS = "Right",
+                                esES = "Derecha",
+                            },
+                        },
+                        {
+                            value = "bottomleft",
+                            label = {
+                                enUS = "Bottom left",
+                                esES = "Abajo a la izquierda",
+                            },
+                        },
+                        {
+                            value = "bottom",
+                            label = {
+                                enUS = "Bottom",
+                                esES = "Abajo",
+                            },
+                        },
+                        {
+                            value = "bottomright",
+                            label = {
+                                enUS = "Bottom right",
+                                esES = "Abajo a la derecha",
+                            },
+                        },
+                    },
+                    visibleWhen = {
+                        ["partyIndicators.role"] = true,
+                    },
+                },
+                {
+                    id = "roleSize",
+                    type = "range",
+                    default = 100,
+                    min = 50,
+                    max = 200,
+                    step = 5,
+                    label = {
+                        enUS = "Role icon size (%)",
+                        esES = "Tamaño del icono de rol (%)",
+                    },
+                    visibleWhen = {
+                        ["partyIndicators.role"] = true,
+                    },
+                },
+                {
+                    id = "roleHideDamage",
+                    type = "toggle",
+                    default = false,
+                    label = {
+                        enUS = "Hide the damage icon",
+                        esES = "Ocultar el icono de daño",
+                    },
+                    description = {
+                        enUS = "Only tanks and healers show their icon.",
+                        esES = "Solo los tanques y los sanadores muestran su icono.",
+                    },
+                    visibleWhen = {
+                        ["partyIndicators.role"] = true,
+                    },
+                },
+                {
                     id = "threat",
                     type = "toggle",
                     default = true,
@@ -12254,6 +12375,127 @@ ns.OptionsSchema = {
                     },
                     visibleWhen = {
                         ["raidIndicators.combat"] = true,
+                    },
+                },
+                {
+                    id = "role",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Role icon",
+                        esES = "Icono de rol",
+                    },
+                    description = {
+                        enUS = "The role each member has in the group: tank, healer or damage.",
+                        esES = "El rol que tiene cada miembro en el grupo: tanque, sanador o daño.",
+                    },
+                },
+                {
+                    id = "roleAnchor",
+                    type = "select",
+                    default = "left",
+                    label = {
+                        enUS = "Role icon position",
+                        esES = "Posición del icono de rol",
+                    },
+                    values = {
+                        {
+                            value = "topleft",
+                            label = {
+                                enUS = "Top left",
+                                esES = "Arriba a la izquierda",
+                            },
+                        },
+                        {
+                            value = "top",
+                            label = {
+                                enUS = "Top",
+                                esES = "Arriba",
+                            },
+                        },
+                        {
+                            value = "topright",
+                            label = {
+                                enUS = "Top right",
+                                esES = "Arriba a la derecha",
+                            },
+                        },
+                        {
+                            value = "left",
+                            label = {
+                                enUS = "Left",
+                                esES = "Izquierda",
+                            },
+                        },
+                        {
+                            value = "center",
+                            label = {
+                                enUS = "Center",
+                                esES = "Centro",
+                            },
+                        },
+                        {
+                            value = "right",
+                            label = {
+                                enUS = "Right",
+                                esES = "Derecha",
+                            },
+                        },
+                        {
+                            value = "bottomleft",
+                            label = {
+                                enUS = "Bottom left",
+                                esES = "Abajo a la izquierda",
+                            },
+                        },
+                        {
+                            value = "bottom",
+                            label = {
+                                enUS = "Bottom",
+                                esES = "Abajo",
+                            },
+                        },
+                        {
+                            value = "bottomright",
+                            label = {
+                                enUS = "Bottom right",
+                                esES = "Abajo a la derecha",
+                            },
+                        },
+                    },
+                    visibleWhen = {
+                        ["raidIndicators.role"] = true,
+                    },
+                },
+                {
+                    id = "roleSize",
+                    type = "range",
+                    default = 100,
+                    min = 50,
+                    max = 200,
+                    step = 5,
+                    label = {
+                        enUS = "Role icon size (%)",
+                        esES = "Tamaño del icono de rol (%)",
+                    },
+                    visibleWhen = {
+                        ["raidIndicators.role"] = true,
+                    },
+                },
+                {
+                    id = "roleHideDamage",
+                    type = "toggle",
+                    default = false,
+                    label = {
+                        enUS = "Hide the damage icon",
+                        esES = "Ocultar el icono de daño",
+                    },
+                    description = {
+                        enUS = "Only tanks and healers show their icon.",
+                        esES = "Solo los tanques y los sanadores muestran su icono.",
+                    },
+                    visibleWhen = {
+                        ["raidIndicators.role"] = true,
                     },
                 },
                 {

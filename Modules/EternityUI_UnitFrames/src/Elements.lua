@@ -6,8 +6,8 @@
 --   Portrait: class icon, 2D portrait or 3D model.
 --   Cast: the unit's cast or channel, on the cast's Duration object (SetTimerDuration).
 --   Auras: buffs and debuffs in Blizzard's aura container (AuraBox.lua), so they show in combat.
---   Indicators: raid target, leader, combat, resting, PvP, ready check, highlights, threat and
---     range.
+--   Indicators: raid target, leader, combat, resting, PvP, group role, ready check, highlights,
+--     threat and range.
 
 ---@type string, EternityUIUnitFramesNamespace
 local addonName, ns = ...
@@ -211,6 +211,8 @@ function Elements.Create(f)
     f.ffaIcon:SetAllPoints(f.pvpHolder)
     f.ffaIcon:SetTexture(PVP_ICONS.FFA)
     f.ffaIcon:SetTexCoord(0, 0.65, 0, 0.65)
+    f.roleIcon = top:CreateTexture(nil, "OVERLAY", nil, 2)
+    f.roleIcon:Hide()
     f.readyIcon = top:CreateTexture(nil, "OVERLAY", nil, 3)
 
     Elements.CreateThreat(f)
@@ -476,6 +478,9 @@ function Elements.Layout(f, width, height)
     local pvpSize = icon * 1.4 * (U(key, "Indicators", "pvpSize") or 100) / 100
     f.pvpHolder:SetSize(pvpSize, pvpSize)
     Elements.PlaceIcon(f.pvpHolder, f, U(key, "Indicators", "pvpAnchor"), left, right)
+    local roleSize = icon * (U(key, "Indicators", "roleSize") or 100) / 100
+    f.roleIcon:SetSize(roleSize, roleSize)
+    Elements.PlaceIcon(f.roleIcon, f, U(key, "Indicators", "roleAnchor"), left, right)
     f.readyIcon:SetSize(icon * 1.2, icon * 1.2)
     place(f.readyIcon, "CENTER", f.health, "CENTER", 0, 0)
     f.hover:ClearAllPoints()
@@ -1021,6 +1026,76 @@ function Elements.UpdateStatus(f)
     Elements.UpdatePvp(f)
 end
 
+-- The group role icons: the client's own art, as Blizzard's raid frames have them.
+local ROLE_ATLAS = {
+    TANK = "UI-LFG-RoleIcon-Tank-Micro-GroupFinder",
+    HEALER = "UI-LFG-RoleIcon-Healer-Micro-GroupFinder",
+    DAMAGER = "UI-LFG-RoleIcon-DPS-Micro-GroupFinder",
+}
+Elements.ROLE_ATLAS = ROLE_ATLAS
+
+--- The atlas of a role (TANK, HEALER, DAMAGER), or nil for none ("NONE") or one not shown.
+---@param role string?
+---@param hideDamage boolean?
+---@return string?
+function Elements.RoleAtlas(role, hideDamage)
+    if role == "DAMAGER" and hideDamage then
+        return nil
+    end
+    local atlas = role and ROLE_ATLAS[role]
+    if atlas and GetMicroIconForRole then
+        atlas = try(GetMicroIconForRole, role) or atlas
+    end
+    return atlas
+end
+
+--- Shows an atlas on the role icon, or hides it (nil).
+---@param f table
+---@param atlas string?
+function Elements.ShowRole(f, atlas)
+    if atlas then
+        f.roleIcon:SetAtlas(atlas)
+        f.roleIcon:SetAlpha(1)
+        f.roleIcon:Show()
+    else
+        f.roleIcon:Hide()
+    end
+end
+
+--- The role the group gave the unit: tank, healer or damage. UnitGroupRolesAssigned is secret
+--- while the unit's identity is: then Blizzard's UnitFrameUtil.GetUnitRoleIconDisplayInfo (made
+--- for addons) picks the picture, and its possibly secret answers go untouched to SetAtlas and
+--- SetAlphaFromBoolean. Hiding the damage icon maps it to no picture at all.
+---@param f table
+function Elements.UpdateRole(f)
+    local key = f.uf.key
+    if not (f.uf.group and f.unit and U(key, "Indicators", "role")) then
+        f.roleIcon:Hide()
+        return
+    end
+    local hideDamage = U(key, "Indicators", "roleHideDamage") and true or false
+    local role = try(UnitGroupRolesAssigned, f.unit)
+    if not secret(role) then
+        Elements.ShowRole(f, Elements.RoleAtlas(role, hideDamage))
+        return
+    end
+    local util = _G.UnitFrameUtil
+    local info = util
+        and util.GetUnitRoleIconDisplayInfo
+        and try(util.GetUnitRoleIconDisplayInfo, f.unit, {
+            displayRoleIcon = true,
+            textureMap = hideDamage and { DAMAGER = "" } or nil,
+        })
+    if not info then
+        f.roleIcon:Hide()
+        return
+    end
+    -- Cleared first: a picture that isn't an atlas ("" for a hidden damage icon) leaves it blank.
+    f.roleIcon:SetTexture(nil)
+    pcall(f.roleIcon.SetAtlas, f.roleIcon, info.roleIconTexture)
+    showBy(f.roleIcon, info.showRoleIcon)
+end
+
 function Elements.UpdateIndicators(f)
     local unit, key = f.unit, f.uf.key
     local function on(id)
@@ -1043,6 +1118,7 @@ function Elements.UpdateIndicators(f)
         Elements.ShowRest(f, false)
     end
     Elements.UpdateStatus(f)
+    Elements.UpdateRole(f)
     Elements.UpdateReady(f)
     Elements.UpdateTargeted(f)
     Elements.UpdateThreat(f)

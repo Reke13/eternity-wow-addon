@@ -34,6 +34,19 @@ local PEOPLE = {
     { name = "Ivo", class = "SHAMAN", hp = 0.23, pp = 0.3, level = 60, ready = "ready" },
     { name = "Jessa", class = "PRIEST", hp = 0.98, pp = 0.95, level = 60, ready = "ready" },
 }
+-- The made-up group's roles, by name.
+local ROLES = {
+    Aldric = "TANK",
+    Brenna = "HEALER",
+    Corvin = "DAMAGER",
+    Dalia = "DAMAGER",
+    Eryndor = "HEALER",
+    Fenna = "DAMAGER",
+    Garrick = "TANK",
+    Hilde = "DAMAGER",
+    Ivo = "HEALER",
+    Jessa = "HEALER",
+}
 -- Made-up pets, for the group pets' preview.
 local PETS = {
     { name = "Garra", class = "HUNTER", hp = 0.88, pp = 0.7, level = 59 },
@@ -301,6 +314,8 @@ local function samplePerson(f, person, index)
     f.leaderIcon:SetAlpha(1)
     f.leaderIcon:SetShown(on("leader") and person.leader or false)
     Elements.SetRaidIcon(f.raidIcon, on("raidTarget") and person.raid or nil)
+    local role = f.uf.group and on("role") and Elements.RoleAtlas(ROLES[person.name], on("roleHideDamage")) or nil
+    Elements.ShowRole(f, role)
     if f.uf.group and on("readyCheck") and person.ready then
         local textures = {
             ready = "Interface\\RaidFrame\\ReadyCheck-Ready",

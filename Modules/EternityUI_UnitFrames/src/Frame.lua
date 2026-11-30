@@ -55,6 +55,7 @@ local GLOBAL_EVENTS = {
     "PLAYER_FOCUS_CHANGED",
     "GROUP_ROSTER_UPDATE",
     "PARTY_LEADER_CHANGED",
+    "PLAYER_ROLES_ASSIGNED",
     "RAID_TARGET_UPDATE",
     "PLAYER_REGEN_DISABLED",
     "PLAYER_REGEN_ENABLED",
@@ -172,6 +173,8 @@ events:SetScript("OnEvent", function(_, event, unit, ...)
         threatChanged(unit)
     elseif event == "RAID_TARGET_UPDATE" or event == "PARTY_LEADER_CHANGED" or event == "PLAYER_FLAGS_CHANGED" then
         each(Elements.UpdateIndicators)
+    elseif event == "PLAYER_ROLES_ASSIGNED" then
+        each(Elements.UpdateRole)
     elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" or event == "PLAYER_UPDATE_RESTING" then
         eachUnit("player", Elements.UpdateIndicators)
         each(Elements.UpdateStatus)
