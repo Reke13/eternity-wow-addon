@@ -27,6 +27,12 @@ local strings = {
         HINT_CLICK = "Click: open · Right-click: options · Drag: move",
         HINT_HOVER = "Right-click: options · Drag: move",
         MOVER = "Minimap",
+        TAB_BUTTONS = "Buttons",
+        TAB_BUTTONS_HINT = "The addon buttons the panel has found."
+            .. " Switch one off to leave it on the minimap, where its addon puts it; switch it on to bring it back to the panel.",
+        LIST_EMPTY = "No addon buttons found yet.",
+        BY_FILTER = 'left out by "Leave on the minimap"',
+        NOT_LOADED = "not found now",
     },
     esES = {
         COLLECTOR = "Botones de addons",
@@ -34,6 +40,12 @@ local strings = {
         HINT_CLICK = "Clic: abrir · Clic derecho: opciones · Arrastrar: mover",
         HINT_HOVER = "Clic derecho: opciones · Arrastrar: mover",
         MOVER = "Minimapa",
+        TAB_BUTTONS = "Botones",
+        TAB_BUTTONS_HINT = "Los botones de addons que ha encontrado el panel."
+            .. " Desactiva uno para dejarlo en el minimapa, donde lo pone su addon; actívalo para devolverlo al panel.",
+        LIST_EMPTY = "Aún no se ha encontrado ningún botón de addon.",
+        BY_FILTER = "fuera por «Dejar en el minimapa»",
+        NOT_LOADED = "no está ahora",
     },
 }
 local L = E.NewLocale(strings.enUS, strings.esES)
@@ -233,10 +245,12 @@ local CLOSE_DELAY = 1
 ---@field original table? the minimap's original scale, alpha, points and wheel
 ---@field layingOut boolean?
 ---@field childLimit { max: integer } how many children a frame may have before the collector stops asking for them all at once
+---@field found table<table, boolean> every addon button the collector has seen, collected or not
 local Module = {
     schema = ns.OptionsSchema,
     childLimit = childLimit,
     captured = {},
+    found = {},
     buttonHooks = {},
     placed = {}, -- Blizzard button -> { points, scale } while it sits on the edge
     raised = {}, -- Blizzard button -> { strata, level } while it's drawn above the map
@@ -893,8 +907,17 @@ local function isCandidate(frame)
     return w >= MIN_BUTTON and w <= MAX_BUTTON and h >= MIN_BUTTON and h <= MAX_BUTTON
 end
 
-local function wantsCapture(child, tokens)
-    return isCandidate(child) and not isExcluded(child:GetName(), tokens)
+-- Buttons the player left out of the panel from the Buttons tab, by frame name: { [name] = true }
+-- in the profile's data for this module ({ leftOut = ... }), so each profile has its own.
+local function leftOutNames()
+    local data = E.store:GetData(addonName)
+    local names = type(data) == "table" and data.leftOut
+    return type(names) == "table" and names or {}
+end
+
+--- Whether a button stays on the minimap: left out by name in the list, or by the text option.
+local function leftAside(name, tokens, leftOut)
+    return leftOut[name] == true or isExcluded(name, tokens)
 end
 
 --- When a parent's children can't be read: the named frames in _G whose parent it is (the
@@ -919,8 +942,12 @@ local function namedChildren(parent)
 end
 
 --- Display name (without the LibDBIcon prefix).
+local function shortName(name)
+    return (name:gsub("^LibDBIcon10_", ""))
+end
+
 local function displayName(button)
-    return (button:GetName():gsub("^LibDBIcon10_", ""))
+    return shortName(button:GetName())
 end
 
 function Module:Capture(button)
@@ -928,6 +955,7 @@ function Module:Capture(button)
     for i = 1, button:GetNumPoints() do
         points[i] = { button:GetPoint(i) }
     end
+    self.found[button] = true
     self.captured[button] = {
         parent = button:GetParent(),
         points = points,
@@ -994,9 +1022,9 @@ function Module:Scan()
         self:Layout()
         return
     end
-    local tokens = excludedTokens()
+    local tokens, leftOut = excludedTokens(), leftOutNames()
     for button in pairs(self.captured) do
-        if isExcluded(button:GetName(), tokens) then
+        if leftAside(button:GetName(), tokens, leftOut) then
             self:Release(button)
         end
     end
@@ -1006,25 +1034,90 @@ function Module:Scan()
         for _, child in ipairs(readChildren(parent) or namedChildren(parent)) do
             if not seen[child] then
                 seen[child] = true
-                self:TryCapture(child, tokens)
+                self:TryCapture(child, tokens, leftOut)
             end
         end
     end
     self:Layout()
 end
 
---- Captures `child` if it's a button to collect. Another addon's frame that errors is ignored.
-function Module:TryCapture(child, tokens)
+--- Captures `child` if it's a button to collect and the player didn't leave it out (it's still
+--- remembered as found, for the Buttons tab). Another addon's frame that errors is ignored.
+function Module:TryCapture(child, tokens, leftOut)
     if self.captured[child] then
         return
     end
-    local ok, wanted = pcall(wantsCapture, child, tokens)
-    if not ok or not wanted then
+    local ok, candidate = pcall(isCandidate, child)
+    if not ok or not candidate then
+        return
+    end
+    self.found[child] = true
+    if leftAside(child:GetName(), tokens, leftOut or {}) then
         return
     end
     if not pcall(self.Capture, self, child) and self.captured[child] then
         pcall(self.Release, self, child)
     end
+end
+
+--- Leaves a button out of the panel (true) or puts it back in (false), by its frame name. Saved in
+--- the profile; out of combat the button moves at once (back to its own parent, points, scale and
+--- alpha, shown or hidden as its addon has it), in combat when the fight ends.
+---@param name string
+---@param leftOut boolean
+function Module:SetLeftOut(name, leftOut)
+    local data = E.store:GetData(addonName)
+    data = type(data) == "table" and data or {}
+    local names = type(data.leftOut) == "table" and data.leftOut or {}
+    names[name] = leftOut and true or nil
+    data.leftOut = next(names) and names or nil
+    E.store:SetData(addonName, next(data) and data or nil)
+    E.Combat.Run(self.found, function()
+        self:Scan()
+    end)
+end
+
+---@class EternityMinimapListEntry
+---@field name string the frame's name
+---@field label string what the list shows (without the LibDBIcon prefix)
+---@field leftOut boolean left out from the list
+---@field byFilter boolean left out by the "Leave on the minimap" text
+---@field missing boolean left out, but not found in this session
+
+--- Every addon button the collector has seen, plus the ones left out that aren't here now (their
+--- addon is off), sorted by label.
+---@return EternityMinimapListEntry[]
+function Module:ButtonList()
+    local tokens, leftOut = excludedTokens(), leftOutNames()
+    local list, listed = {}, {}
+    local function add(name, missing)
+        if listed[name] then
+            return
+        end
+        listed[name] = true
+        list[#list + 1] = {
+            name = name,
+            label = shortName(name),
+            leftOut = leftOut[name] == true,
+            byFilter = isExcluded(name, tokens),
+            missing = missing,
+        }
+    end
+    for button in pairs(self.found) do
+        local ok, name = pcall(button.GetName, button)
+        if ok and type(name) == "string" and not secret(name) then
+            add(name, false)
+        end
+    end
+    for name in pairs(leftOut) do
+        if type(name) == "string" then
+            add(name, true)
+        end
+    end
+    table.sort(list, function(a, b)
+        return a.label:lower() < b.label:lower()
+    end)
+    return list
 end
 
 --- Searches on the next frame (addons create their buttons on their ADDON_LOADED or later).
@@ -1418,5 +1511,72 @@ function Module:OnConfigChanged()
     -- Everything is idempotent and cheap: it's reapplied in full.
     self:ApplyAll()
 end
+
+-- Options page: Buttons tab ----------------------------------------------------------------------
+
+local LIST_ROW = 40
+
+--- The Buttons tab: each addon button found, with a switch that's on while it goes in the panel.
+--- build(parent, setHeight) as ModulePage wants it.
+local function buildButtonList(parent, setHeight)
+    local view = CreateFrame("Frame", nil, parent)
+    view:SetPoint("TOPLEFT")
+    view:SetPoint("TOPRIGHT")
+    view.rows = {}
+    view.empty = Widgets.Text(view, 14, "muted")
+    view.empty:SetPoint("TOPLEFT", 0, -12)
+    view.empty:SetText(L.LIST_EMPTY)
+
+    function view:Refresh()
+        if Module.running then
+            Module:Scan()
+        end
+        local entries = Module:ButtonList()
+        for i, entry in ipairs(entries) do
+            local row = self.rows[i]
+            if not row then
+                local toggle
+                toggle = Widgets.Toggle(self, function(inPanel)
+                    local target = toggle:GetParent().entry
+                    if target then
+                        Module:SetLeftOut(target.name, not inPanel)
+                        self:Refresh()
+                    end
+                end)
+                row = Widgets.Row(self, "", toggle)
+                row:SetHeight(LIST_ROW)
+                row:SetPoint("TOPLEFT", 0, -(i - 1) * LIST_ROW)
+                row:SetPoint("TOPRIGHT", 0, -(i - 1) * LIST_ROW)
+                row.toggle = toggle
+                self.rows[i] = row
+            end
+            row.entry = entry
+            local note = entry.byFilter and L.BY_FILTER or (entry.missing and L.NOT_LOADED) or nil
+            row.label:SetText(note and (entry.label .. "  |cff808080(" .. note .. ")|r") or entry.label)
+            -- Left out by the text option: only that text brings it back, so the switch is off and dimmed.
+            row.toggle:SetValue(not entry.leftOut and not entry.byFilter)
+            row.toggle:SetEnabled(not entry.byFilter)
+            row.toggle:SetAlpha(entry.byFilter and 0.4 or 1)
+            row:Show()
+        end
+        for i = #entries + 1, #self.rows do
+            self.rows[i].entry = nil
+            self.rows[i]:Hide()
+        end
+        self.empty:SetShown(#entries == 0)
+        local height = math.max(#entries * LIST_ROW, 40)
+        self:SetHeight(height)
+        setHeight(height)
+    end
+
+    view:SetScript("OnShow", view.Refresh)
+    view:Refresh()
+    return view
+end
+
+Module.tabs = {
+    { key = "buttons", text = L.TAB_BUTTONS, build = buildButtonList, description = L.TAB_BUTTONS_HINT },
+}
+Module.defaultTab = "general"
 
 E:RegisterModule(addonName, Module)
