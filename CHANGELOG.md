@@ -7,11 +7,16 @@ What changed in each release of the Eternity suite, newest first. Every addon sh
 ### Added
 - Bags: the tooltip of supply crates and writs shows what handing them in gives (money, items, Merchant's Favor and reputation), as the game says it once their quest has been seen, with an option to turn it off.
 - Bags: the tooltip of a crafting writ shows the item its quest will ask for and, beside it, the recipe that makes it (reagents, how many you have, profession and skill) and the item's own tooltip, for every writ from the first time (an option, on by default).
+- Professions: a new addon with its own professions window, resizable, with many more recipe filters and a crafting queue across professions (`/etprof`). It can replace the game's window or leave it as it is.
+- Unit frames: the group role icon (tank, healer or damage) on the party and raid frames, with its own position and size, and an option to hide the damage icon so only tanks and healers show.
+- Minimap: a Buttons tab lists the addon buttons the panel has found, each with a switch to leave it out of the panel; a button left out goes back to the minimap where its addon puts it, and switching it on brings it back.
 
 ### Fixed
 - Range: out of combat it failed with "table index is nil" on every refresh (the duel and follow distances have no spell).
 - Bags: every character showed twice in the gold list (and the total counted them twice) since the game started answering an empty realm name. Eternity now keeps the last realm name seen, and the characters, guild banks and Discs keys saved under the empty realm go back to the real one.
 - Unit frames: logging in or reloading in a battleground (Alterac Valley...) failed with "calling 'SetSize' on bad self": the game locks the aura icons there, so they get Eternity's look once it frees them.
+- Loot: with master loot, "Assign loot" shows the list of group members again while Eternity's loot window is on, so the master looter can pick who gets each item.
+- Options: in the new layout, a card's options fill its two columns evenly, each option stays in the column of the one it depends on, and long names go on to a second line instead of being cut with "...".
 
 ## 0.10.0 (2026-11-20)
 

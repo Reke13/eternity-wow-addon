@@ -31,6 +31,7 @@ Type `/et` to open the options. `EternityUI` and `EternityUI_Options` are requir
 | `EternityUI_Map` | World map |
 | `EternityUI_Minimap` | Minimap and button collector |
 | `EternityUI_Objectives` | Quest tracker |
+| `EternityUI_Professions` | Resizable professions window with more recipe filters and a crafting queue across professions (`/etprof`) |
 | `EternityUI_Stats` | Detailed stats panel |
 | `EternityUI_SwingTimer` | Bars for your main hand, off hand and ranged auto attacks, one stack or each on its own |
 | `EternityUI_Resources` | Power bar that follows the druid's forms, combo point pips and the druid's mana while shapeshifted |
