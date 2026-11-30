@@ -1,8 +1,9 @@
 -- The V2 layout of a module's option lists (general.optionsVersion = "v2"), from the same schema
 -- as V1: each section is a card with its title, how many of its options changed and a button that
--- resets them. Options go two per line in columns with a line between them: a switch beside its
--- label, any other control under it, as wide as the column; an option shown only for another one's
--- value (visibleWhen on a path of the same card) is indented under it. A changed option has a thin
+-- resets them. Options go down two columns about the same height, with a line between them: a switch
+-- beside its label, any other control under it, as wide as the column; an option shown only for
+-- another one's value (visibleWhen on a path of the same card) is indented under it, in its column.
+-- A label that doesn't fit goes on to more lines, never cut. A changed option has a thin
 -- accent border inside its field (the shape's own border: no room taken) and a reset button before
 -- its control. Items keep V1's fields (row, path, y), so the
 -- search reveals them the same way. At the Basic level (general.optionsLevel) the options a schema
@@ -21,7 +22,8 @@ ns.ListV2 = ListV2
 local PAD = 16 -- inside a card
 local HEADER = 46 -- the card's title line
 -- Each option is a field: a block in a lighter tone (general.optionsFieldShade) with its label and
--- control inside. Vertical rhythm: a field is one of two heights, with the same gap between lines.
+-- control inside. Vertical rhythm: a field is one of two heights (taller only for a label of more
+-- than one line), with the same gap between fields.
 local FIELD_X = 12 -- inside a field, left of the control's end and right of it
 local CELL = 40 -- a field with its label and control on one line
 local STACK_TOP = 8 -- a stacked field (a dropdown or text box): its label on top...
@@ -33,6 +35,8 @@ local INDENT = 22 -- an option that depends on another
 local COLUMN_GAP = 24
 local CARD_GAP = 14
 local LABEL_X = 12 -- the label in its field, as far in as the control's end
+local LABEL_PAD = 10 -- above and below a label of more than one line beside its control
+local ONE_COLUMN = 240 -- a column narrower than this: the card's options go in one
 local RANGE_SHARE = 0.48 -- an inline slider takes about this much of its field
 local SLIDER_READOUT = 60 -- a slider's room for its value on the right
 local RESET_ICON = "Interface\\Buttons\\UI-RefreshButton"
@@ -138,13 +142,13 @@ local function newRow(card, page, entry, makeControl, indented)
         path = path,
         option = option,
         card = card,
-        -- A switch, slider or color sits beside its label; a dropdown or text box goes under it.
+        -- A switch, slider or color sits beside its label; a dropdown or text box goes under it, and
+        -- so does a slider whose label doesn't fit beside it (Layout decides).
         kind = (option.type == "select" or option.type == "text") and "stacked" or "inline",
         indented = indented,
         advanced = entry.advanced,
     }
-    local stacked = item.kind == "stacked"
-    row:SetHeight(stacked and STACK or CELL)
+    row:SetHeight(item.kind == "stacked" and STACK or CELL)
 
     -- The field's block, and for an indented option a line down its left joining it to the one it
     -- depends on.
@@ -169,15 +173,11 @@ local function newRow(card, page, entry, makeControl, indented)
     end
     Widgets.Track(row)
 
+    -- A label too long for its room goes on to more lines (Layout sets its width and the row's height).
     row.label = Widgets.Text(row, 14, "text")
-    if stacked then
-        row.label:SetPoint("TOPLEFT", LABEL_X, -STACK_TOP)
-        row.label:SetHeight(STACK_LABEL)
-    else
-        row.label:SetPoint("LEFT", LABEL_X, 0)
-    end
     row.label:SetJustifyH("LEFT")
-    row.label:SetWordWrap(false)
+    row.label:SetJustifyV("MIDDLE")
+    row.label:SetWordWrap(true)
     row.label:SetText(E.Localize(option.label))
 
     -- The "i" with the description, and the /reload badge, after the label.
@@ -196,19 +196,32 @@ local function newRow(card, page, entry, makeControl, indented)
 
     item.control = makeControl(row, page, entry)
     item.control:SetParent(row)
-    item.control:ClearAllPoints()
     item.reset = resetButton(row, module, path, option, function()
         E.store:Set(module, path, E.store:GetDefault(module, path))
         page.Refresh()
     end)
-    if stacked then
-        item.control:SetPoint("LEFT", row, "TOPLEFT", LABEL_X, -(STACK_TOP + STACK_LABEL + 6 + STACK_CONTROL / 2))
-        item.reset:SetPoint("RIGHT", row, "TOPRIGHT", -FIELD_X + 2, -(STACK_TOP + STACK_LABEL / 2))
-    else
-        item.control:SetPoint("RIGHT", -FIELD_X, 0)
-        item.reset:SetPoint("RIGHT", item.control, "LEFT", -10, 0)
-    end
     return item
+end
+
+-- Anchors a row's label, control and reset for its kind; labelHeight is its label's, wrapped.
+local function anchorRow(item, labelHeight)
+    local row, control, reset = item.row, item.control, item.reset
+    row.label:ClearAllPoints()
+    control:ClearAllPoints()
+    reset:ClearAllPoints()
+    if item.kind == "stacked" then
+        local label = math.max(labelHeight, STACK_LABEL)
+        row.label:SetPoint("TOPLEFT", LABEL_X, -STACK_TOP)
+        row.label:SetHeight(label)
+        control:SetPoint("LEFT", row, "TOPLEFT", LABEL_X, -(STACK_TOP + label + 6 + STACK_CONTROL / 2))
+        reset:SetPoint("RIGHT", row, "TOPRIGHT", -FIELD_X + 2, -(STACK_TOP + STACK_LABEL / 2))
+        return STACK + label - STACK_LABEL
+    end
+    row.label:SetPoint("LEFT", LABEL_X, 0)
+    row.label:SetHeight(labelHeight)
+    control:SetPoint("RIGHT", -FIELD_X, 0)
+    reset:SetPoint("RIGHT", control, "LEFT", -10, 0)
+    return math.max(CELL, labelHeight + LABEL_PAD * 2)
 end
 
 -- The fold mark: a thin chevron of two bars, pointing down when open and right when folded; muted,
@@ -307,10 +320,31 @@ local function newCard(child, page, section, list, makeControl)
     for _, entry in ipairs(section.entries) do
         paths[entry.path] = true
     end
+    local byPath = {}
     for _, entry in ipairs(section.entries) do
         local item = newRow(card, page, entry, makeControl, dependsOn(entry.option, paths))
+        -- The option of this card it depends on, the first in the card's order: Layout keeps the
+        -- two in one column.
+        for _, earlier in ipairs(card.items) do
+            if entry.option.visibleWhen and entry.option.visibleWhen[earlier.path] ~= nil then
+                item.parent = earlier
+                break
+            end
+        end
         card.items[#card.items + 1] = item
+        byPath[entry.path] = item
         list.items[#list.items + 1] = item
+    end
+    -- One that depends on an option further down the card still joins it.
+    for _, item in ipairs(card.items) do
+        if item.indented and not item.parent then
+            for path in pairs(item.option.visibleWhen) do
+                if byPath[path] and byPath[path] ~= item then
+                    item.parent = byPath[path]
+                    break
+                end
+            end
+        end
     end
 
     -- Resets the whole group: the first click asks, a second one within a few seconds does it.
@@ -475,57 +509,141 @@ function ListV2.Fill(list, child, page, sections, makeControl)
     end)
 end
 
--- A stacked control as wide as its column: dropdowns, sliders (less their readout) and text boxes.
--- A color swatch keeps its size.
+-- Sizes a control for its row: dropdowns and text boxes as wide as the field, a slider beside its
+-- label at about half of it or, stacked, as wide as the field (less its readout). A switch or a
+-- color swatch keeps its size.
 local function fitControl(item, width)
     local control, kind = item.control, item.option.type
     if kind == "select" or kind == "text" then
         control:SetWidth(math.max(width - LABEL_X - FIELD_X, 80))
     elseif kind == "range" then
-        local room = math.max(140, math.min(240, math.floor(width * RANGE_SHARE)))
+        local room
+        if item.kind == "stacked" then
+            room = math.max(width - LABEL_X - FIELD_X, 120)
+        else
+            room = math.max(140, math.min(240, math.floor(width * RANGE_SHARE)))
+        end
         control:SetWidth(room)
         control.bar:GetParent():SetWidth(room - SLIDER_READOUT)
     end
 end
 
--- Cuts a label with "..." when it would run into what's on its right.
-local function fitLabel(item, width)
+-- The room a label has on its line: the field less what's beside it (its control and reset, its
+-- "i" and /reload badge).
+local function labelRoom(item, width, kind)
     local row = item.row
-    local beside = item.kind == "inline" and item.control:GetWidth() or 0
-    local room = width - LABEL_X - FIELD_X - beside - 36
+    local room = width - LABEL_X - FIELD_X
+    if kind == "inline" then
+        room = room - item.control:GetWidth() - 36
+    else
+        room = room - 28 -- the reset, on the label's line
+    end
     if row.info then
         room = room - 22
     end
     if row.reload then
         room = room - row.reload:GetStringWidth() - 8
     end
-    row.label:SetWidth(0)
-    local natural = row.label:GetStringWidth()
-    row.label:SetWidth(math.max(math.min(natural, room), 40))
+    return math.max(room, 40)
 end
 
--- Draws the line between two columns for each run of switch lines: runs = { { x, top, bottom } }.
-local function drawDividers(card, runs)
-    local c = Theme.colors.line
-    for i, run in ipairs(runs) do
-        local divider = card.dividers[i]
-        if not divider then
-            divider = card:CreateTexture(nil, "ARTWORK")
-            divider:SetWidth(E.Pixel.Size(card))
-            card.dividers[i] = divider
+-- Fits a row in its column: a slider whose label doesn't fit beside it goes under it, and a label
+-- longer than its room goes on to more lines. Returns the row's height.
+local function fitRow(item, width)
+    local label = item.row.label
+    label:SetWidth(0)
+    local natural = label:GetStringWidth()
+    if item.option.type == "range" then
+        item.kind = "inline"
+        fitControl(item, width)
+        if natural > labelRoom(item, width, "inline") then
+            item.kind = "stacked"
         end
-        divider:SetColorTexture(c[1], c[2], c[3], c[4] or 1)
-        divider:ClearAllPoints()
-        divider:SetPoint("TOPLEFT", card, "TOPLEFT", run.x, -(run.top + DIVIDER_INSET))
-        divider:SetPoint("BOTTOMLEFT", card, "TOPLEFT", run.x, -(run.bottom - DIVIDER_INSET))
-        divider:Show()
     end
-    for i = #runs + 1, #card.dividers do
-        card.dividers[i]:Hide()
-    end
+    fitControl(item, width)
+    local room = labelRoom(item, width, item.kind)
+    local lines = natural > room
+    label:SetWidth(lines and room or natural + 1)
+    local height = lines and math.ceil(label:GetStringHeight()) or STACK_LABEL
+    local rowHeight = anchorRow(item, height)
+    item.row:SetHeight(rowHeight)
+    return rowHeight
 end
 
---- Places the cards and their rows from the current values, and hides what visibleWhen hides.
+-- Draws the line between the two columns of a card: from its top to the end of the taller one.
+local function drawDivider(card, x, top, bottom)
+    local divider = card.dividers[1]
+    if not divider then
+        divider = card:CreateTexture(nil, "ARTWORK")
+        divider:SetWidth(E.Pixel.Size(card))
+        card.dividers[1] = divider
+    end
+    if not x then
+        divider:Hide()
+        return
+    end
+    local c = Theme.colors.line
+    divider:SetColorTexture(c[1], c[2], c[3], c[4] or 1)
+    divider:ClearAllPoints()
+    divider:SetPoint("TOPLEFT", card, "TOPLEFT", x, -(top + DIVIDER_INSET))
+    divider:SetPoint("BOTTOMLEFT", card, "TOPLEFT", x, -(bottom - DIVIDER_INSET))
+    divider:Show()
+end
+
+-- The option an item hangs from at the top of its chain (itself when it depends on none here), or
+-- the one just under `stop` when the chain reaches it.
+local function rootOf(item, stop)
+    local root, steps = item, 0
+    while root.parent and root.parent ~= stop and steps < 20 do
+        root, steps = root.parent, steps + 1
+    end
+    return root
+end
+
+-- Groups a card's shown items in blocks, an option with the ones that depend on it, in the card's
+-- order; each block knows its height with the gaps between its rows. With `stop`, the options under
+-- it make a block each with their own dependents.
+local function blocksOf(shown, stop)
+    local blocks, byRoot = {}, {}
+    for _, entry in ipairs(shown) do
+        local root = rootOf(entry.item, stop)
+        local block = byRoot[root]
+        if not block then
+            block = { entries = {}, height = 0 }
+            byRoot[root] = block
+            blocks[#blocks + 1] = block
+        end
+        if #block.entries > 0 then
+            block.height = block.height + LINE_GAP
+        end
+        block.entries[#block.entries + 1] = entry
+        block.height = block.height + entry.height
+    end
+    return blocks
+end
+
+-- How many blocks go in the left column, chosen so the taller column is as short as it can be (on
+-- a tie, the left one is the taller). Blocks keep their order.
+local function splitOf(blocks)
+    local total = 0
+    for i, block in ipairs(blocks) do
+        total = total + block.height + (i > 1 and LINE_GAP or 0)
+    end
+    local best, bestHeight = #blocks, total
+    local left = 0
+    for i = 1, #blocks - 1 do
+        left = left + blocks[i].height + (i > 1 and LINE_GAP or 0)
+        local taller = math.max(left, total - left - LINE_GAP)
+        if taller <= bestHeight then
+            best, bestHeight = i, taller
+        end
+    end
+    return best
+end
+
+--- Places the cards and their rows from the current values, and hides what visibleWhen hides. A
+--- card's options go in two columns about the same height: an option and the ones that depend on
+--- it stay together in one column, in the card's order.
 ---@param list table
 ---@param module table
 ---@param isVisible fun(module: table, option: table): boolean
@@ -537,33 +655,33 @@ function ListV2.Layout(list, module, isVisible)
         width = 780 -- not sized yet: laid out again when it is
     end
     local inner = width - PAD * 2
+    local half = (inner - COLUMN_GAP) / 2
+    local columns = half >= ONE_COLUMN and 2 or 1
+    local columnWidth = columns == 2 and half or inner
     local basic = level() ~= "advanced"
     local y = list.levelBar and LEVEL_BAR or 0
     local hiddenTotal = 0
     for _, card in ipairs(list.cards) do
-        local cy = HEADER
-        local started = false -- a line was placed (the next one leaves a gap)
-        local open -- the line a switch left half used: { y, indented }
-        local runs, run = {}, nil -- lines of switches in two columns, for the line between them
         local changed, hidden, any = 0, 0, false
         local collapsed = isCollapsed(card.key)
         card.fold:SetOpen(not collapsed)
+        local shown = {}
         for _, item in ipairs(card.items) do
             local isChanged = ListV2.IsChanged(module.name, item.path)
-            local shown = isVisible(module, item.option)
+            local visible = isVisible(module, item.option)
             -- Basic hides an advanced option, unless it was changed (it stays in sight to undo).
-            if shown and basic and item.advanced and not isChanged then
-                shown = false
+            if visible and basic and item.advanced and not isChanged then
+                visible = false
                 hidden = hidden + 1
             end
-            item.row:SetShown(shown and not collapsed)
+            item.row:SetShown(visible and not collapsed)
             if isChanged then
                 changed = changed + 1
             end
-            if shown then
+            if visible then
                 any = true
             end
-            if shown and not collapsed then
+            if visible and not collapsed then
                 local value = E.store:Get(module.name, item.path)
                 if item.control.SetValue then
                     item.control:SetValue(value)
@@ -572,44 +690,56 @@ function ListV2.Layout(list, module, isVisible)
                 end
                 item.row.changed = isChanged
                 item.reset:SetShown(isChanged)
-
                 local indent = item.indented and INDENT or 0
-                local x, top, rowWidth
-                -- Two per line; a line holds options of one kind (same height) and one indent.
-                local height = item.kind == "inline" and CELL or STACK
-                -- The two columns are the same for every line of the card, so fields and the line
-                -- between them stay aligned; an indented field starts further in its column.
-                local half = (inner - COLUMN_GAP) / 2
-                rowWidth = half - indent
-                if open and open.indented == item.indented and open.kind == item.kind then
-                    x, top = PAD + half + COLUMN_GAP + indent, open.y
-                    open = nil
-                else
-                    if started then
-                        cy = cy + LINE_GAP
-                    end
-                    started = true
-                    x, top = PAD + indent, cy
-                    open = { y = cy, indented = item.indented, kind = item.kind }
-                    local middle = PAD + half + COLUMN_GAP / 2
-                    if run and run.x == middle and run.bottom + LINE_GAP == cy then
-                        run.bottom = cy + height
-                    else
-                        run = { x = middle, top = cy, bottom = cy + height }
-                        runs[#runs + 1] = run
-                    end
-                    cy = cy + height
-                end
-                fitControl(item, rowWidth)
-                item.row:Paint()
-                item.row:ClearAllPoints()
-                item.row:SetPoint("TOPLEFT", card, "TOPLEFT", x, -top)
+                local rowWidth = columnWidth - indent
                 item.row:SetWidth(rowWidth)
-                fitLabel(item, rowWidth)
-                item.y = y + top
+                shown[#shown + 1] = { item = item, indent = indent, height = fitRow(item, rowWidth) }
+                item.row:Paint()
             end
         end
-        drawDividers(card, runs)
+
+        -- The blocks in two columns (one when the page is narrow), the left one first.
+        local blocks = blocksOf(shown)
+        local top = HEADER
+        -- One switch that the whole card depends on: it goes across the card, and the options under
+        -- it share the two columns below.
+        local lead = blocks[1] and blocks[1].entries[1]
+        if columns == 2 and #blocks == 1 and #blocks[1].entries > 2 and not lead.item.parent then
+            lead.indent = 0
+            lead.item.row:SetWidth(inner)
+            lead.height = fitRow(lead.item, inner)
+            lead.item.row:ClearAllPoints()
+            lead.item.row:SetPoint("TOPLEFT", card, "TOPLEFT", PAD, -top)
+            lead.item.y = y + top
+            top = top + lead.height + LINE_GAP
+            table.remove(shown, 1)
+            blocks = blocksOf(shown, lead.item)
+        end
+        local split = columns == 2 and splitOf(blocks) or #blocks
+        local columnY = { top, top }
+        local tallest = top
+        for i, block in ipairs(blocks) do
+            local column = i > split and 2 or 1
+            local x = PAD + (column == 2 and half + COLUMN_GAP or 0)
+            for _, entry in ipairs(block.entries) do
+                local rowTop = columnY[column]
+                if rowTop > top then
+                    rowTop = rowTop + LINE_GAP
+                end
+                entry.item.row:ClearAllPoints()
+                entry.item.row:SetPoint("TOPLEFT", card, "TOPLEFT", x + entry.indent, -rowTop)
+                entry.item.y = y + rowTop
+                columnY[column] = rowTop + entry.height
+                tallest = math.max(tallest, columnY[column])
+            end
+        end
+        if split < #blocks then
+            drawDivider(card, PAD + half + COLUMN_GAP / 2, top, tallest)
+        else
+            drawDivider(card, nil)
+        end
+
+        local cy = tallest
         hiddenTotal = hiddenTotal + hidden
         card:SetShown(any)
         if any then

@@ -1,0 +1,210 @@
+-- V2's two columns in a card: an option and the ones that depend on it stay together in one
+-- column, the columns come out about the same height, and labels fit instead of being cut.
+import test, expect from "wowlua:test"
+
+local E = EternityUI
+local NAME = "EternityUI_ColumnsTest"
+
+local function label(text, es)
+    return { enUS = text, esES = es or text }
+end
+
+local ANCHORS = { { value = "left", label = label("Left") }, { value = "right", label = label("Right") } }
+
+-- Like the unit frames' group icons: each icon's switch, then its position and size under it.
+local function icon(id, name)
+    return {
+        { id = id, type = "toggle", default = true, label = label("Show the " .. name .. " icon") },
+        {
+            id = id .. "Anchor",
+            type = "select",
+            default = "left",
+            values = ANCHORS,
+            label = label("Position of the " .. name .. " icon"),
+            visibleWhen = { ["icons." .. id] = true },
+        },
+        {
+            id = id .. "Size",
+            type = "range",
+            default = 100,
+            min = 50,
+            max = 200,
+            step = 5,
+            label = label("Size of the " .. name .. " icon in the frames", "Tamaño del icono de " .. name),
+            visibleWhen = { ["icons." .. id] = true },
+        },
+    }
+end
+
+local options = {}
+for _, spec in ipairs({ { "pvp", "PvP" }, { "combat", "combat" }, { "role", "role" } }) do
+    for _, option in ipairs(icon(spec[1], spec[2])) do
+        options[#options + 1] = option
+    end
+end
+options[#options + 1] = {
+    id = "roleHideDamage",
+    type = "toggle",
+    default = false,
+    label = label("Hide the damage icon, and show only the tank and healer ones in the group frames"),
+    visibleWhen = { ["icons.role"] = true },
+}
+
+-- A card where every option depends on its first switch, like the loot window's.
+local windowOptions = { { id = "enabled", type = "toggle", default = true, label = label("Use this window") } }
+for i = 1, 6 do
+    windowOptions[#windowOptions + 1] = {
+        id = "option" .. i,
+        type = "toggle",
+        default = true,
+        label = label("Option " .. i),
+        visibleWhen = { ["window.enabled"] = true },
+    }
+end
+
+E:RegisterModule(NAME, {
+    schema = {
+        format = 1,
+        module = NAME,
+        title = label("Columns test"),
+        groups = {
+            { id = "icons", label = label("Icons"), options = options },
+            { id = "window", label = label("Window"), options = windowOptions },
+        },
+    },
+})
+
+local function open()
+    E.store:Set("EternityUI", "general.optionsVersion", "v2")
+    if not E.OptionsWindow.frame or not E.OptionsWindow.frame:IsShown() then
+        E:ToggleOptions()
+    end
+    for _, page in ipairs(E.OptionsWindow.pages) do
+        if page.key == NAME then
+            E.OptionsWindow.Show(page)
+            -- The emulator doesn't size the scroll's content by itself: what the window does.
+            local scroll = page.lists[1].scroll
+            scroll:GetScript("OnSizeChanged")(scroll, scroll:GetWidth(), scroll:GetHeight())
+            page.Refresh()
+            return page
+        end
+    end
+end
+
+local function itemsOf(page)
+    local items = {}
+    for _, item in ipairs(page.lists[1].items) do
+        items[item.path] = item
+    end
+    return items
+end
+
+local function close()
+    E.store:Reset(NAME)
+    E.store:Set("EternityUI", "general.optionsVersion", "v1")
+    E.OptionsWindow.Toggle()
+end
+
+local function round(value)
+    return math.floor(value + 0.5)
+end
+
+@test("an option's dependents stay under it, in its column")
+local function together()
+    local page = open()
+    local items = itemsOf(page)
+    for _, id in ipairs({ "pvp", "combat", "role" }) do
+        local parent = items["icons." .. id].row
+        for _, child in ipairs({ id .. "Anchor", id .. "Size" }) do
+            local row = items["icons." .. child].row
+            expect(row:GetTop() < parent:GetBottom()).toBe(true)
+            -- Same column: indented from its parent's left, and ends where it does.
+            expect(row:GetLeft() > parent:GetLeft()).toBe(true)
+            expect(round(row:GetRight())).toBe(round(parent:GetRight()))
+        end
+    end
+    local role, hide = items["icons.role"].row, items["icons.roleHideDamage"].row
+    expect(round(hide:GetRight())).toBe(round(role:GetRight()))
+    close()
+end
+
+@test("the card's columns come out about the same height")
+local function balanced()
+    local page = open()
+    local card = page.lists[1].cards[1]
+    local middle = (card:GetLeft() + card:GetRight()) / 2
+    local top = card:GetTop()
+    local bottoms = { left = top, right = top }
+    for _, item in ipairs(card.items) do
+        if item.row:IsShown() then
+            local side = item.row:GetLeft() < middle and "left" or "right"
+            bottoms[side] = math.min(bottoms[side], item.row:GetBottom())
+        end
+    end
+    local left, right = top - bottoms.left, top - bottoms.right
+    expect(right > 0).toBe(true)
+    -- Off by less than one icon's block (its switch, position and size).
+    expect(math.abs(left - right) < 200).toBe(true)
+    expect(card.dividers[1]:IsShown()).toBe(true)
+    -- With the icons off, their switches alone still share the columns.
+    for _, id in ipairs({ "pvp", "combat", "role" }) do
+        E.store:Set(NAME, "icons." .. id, false)
+    end
+    page.Refresh()
+    local items = itemsOf(page)
+    expect(items["icons.roleAnchor"].row:IsShown()).toBe(false)
+    expect(items["icons.role"].row:GetLeft() > middle).toBe(true)
+    close()
+end
+
+@test("a long label goes on to more lines, and a slider whose label doesn't fit goes under it")
+local function labels()
+    local page = open()
+    local items = itemsOf(page)
+    local size = items["icons.roleSize"]
+    expect(size.kind).toBe("stacked")
+    expect(size.control:GetTop() < size.row.label:GetBottom()).toBe(true)
+    expect(size.control:GetRight() <= size.row:GetRight() + 0.5).toBe(true)
+    local hide = items["icons.roleHideDamage"]
+    local text = hide.row.label
+    expect(text:GetStringHeight() > 20).toBe(true)
+    expect(text:GetRight() < hide.control:GetLeft()).toBe(true)
+    expect(hide.row:GetHeight() >= text:GetStringHeight()).toBe(true)
+    -- Every field inside its card, every control inside its field.
+    local card = page.lists[1].cards[1]
+    for _, item in ipairs(card.items) do
+        local row = item.row
+        if row:IsShown() then
+            expect(row:GetLeft() >= card:GetLeft() and row:GetRight() <= card:GetRight()).toBe(true)
+            expect(row:GetBottom() >= card:GetBottom()).toBe(true)
+            expect(item.control:GetLeft() >= row:GetLeft() - 0.5).toBe(true)
+            expect(item.control:GetRight() <= row:GetRight() + 0.5).toBe(true)
+        end
+    end
+    close()
+end
+
+@test("a switch the whole card depends on goes across it, and the options under it share the columns")
+local function lead()
+    local page = open()
+    local card = page.lists[1].cards[2]
+    local items = itemsOf(page)
+    local enabled = items["window.enabled"].row
+    expect(round(enabled:GetLeft())).toBe(round(card:GetLeft() + 16))
+    expect(round(enabled:GetRight())).toBe(round(card:GetRight() - 16))
+    local middle = (card:GetLeft() + card:GetRight()) / 2
+    local left, right = 0, 0
+    for i = 1, 6 do
+        local row = items["window.option" .. i].row
+        expect(row:GetTop() < enabled:GetBottom()).toBe(true)
+        if row:GetLeft() < middle then
+            left = left + 1
+        else
+            right = right + 1
+        end
+    end
+    expect(left).toBe(3)
+    expect(right).toBe(3)
+    expect(card.dividers[1]:IsShown()).toBe(true)
+    close()
+end
