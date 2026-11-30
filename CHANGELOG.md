@@ -11,6 +11,9 @@ What changed in each release of the Eternity suite, newest first. Every addon sh
 - Unit frames: the group role icon (tank, healer or damage) on the party and raid frames, with its own position and size, and an option to hide the damage icon so only tanks and healers show.
 - Minimap: a Buttons tab lists the addon buttons the panel has found, each with a switch to leave it out of the panel; a button left out goes back to the minimap where its addon puts it, and switching it on brings it back.
 
+### Changed
+- Bags: Eternity's sort fills profession bags (herbs, enchanting, mining...) and quivers with what fits in them and sorts the rest into the normal bags; their slots get a green outline. The bank always fills from its first slot, so its items come first and the empty slots after them.
+
 ### Fixed
 - Range: out of combat it failed with "table index is nil" on every refresh (the duel and follow distances have no spell).
 - Bags: every character showed twice in the gold list (and the total counted them twice) since the game started answering an empty realm name. Eternity now keeps the last realm name seen, and the characters, guild banks and Discs keys saved under the empty realm go back to the real one.

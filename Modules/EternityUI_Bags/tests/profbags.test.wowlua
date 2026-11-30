@@ -1,0 +1,186 @@
+-- Profession bags (a herb bag in the bank): Eternity's sort fills them with what fits in them and
+-- sorts the rest into the normal bags, items first and the empty slots after them.
+import test, expect from "wowlua:test"
+
+local NAME = "EternityUI_Bags"
+local HERB, ENCHANTING = 32, 64 -- bag family flags
+
+local function locks()
+    return EternityUI:GetModule(NAME).locks
+end
+
+-- A bank like the player's: the first tab (bag 6, normal), a normal bag (7) and a herb bag (8).
+local BAGS = { { id = 6, size = 8, family = 0 }, { id = 7, size = 4, family = 0 }, { id = 8, size = 6, family = HERB } }
+
+local function herb(name, count)
+    return { link = name, count = count or 1, maxStack = 20, quality = 1, class = 7, subclass = 9, level = 1, name = name, family = HERB }
+end
+
+local function dust(name, count)
+    return { link = name, count = count or 1, maxStack = 20, quality = 1, class = 7, subclass = 12, level = 1, name = name, family = ENCHANTING }
+end
+
+local function potion(name, count)
+    return { link = name, count = count or 1, maxStack = 20, quality = 1, class = 0, subclass = 1, level = 1, name = name, family = 0 }
+end
+
+-- The slots of these bags (BAGS by default) with the given items ({ [bag] = { [slot] = item } }).
+local function bank(items, bags)
+    local slots = {}
+    for _, bag in ipairs(bags or BAGS) do
+        for n = 1, bag.size do
+            local item = items[bag.id] and items[bag.id][n]
+            slots[#slots + 1] = { bag = bag.id, slot = n, family = bag.family, item = item }
+        end
+    end
+    return slots
+end
+
+-- Plays the plan's moves until it's done, like the game would (a move that puts an item where it
+-- doesn't fit fails the test). Returns the links per bag (false = empty) and the moves.
+local function play(slots, reverse)
+    local l, moves = locks(), 0
+    for _ = 1, 200 do
+        local move = l.NextMove(slots, reverse)
+        if not move then
+            break
+        end
+        moves = moves + 1
+        local a, b = move.from.item, move.to.item
+        expect(a == nil or l.Fits(a, move.to)).toBe(true)
+        expect(b == nil or l.Fits(b, move.from)).toBe(true)
+        if a and b and a.link == b.link and a.maxStack > 1 then
+            -- Same item: the stack is merged.
+            local total = a.count + b.count
+            b.count = math.min(total, b.maxStack)
+            a.count = total - b.count
+            if a.count == 0 then
+                move.from.item = nil
+            end
+        else
+            move.from.item, move.to.item = b, a
+        end
+    end
+    expect(locks().NextMove(slots, reverse)).toBe(nil)
+    local byBag = {}
+    for _, s in ipairs(slots) do
+        byBag[s.bag] = byBag[s.bag] or {}
+        byBag[s.bag][s.slot] = s.item and s.item.link or false
+    end
+    return byBag, moves
+end
+
+@test("the herb bag gets the herbs and the normal bags the rest, items first")
+local function herbBank()
+    -- As the player saw it: the first tab empty up to its end, herbs scattered in the normal bag,
+    -- and herbs and gaps in the herb bag.
+    local slots = bank({
+        [6] = { [7] = herb("Peacebloom", 20), [8] = potion("Healing Potion", 5) },
+        [7] = { [1] = herb("Silverleaf", 3), [2] = potion("Mana Potion", 16), [4] = herb("Earthroot", 9) },
+        [8] = { [2] = herb("Briarthorn", 20), [5] = herb("Silverleaf", 7), [6] = herb("Mageroyal", 6) },
+    })
+    local bags = play(slots)
+    -- Herb bag: the herbs, by name, merged, no gaps.
+    expect(bags[8][1]).toBe("Briarthorn")
+    expect(bags[8][2]).toBe("Earthroot")
+    expect(bags[8][3]).toBe("Mageroyal")
+    expect(bags[8][4]).toBe("Peacebloom")
+    expect(bags[8][5]).toBe("Silverleaf")
+    expect(bags[8][6]).toBe(false)
+    -- Normal bags: the potions from the first slot, the empty slots after them.
+    expect(bags[6][1]).toBe("Healing Potion")
+    expect(bags[6][2]).toBe("Mana Potion")
+    for n = 3, 8 do
+        expect(bags[6][n]).toBe(false)
+    end
+    for n = 1, 4 do
+        expect(bags[7][n]).toBe(false)
+    end
+end
+
+@test("herbs that don't fit in the herb bag go to the normal bags, after the rest")
+local function herbOverflow()
+    local items = { [6] = {}, [8] = {} }
+    for n = 1, 6 do
+        items[8][n] = herb("Herb " .. n, 20)
+    end
+    items[6][1] = herb("Herb 7", 20)
+    items[6][2] = potion("Elixir", 1)
+    items[6][8] = herb("Herb 0", 20)
+    local bags = play(bank(items))
+    -- The herb bag keeps the first six herbs in order; the last one goes to the normal bags.
+    expect(bags[8][1]).toBe("Herb 0")
+    expect(bags[8][6]).toBe("Herb 5")
+    expect(bags[6][1]).toBe("Elixir")
+    expect(bags[6][2]).toBe("Herb 6")
+    expect(bags[6][3]).toBe("Herb 7")
+    expect(bags[6][4]).toBe(false)
+end
+
+@test("with a herb bag and an enchanting bag, each gets its own items and nothing lands where it can't go")
+local function twoProfessionBags()
+    local slots = bank({
+        [6] = { [1] = dust("Arcane Dust"), [2] = herb("Arthas' Tears"), [3] = potion("Elixir") },
+        [8] = { [1] = herb("Briarthorn") },
+        [9] = { [1] = dust("Strange Dust") },
+    }, { { id = 6, size = 4, family = 0 }, { id = 8, size = 2, family = HERB }, { id = 9, size = 2, family = ENCHANTING } })
+    local bags = play(slots)
+    expect(bags[8][1]).toBe("Arthas' Tears")
+    expect(bags[8][2]).toBe("Briarthorn")
+    expect(bags[9][1]).toBe("Arcane Dust")
+    expect(bags[9][2]).toBe("Strange Dust")
+    expect(bags[6][1]).toBe("Elixir")
+    expect(bags[6][2]).toBe(false)
+end
+
+@test("a locked slot in the herb bag keeps its herb")
+local function lockedHerb()
+    local slots = bank({ [8] = { [3] = herb("Briarthorn", 2), [6] = herb("Arthas' Tears", 1) }, [6] = { [1] = herb("Swiftthistle", 1) } })
+    slots[#slots - 3].locked = true -- bag 8, slot 3
+    local bags = play(slots)
+    expect(bags[8][3]).toBe("Briarthorn")
+    expect(bags[8][1]).toBe("Arthas' Tears")
+    expect(bags[8][2]).toBe("Swiftthistle")
+    expect(bags[6][1]).toBe(false)
+end
+
+@test("reverse fills the herb bag and the normal bags from their ends")
+local function reverseHerbBag()
+    local slots = bank({ [6] = { [1] = herb("Peacebloom", 1), [2] = potion("Elixir", 1) } })
+    local bags = play(slots, true)
+    expect(bags[8][6]).toBe("Peacebloom")
+    expect(bags[7][4]).toBe("Elixir")
+end
+
+@test("the slots read for a sort carry their bag's family and the item's")
+local function readFamilies()
+    local l = locks()
+    local numSlots, freeSlots, itemInfo, family =
+        C_Container.GetContainerNumSlots,
+        C_Container.GetContainerNumFreeSlots,
+        C_Container.GetContainerItemInfo,
+        C_Item.GetItemFamily
+    C_Container.GetContainerNumSlots = function(bag)
+        return bag == 8 and 2 or 1
+    end
+    C_Container.GetContainerNumFreeSlots = function(bag)
+        return 1, bag == 8 and HERB or 0
+    end
+    C_Container.GetContainerItemInfo = function(bag, slot)
+        if bag == 8 and slot == 1 then
+            local info: any = { itemID = 2447, stackCount = 3, quality = 1, hyperlink = "item:2447" }
+            return info
+        end
+    end
+    C_Item.GetItemFamily = function()
+        return HERB
+    end
+    local slots = l.ReadSlots({ 7, 8 })
+    C_Container.GetContainerNumSlots, C_Container.GetContainerNumFreeSlots = numSlots, freeSlots
+    C_Container.GetContainerItemInfo, C_Item.GetItemFamily = itemInfo, family
+    expect(#slots).toBe(3)
+    expect(slots[1].family).toBe(0)
+    expect(slots[2].family).toBe(HERB)
+    expect(slots[2].item.family).toBe(HERB)
+    expect(slots[3].item).toBe(nil)
+end

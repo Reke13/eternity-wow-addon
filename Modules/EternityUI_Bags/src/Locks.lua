@@ -3,9 +3,11 @@
 --     The locks are this character's, saved in EternityUIBagsDB (char.locks, "bag:slot").
 --   * Eternity's sort (windows.sortMode, the default): Blizzard's (C_Container.SortBags /
 --     SortBank) can't skip a slot, so this one moves the items one at a time with
---     C_Container.PickupContainerItem, as a player would, waiting for each move to end. Only
---     normal bags take part (no keyring, reagent bag, quiver or profession bag), and never in
---     combat: entering it stops the sort.
+--     C_Container.PickupContainerItem, as a player would, waiting for each move to end. The
+--     keyring and the reagent bag stay out, and it never runs in combat: entering it stops it.
+--   * Profession bags (herbs, enchanting, mining...) and quivers take part: they're filled first
+--     with the items that fit in them, sorted, and the rest goes to the normal bags. An item that
+--     doesn't fit in one of them is never put there.
 --   * Order: like items together (weapons, armor, consumables, trade goods... junk last), better
 --     quality and item level first, then name; partial stacks of the same item are merged first.
 
@@ -90,15 +92,49 @@ end
 
 -- Planning --------------------------------------------------------------------------------------
 
--- Whether a bag takes part: a normal bag (family 0), not the keyring or the reagent bag.
-local function sortable(bag)
+--- The family of a bag that takes part in the sort: 0 for a normal bag, the bag type flags of a
+--- profession bag or quiver; nil for the keyring and the reagent bag, which stay out.
+---@param bag integer
+---@return integer?
+function Locks.BagFamily(bag)
     local index = Enum.BagIndex or {}
     if bag == index.Keyring or bag == index.ReagentBag then
-        return false
+        return nil
     end
     local _, family = C_Container.GetContainerNumFreeSlots(bag)
-    return family == nil or family == 0
+    return family or 0
 end
+
+-- The bag type flags of an item (the special bags that take it); 0 when it fits none, and for
+-- bags themselves (a herb bag doesn't go into a herb bag).
+local function itemFamily(id, classID)
+    if classID == 1 or not C_Item.GetItemFamily then
+        return 0
+    end
+    return C_Item.GetItemFamily(id) or 0
+end
+
+-- Whether two sets of bag type flags share one.
+local function overlap(a, b)
+    while a > 0 and b > 0 do
+        if a % 2 == 1 and b % 2 == 1 then
+            return true
+        end
+        a, b = math.floor(a / 2), math.floor(b / 2)
+    end
+    return false
+end
+
+--- Whether an item may go into a slot: any item into a normal bag, only the ones that fit into a
+--- profession bag.
+---@param item table
+---@param slot table
+---@return boolean
+function Locks.Fits(item, slot)
+    local family = slot.family or 0
+    return family == 0 or overlap(item.family or 0, family)
+end
+local fits = Locks.Fits
 
 -- What a slot holds, as the plan needs it; nil if it's empty.
 local function readItem(bag, slot)
@@ -119,19 +155,28 @@ local function readItem(bag, slot)
         subclass = subclassID or 0,
         level = level or 0,
         name = name or info.itemName or "",
+        family = itemFamily(id, classID),
         locked = info.isLocked,
     }
 end
 
---- The slots that take part in a sort of these bags, in order: { bag, slot, item?, locked }.
+--- The slots that take part in a sort of these bags, in order: { bag, slot, family, item?,
+--- locked }.
 ---@param bags integer[]
 ---@return table[]
 function Locks.ReadSlots(bags)
     local slots = {}
     for _, bag in ipairs(bags) do
-        if sortable(bag) then
+        local family = Locks.BagFamily(bag)
+        if family then
             for slot = 1, C_Container.GetContainerNumSlots(bag) do
-                slots[#slots + 1] = { bag = bag, slot = slot, item = readItem(bag, slot), locked = Locks.Is(bag, slot) }
+                slots[#slots + 1] = {
+                    bag = bag,
+                    slot = slot,
+                    family = family,
+                    item = readItem(bag, slot),
+                    locked = Locks.Is(bag, slot),
+                }
             end
         end
     end
@@ -169,9 +214,51 @@ local function same(a, b)
     return a ~= nil and b ~= nil and a.link == b.link and a.count == b.count
 end
 
+-- The slots that receive items, in the order they're filled: the profession bags first (in bag
+-- order), then the normal bags. With reverse each kind runs from its end.
+local function fillOrder(free, reverse)
+    local special, normal = {}, {}
+    for _, s in ipairs(free) do
+        local list = (s.family or 0) ~= 0 and special or normal
+        list[#list + 1] = s
+    end
+    local order = {}
+    for _, list in ipairs({ special, normal }) do
+        local first, last, step = 1, #list, 1
+        if reverse then
+            first, last, step = #list, 1, -1
+        end
+        for i = first, last, step do
+            order[#order + 1] = list[i]
+        end
+    end
+    return order
+end
+
+-- What each slot of the order should hold: a profession bag's slot takes the first item (in sort
+-- order) that fits in it, a normal slot the first one left. Returns the list and how many items
+-- found a slot.
+local function plan(order, items)
+    local wanted, taken, placed = {}, {}, 0
+    for i, s in ipairs(order) do
+        if placed == #items then
+            break
+        end
+        for k, item in ipairs(items) do
+            if not taken[k] and fits(item, s) then
+                taken[k], wanted[i] = true, item
+                placed = placed + 1
+                break
+            end
+        end
+    end
+    return wanted, placed
+end
+
 --- The next move of a sort, from the slots as they are now (see ReadSlots): { from, to } with
 --- two slots, or nil when everything is in place. Merges come first, then each unlocked slot in
---- turn gets the item that belongs there. reverse fills the slots from the end.
+--- turn gets the item that belongs there: the profession bags first, with what fits in them,
+--- then the normal bags with the rest. reverse fills each of them from the end.
 ---@param slots table[]
 ---@param reverse boolean?
 ---@return table?
@@ -201,19 +288,29 @@ function Locks.NextMove(slots, reverse)
         end
     end
     table.sort(items, before)
-    local order = free
-    if reverse then
-        order = {}
-        for i = #free, 1, -1 do
-            order[#order + 1] = free[i]
-        end
+    local order = fillOrder(free, reverse)
+    local wanted, placed = plan(order, items)
+    if placed < #items then
+        return nil -- no room for every item: can't happen with a consistent read
     end
-    for i, wanted in ipairs(items) do
-        local target = order[i]
-        if not same(target.item, wanted) then
+    for i, target in ipairs(order) do
+        local want = wanted[i]
+        if want and not same(target.item, want) then
+            -- The item that belongs here, from a slot not in place yet; what's here goes there,
+            -- so it must fit in that slot.
             for j = i + 1, #order do
-                if same(order[j].item, wanted) then
-                    return { from = order[j], to = target }
+                local from = order[j]
+                if same(from.item, want) and (not target.item or fits(target.item, from)) then
+                    return { from = from, to = target }
+                end
+            end
+            -- No swap fits: what's here goes to an empty slot first.
+            if target.item then
+                for j = i + 1, #order do
+                    local to = order[j]
+                    if not to.item and fits(target.item, to) then
+                        return { from = target, to = to }
+                    end
                 end
             end
             return nil -- can't happen with a consistent read; stop rather than loop
@@ -274,7 +371,8 @@ runner:SetScript("OnUpdate", function(_, elapsed)
         return
     end
     run.waited = 0
-    local move = Locks.NextMove(slots, opt("windows.sortReverse"))
+    -- The bank always fills from its first slot: towards the last bag is for the bags only.
+    local move = Locks.NextMove(slots, run.grid.kind ~= "bank" and opt("windows.sortReverse"))
     if not move then
         stop(nil)
         return

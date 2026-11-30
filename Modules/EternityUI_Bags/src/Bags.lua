@@ -32,6 +32,7 @@ local SET_ICON_SIZE = 14
 
 local QUALITY_FROM = { poor = 0, common = 1, uncommon = 2, rare = 3, epic = 4 }
 local QUEST_COLOR = { 1, 0.82, 0.2, 1 }
+local PROFESSION_COLOR = { 0.3, 0.75, 0.35, 0.8 } -- outline of a profession bag's slots
 local FOOTER_TEXT = 12 -- size of the gold and free slots texts
 local SECTION_TITLE = 18
 local ITEM_CLASS_WEAPON, ITEM_CLASS_ARMOR = 2, 4 -- Enum.ItemClass
@@ -268,7 +269,8 @@ end
 --- events that using an item fires while the mouse is still on it, Blizzard's UpdateTooltip runs
 --- tainted and the client forbids it ("EternityUI_Bags was forbidden to call UNKNOWN()").
 --- GameTooltip's own OnUpdate refreshes the owner's tooltip securely a moment later.
-local function updateButton(b)
+--- special: the slot is in a profession bag or a quiver (its outline is tinted).
+local function updateButton(b, special)
     local bag, slot = b:GetBagID(), b:GetID()
     local info = C_Container.GetContainerItemInfo(bag, slot)
     local texture = info and info.iconFileID
@@ -325,7 +327,7 @@ local function updateButton(b)
     if border and opt("quality.glow") then
         paintSlot(b.etBack, { border[1], border[2], border[3], 0.18 }, "border")
     else
-        paintSlot(b.etBack, "field", "border")
+        paintSlot(b.etBack, "field", special and PROFESSION_COLOR or "border")
     end
 
     local level = info and opt("items.itemLevel") and itemLevel(info, bag, slot)
@@ -735,10 +737,12 @@ function Grid:Refresh()
         self:Layout()
         return
     end
-    for _, list in pairs(self.buttons) do
+    for bag, list in pairs(self.buttons) do
+        local family = Locks.BagFamily(bag)
+        local special = family ~= nil and family ~= 0
         for _, b in pairs(list) do
             if b:IsShown() then
-                updateButton(b)
+                updateButton(b, special)
             end
         end
     end

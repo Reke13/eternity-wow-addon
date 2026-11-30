@@ -161,8 +161,8 @@ ns.OptionsSchema = {
                         esES = "Ordenar hacia la última bolsa",
                     },
                     description = {
-                        enUS = "The sort fills the bags from the last one. With Blizzard's sort it's the same setting as Blizzard's.",
-                        esES = "La ordenación llena las bolsas desde la última. Con el orden de Blizzard es el mismo ajuste que el de Blizzard.",
+                        enUS = "The sort fills the bags from the last one (the bank always from its first slot). With Blizzard's sort it's the same setting as Blizzard's.",
+                        esES = "La ordenación llena las bolsas desde la última (el banco, siempre desde su primera casilla). Con el orden de Blizzard es el mismo ajuste que el de Blizzard.",
                     },
                 },
                 {
