@@ -9,6 +9,7 @@ What changed in each release of the Eternity suite, newest first. Every addon sh
 - Bags: the tooltip of a crafting writ shows the item its quest will ask for and, beside it, the recipe that makes it (reagents, how many you have, profession and skill) and the item's own tooltip, for every writ from the first time (an option, on by default).
 - Professions: a new addon with its own professions window, resizable, with many more recipe filters and a crafting queue across professions (`/etprof`). It can replace the game's window or leave it as it is.
 - Unit frames: the group role icon (tank, healer or damage) on the party and raid frames, with its own position and size, and an option to hide the damage icon so only tanks and healers show.
+- Unit frames: a frame whose unit has a Magic, Curse, Disease or Poison debuff is highlighted in that type's color, as a border, a glow or a tint of the health bar. It can show only what you can dispel (from the spells you know) or any type, with a switch per type, the type that wins when there are several, thickness, opacity and custom colors, on every frame or only some, and in the preview. While the game keeps auras secret (in combat, battlegrounds and arenas) it draws the highlight itself.
 - Minimap: a Buttons tab lists the addon buttons the panel has found, each with a switch to leave it out of the panel; a button left out goes back to the minimap where its addon puts it, and switching it on brings it back.
 
 ### Changed

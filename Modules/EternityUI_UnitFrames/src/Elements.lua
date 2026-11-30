@@ -7,7 +7,7 @@
 --   Cast: the unit's cast or channel, on the cast's Duration object (SetTimerDuration).
 --   Auras: buffs and debuffs in Blizzard's aura container (AuraBox.lua), so they show in combat.
 --   Indicators: raid target, leader, combat, resting, PvP, group role, ready check, highlights,
---     threat and range.
+--     threat, dispellable debuffs (Dispel.lua) and range.
 
 ---@type string, EternityUIUnitFramesNamespace
 local addonName, ns = ...
@@ -216,6 +216,7 @@ function Elements.Create(f)
     f.readyIcon = top:CreateTexture(nil, "OVERLAY", nil, 3)
 
     Elements.CreateThreat(f)
+    ns.Dispel.Create(f)
 
     f.hover = f.overlay:CreateTexture(nil, "OVERLAY", nil, -1)
     f.hover:SetTexture("Interface\\Buttons\\WHITE8X8")
@@ -489,6 +490,7 @@ function Elements.Layout(f, width, height)
     f.hover:SetVertexColor(hc[1], hc[2], hc[3], 0.12)
     Shape.Paint(f.targeted, 0, nil, { hc[1], hc[2], hc[3], 0.9 })
     Elements.LayoutThreat(f)
+    ns.Dispel.Layout(f)
     Elements.LayoutAuras(f, width)
 end
 
@@ -1514,6 +1516,7 @@ function Elements.UpdateAll(f)
     Elements.UpdatePortrait(f)
     Elements.UpdateCast(f)
     Elements.UpdateAuras(f)
+    ns.Dispel.Update(f, true)
     Elements.UpdateIndicators(f)
     Elements.UpdateFade(f)
 end

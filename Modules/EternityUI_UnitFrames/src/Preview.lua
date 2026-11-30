@@ -332,6 +332,8 @@ local function samplePerson(f, person, index)
     sampleStatus(f, alive and index % 2 == 1, alive and index % 3 == 1 and sampleFaction() or nil)
     -- Threat: none, about to pull, tanking loosely, tanking, in turns.
     Elements.ShowThreat(f, (alive and on("threat")) and (index - 1) % 4 or nil)
+    -- Dispellable debuffs: the types switched on, in turns (some clean).
+    ns.Dispel.Sample(f, alive and index or nil)
     local rangeAlpha = on("rangeAlpha")
     f:SetAlpha((rangeAlpha and index == 3) and rangeAlpha or 1)
 end
@@ -401,6 +403,7 @@ function Preview.Draw()
                 ns.Targets.Layout(f)
                 sampleStatus(f, true, sampleFaction())
                 Elements.ShowThreat(f, U(key, "Indicators", "threat") and 3 or nil)
+                ns.Dispel.Sample(f, 1)
                 if U(key, "Indicators", "raidTarget") then
                     Elements.SetRaidIcon(f.raidIcon, 8)
                 end

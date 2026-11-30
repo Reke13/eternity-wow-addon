@@ -6,12 +6,12 @@
 --     Units without events of their own (target of target, group members' targets), the range
 --     fade and the combat and PvP icons are refreshed on a short timer. Threat follows its own
 --     events (only the units the timer redraws whole, like the target of target, get it there
---     too).
+--     too). The dispellable debuff highlight follows UNIT_AURA and its update info.
 --   * While the Mover is open the single frames show you, so they can be placed.
 
 ---@type string, EternityUIUnitFramesNamespace
 local addonName, ns = ...
-local L, Style, Elements, Targets = ns.L, ns.Style, ns.Elements, ns.Targets
+local L, Style, Elements, Targets, Dispel = ns.L, ns.Style, ns.Elements, ns.Targets, ns.Dispel
 local U = Style.U
 
 local POLL = 0.2
@@ -68,6 +68,7 @@ local GLOBAL_EVENTS = {
     "SPELLS_CHANGED",
     "UNIT_THREAT_SITUATION_UPDATE",
     "UNIT_THREAT_LIST_UPDATE",
+    "UNIT_AURA",
 }
 
 -- Threat changed for `unit` (its own state, or an enemy's list): its frames, and the frames that
@@ -156,7 +157,17 @@ events:SetScript("OnEvent", function(_, event, unit, ...)
         end
         return
     end
-    if event == "PLAYER_TARGET_CHANGED" then
+    if event == "UNIT_AURA" then
+        local list = type(unit) == "string" and Frame.byUnit[unit]
+        if list then
+            local info = ...
+            for f in pairs(list) do
+                if f:IsVisible() and f.unit then
+                    Dispel.OnAura(f, info)
+                end
+            end
+        end
+    elseif event == "PLAYER_TARGET_CHANGED" then
         eachUnit("target", Elements.UpdateAll)
         eachUnit("targettarget", Elements.UpdateAll)
         each(Elements.UpdateTargeted)
@@ -166,9 +177,14 @@ events:SetScript("OnEvent", function(_, event, unit, ...)
     elseif event == "UNIT_PET" then
         if unit == "player" then
             eachUnit("pet", Elements.UpdateAll)
+            -- A Felhunter's Devour Magic comes and goes with it.
+            Dispel.Reset()
+            each(Dispel.Update)
         end
     elseif event == "SPELLS_CHANGED" then
         Elements.ResetRangeSpells()
+        Dispel.Reset()
+        each(Dispel.Update)
     elseif event == "UNIT_THREAT_SITUATION_UPDATE" or event == "UNIT_THREAT_LIST_UPDATE" then
         threatChanged(unit)
     elseif event == "RAID_TARGET_UPDATE" or event == "PARTY_LEADER_CHANGED" or event == "PLAYER_FLAGS_CHANGED" then
@@ -179,6 +195,8 @@ events:SetScript("OnEvent", function(_, event, unit, ...)
         eachUnit("player", Elements.UpdateIndicators)
         each(Elements.UpdateStatus)
         each(Elements.UpdateThreat)
+        -- Auras turn secret in combat (and readable after it): the highlight changes how it reads.
+        each(Dispel.Update)
         each(Elements.UpdateFade)
     elseif event == "READY_CHECK" or event == "READY_CHECK_CONFIRM" then
         each(function(f)
@@ -220,6 +238,7 @@ events:SetScript("OnUpdate", function(_, delta)
                 -- Someone else behind the token, or back in view: fresh auras.
                 Elements.UpdateAuras(f)
                 Elements.UpdateStatus(f)
+                Dispel.Poll(f)
             end
             Elements.UpdateRange(f)
             if f.targetButton then

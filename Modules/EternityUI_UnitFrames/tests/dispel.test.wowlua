@@ -1,0 +1,392 @@
+-- Dispellable debuff highlight: a frame whose unit has a Magic, Curse, Disease or Poison debuff
+-- is highlighted in that type's color; only what the player can dispel by default, the type picked
+-- first wins, and a secret aura (or secret aura data) is skipped without being compared.
+import test, expect from "wowlua:test"
+
+local NAME = "EternityUI_UnitFrames"
+
+-- A value that plays a secret: nothing may compare it.
+local SECRET = {}
+
+local function module()
+    return EternityUI:GetModule(NAME)
+end
+
+local function set(path, value)
+    EternityUI.store:Set(NAME, path, value)
+end
+
+-- The options these tests change, with their defaults (a nil Set doesn't restore them).
+local DEFAULTS = {
+    ["dispel.enabled"] = true,
+    ["dispel.filter"] = "mine",
+    ["dispel.magic"] = true,
+    ["dispel.curse"] = true,
+    ["dispel.disease"] = true,
+    ["dispel.poison"] = true,
+    ["dispel.priority"] = "magic",
+    ["dispel.style"] = "border",
+    ["dispel.customColors"] = false,
+    ["dispel.colorMagic"] = "#3399FF",
+    ["playerIndicators.dispel"] = true,
+}
+
+local function restore()
+    for path, value in pairs(DEFAULTS) do
+        set(path, value)
+    end
+end
+
+-- Runs `body` with some globals replaced, restoring them (and the options) afterwards.
+local function with(globals, body)
+    local saved = {}
+    for name, value in pairs(globals) do
+        saved[name] = _G[name]
+        _G[name] = value
+    end
+    local m = module()
+    m.Dispel.Reset()
+    local ok, err = pcall(body, m)
+    for name in pairs(globals) do
+        _G[name] = saved[name]
+    end
+    m.Dispel.Reset()
+    restore()
+    if not ok then
+        error(err)
+    end
+end
+
+-- The game as these tests play it: the player's debuffs (`auras`, a list of { id, type } or
+-- SECRET), the class and the spells it knows, whether auras are secret now. `reads` counts the
+-- reads by index.
+local function game(auras, opts)
+    opts = opts or {}
+    local reads = opts.reads or {}
+    reads.count = 0
+    local function data(entry)
+        if entry == SECRET then
+            return SECRET
+        end
+        return { auraInstanceID = entry[1], dispelName = entry[2], isHarmful = true }
+    end
+    return {
+        issecretvalue = function(value)
+            return value == SECRET
+        end,
+        DebuffTypeColor = opts.debuffTypeColor,
+        UnitCanAssist = function()
+            if opts.assist == "secret" then
+                return SECRET
+            end
+            return opts.assist ~= false
+        end,
+        UnitClass = function()
+            return "Priest", opts.class or "PRIEST"
+        end,
+        IsPlayerSpell = function(id)
+            return opts.spells ~= nil and opts.spells[id] == true
+        end,
+        IsSpellKnown = function(id, pet)
+            return pet == true and opts.petSpells ~= nil and opts.petSpells[id] == true
+        end,
+        C_Secrets = {
+            ShouldAurasBeSecret = function()
+                return opts.restricted == true
+            end,
+        },
+        C_UnitAuras = {
+            GetAuraDataByIndex = function(_, index)
+                reads.count = reads.count + 1
+                local entry = auras[index]
+                return entry and data(entry) or nil
+            end,
+            GetAuraDataByAuraInstanceID = function(_, id)
+                for _, entry in ipairs(auras) do
+                    if entry ~= SECRET and entry[1] == id then
+                        return data(entry)
+                    end
+                end
+                return nil
+            end,
+        },
+    }
+end
+
+-- Fires UNIT_AURA at the module's event frame (a full update without update info).
+local function fire(m, info)
+    local events = m.Frame.events
+    events:GetScript("OnEvent")(events, "UNIT_AURA", "player", info or { isFullUpdate = true })
+end
+
+local function round(v)
+    return math.floor(v * 100 + 0.5) / 100
+end
+
+-- The red, green and blue of the border's first edge, rounded to hundredths.
+local function edgeColor(f)
+    local r, g, b = f.dispel.visuals.edges[1]:GetVertexColor()
+    return round(r), round(g), round(b)
+end
+
+local function player()
+    return module().holders.player.button
+end
+
+@test("the highlight is on by default on every frame, as a border, for what you can dispel")
+local function defaults()
+    local opt = module().Style.Opt
+    for _, key in ipairs({ "player", "pet", "target", "targettarget", "focus", "party", "raid", "grouppets", "tanks" }) do
+        expect(opt(key .. "Indicators.dispel")).toBe(true)
+    end
+    expect(opt("dispel.enabled")).toBe(true)
+    expect(opt("dispel.filter")).toBe("mine")
+    expect(opt("dispel.style")).toBe("border")
+    expect(opt("dispel.priority")).toBe("magic")
+    expect(opt("dispel.preview")).toBe(true)
+end
+
+@test("each type shows in the game's debuff type color, or in its own color option")
+local function colors()
+    local f = player()
+    local defaults = module().Dispel.DEFAULT_COLORS
+    for index, kind in ipairs({ "Magic", "Curse", "Disease", "Poison" }) do
+        with(game({ { index, kind } }), function(m)
+            set("dispel.filter", "all")
+            fire(m)
+            expect(f.dispel:IsShown()).toBe(true)
+            expect(f.dispel.type).toBe(kind)
+            local r, g, b = edgeColor(f)
+            expect(r).toBe(round(defaults[kind][1]))
+            expect(g).toBe(round(defaults[kind][2]))
+            expect(b).toBe(round(defaults[kind][3]))
+        end)
+    end
+    -- The game's own table when it has one.
+    with(game({ { 1, "Curse" } }, { debuffTypeColor = { Curse = { r = 0.5, g = 0.25, b = 0.75 } } }), function(m)
+        set("dispel.filter", "all")
+        fire(m)
+        local r, g, b = edgeColor(f)
+        expect(r).toBe(0.5)
+        expect(g).toBe(0.25)
+        expect(b).toBe(0.75)
+    end)
+    -- Custom colors.
+    with(game({ { 1, "Magic" } }), function(m)
+        set("dispel.filter", "all")
+        set("dispel.customColors", true)
+        set("dispel.colorMagic", "#FF0000")
+        fire(m)
+        local r, g, b = edgeColor(f)
+        expect(r).toBe(1)
+        expect(g).toBe(0)
+        expect(b).toBe(0)
+    end)
+end
+
+@test("only what I can dispel: the types of the spells the player knows, on friends")
+local function filter()
+    local f = player()
+    -- A priest with Dispel Magic only: Magic yes, Curse no.
+    with(game({ { 1, "Curse" } }, { spells = { [527] = true } }), function(m)
+        expect(m.Dispel.Known().Magic).toBe(true)
+        expect(m.Dispel.Known().Curse == nil).toBe(true)
+        fire(m)
+        expect(f.dispel:IsShown()).toBe(false)
+        set("dispel.filter", "all")
+        fire(m)
+        expect(f.dispel.type).toBe("Curse")
+    end)
+    with(game({ { 1, "Magic" } }, { spells = { [527] = true } }), function(m)
+        fire(m)
+        expect(f.dispel.type).toBe("Magic")
+        -- The game's container, while auras are secret: its RAID filter, the known types only.
+        local group = m.Dispel.Group("player")
+        expect(group.filter).toBe("HARMFUL|RAID")
+        expect(group.candidate.includeDispelTypes.Magic).toBe(true)
+        expect(group.candidate.includeDispelTypes.Curse == nil).toBe(true)
+        set("dispel.filter", "all")
+        expect(m.Dispel.Group("player").filter).toBe("HARMFUL")
+    end)
+    -- A paladin's Cleanse: Magic, Poison and Disease.
+    with(game({ { 1, "Disease" } }, { class = "PALADIN", spells = { [4987] = true } }), function(m)
+        fire(m)
+        expect(f.dispel.type).toBe("Disease")
+        local known = m.Dispel.Known()
+        expect(known.Magic and known.Poison and known.Disease).toBe(true)
+        expect(known.Curse == nil).toBe(true)
+    end)
+    -- A warlock's Felhunter: Devour Magic is the pet's spell.
+    with(game({ { 1, "Magic" } }, { class = "WARLOCK", petSpells = { [19505] = true } }), function(m)
+        fire(m)
+        expect(f.dispel.type).toBe("Magic")
+    end)
+    -- Nothing known, or a unit you can't help (or a secret answer): nothing.
+    with(game({ { 1, "Magic" } }, { class = "WARRIOR" }), function(m)
+        fire(m)
+        expect(f.dispel:IsShown()).toBe(false)
+    end)
+    with(game({ { 1, "Magic" } }, { spells = { [527] = true }, assist = "secret" }), function(m)
+        fire(m)
+        expect(f.dispel:IsShown()).toBe(false)
+    end)
+end
+
+@test("with several types, the one picked first wins, then Magic, Curse, Disease, Poison")
+local function priority()
+    local f = player()
+    with(game({ { 1, "Poison" }, { 2, "Disease" }, { 3, "Magic" } }), function(m)
+        set("dispel.filter", "all")
+        fire(m)
+        expect(f.dispel.type).toBe("Magic")
+        set("dispel.priority", "poison")
+        fire(m)
+        expect(f.dispel.type).toBe("Poison")
+        set("dispel.poison", false)
+        fire(m)
+        expect(f.dispel.type).toBe("Magic")
+        set("dispel.magic", false)
+        fire(m)
+        expect(f.dispel.type).toBe("Disease")
+        local order = m.Dispel.Order("player")
+        expect(#order).toBe(2)
+        expect(order[1]).toBe("Curse")
+        expect(order[2]).toBe("Disease")
+    end)
+end
+
+@test("turned off globally, on the frame or for every type, nothing shows")
+local function off()
+    local f = player()
+    with(game({ { 1, "Magic" } }), function(m)
+        set("dispel.filter", "all")
+        fire(m)
+        expect(f.dispel:IsShown()).toBe(true)
+        set("dispel.enabled", false)
+        m.Dispel.Update(f, true)
+        expect(f.dispel:IsShown()).toBe(false)
+        fire(m)
+        expect(f.dispel:IsShown()).toBe(false)
+        set("dispel.enabled", true)
+        set("playerIndicators.dispel", false)
+        m.Dispel.Update(f, true)
+        expect(f.dispel:IsShown()).toBe(false)
+        set("playerIndicators.dispel", true)
+        for _, id in ipairs({ "magic", "curse", "disease", "poison" }) do
+            set("dispel." .. id, false)
+        end
+        m.Dispel.Update(f, true)
+        expect(f.dispel:IsShown()).toBe(false)
+    end)
+end
+
+@test("UNIT_AURA's update info adds and removes debuffs without reading them all again")
+local function updateInfo()
+    local f = player()
+    local reads = {}
+    local auras = {}
+    with(game(auras, { reads = reads }), function(m)
+        set("dispel.filter", "all")
+        fire(m)
+        expect(f.dispel:IsShown()).toBe(false)
+        local full = reads.count
+        auras[1] = { 7, "Curse" }
+        fire(m, { isFullUpdate = false, addedAuras = { { auraInstanceID = 7, dispelName = "Curse", isHarmful = true } } })
+        expect(f.dispel.type).toBe("Curse")
+        expect(reads.count).toBe(full)
+        fire(m, { isFullUpdate = false, removedAuraInstanceIDs = { 7 } })
+        expect(f.dispel:IsShown()).toBe(false)
+        expect(reads.count).toBe(full)
+    end)
+end
+
+@test("secret auras are skipped without comparing them, and secret aura data shows nothing")
+local function secrets()
+    local f = player()
+    -- A secret type next to a plain one: only the plain one counts.
+    with(game({ { 1, SECRET }, { 2, "Poison" } }), function(m)
+        set("dispel.filter", "all")
+        fire(m)
+        expect(f.dispel.type).toBe("Poison")
+        -- Secret entries in the update info: ignored, the rest still applies.
+        fire(m, {
+            isFullUpdate = false,
+            addedAuras = { SECRET, { auraInstanceID = SECRET, dispelName = "Magic", isHarmful = true } },
+            removedAuraInstanceIDs = { SECRET },
+        })
+        expect(f.dispel.type).toBe("Poison")
+    end)
+    -- A whole aura secret: nothing can be told, so nothing shows.
+    with(game({ SECRET, { 2, "Magic" } }), function(m)
+        set("dispel.filter", "all")
+        fire(m)
+        expect(f.dispel:IsShown()).toBe(false)
+    end)
+    -- Secret info as a whole: read again, safely.
+    with(game({ { 1, "Magic" } }), function(m)
+        set("dispel.filter", "all")
+        fire(m, SECRET)
+        expect(f.dispel.type).toBe("Magic")
+    end)
+    -- While the game makes auras secret, our highlight reads nothing (the game's container takes
+    -- over where the client has one).
+    local reads = {}
+    with(game({ { 1, "Magic" } }, { restricted = true, reads = reads }), function(m)
+        set("dispel.filter", "all")
+        fire(m)
+        m.Dispel.Update(f, true)
+        expect(f.dispel:IsShown()).toBe(false)
+        expect(reads.count).toBe(0)
+        if f.dispelContainer then
+            expect(f.dispelSecret).toBe(true)
+            expect(f.dispelContainer:IsShown()).toBe(true)
+            -- One group: the container makes its buttons ten at a time.
+            expect(#f.dispelButtons <= 10).toBe(true)
+        end
+    end)
+    -- Readable again: back to our own.
+    with(game({ { 1, "Magic" } }), function(m)
+        set("dispel.filter", "all")
+        m.Dispel.Update(f, true)
+        expect(f.dispel.type).toBe("Magic")
+        expect(f.dispelSecret == true).toBe(false)
+        if f.dispelContainer then
+            expect(f.dispelContainer:IsShown()).toBe(false)
+        end
+    end)
+end
+
+@test("the look: a border, a glow or a tint of the health bar, at the opacity picked")
+local function look()
+    local f = player()
+    with(game({ { 1, "Magic" } }), function(m)
+        set("dispel.filter", "all")
+        set("dispel.style", "tint")
+        set("dispel.alpha", 0.6)
+        fire(m)
+        local v = f.dispel.visuals
+        expect(v.tint:IsShown()).toBe(true)
+        expect(v.edges[1]:IsShown()).toBe(false)
+        expect(round(v.tint:GetAlpha())).toBe(0.3)
+        set("dispel.style", "glow")
+        fire(m)
+        expect(v.glow:IsShown()).toBe(true)
+        expect(v.tint:IsShown()).toBe(false)
+        set("dispel.alpha", 1)
+    end)
+end
+
+@test("the preview shows example debuffs only when its option is on")
+local function preview()
+    local m = module()
+    local f = player()
+    m.Dispel.Sample(f, 1)
+    expect(f.dispel.type).toBe("Magic")
+    m.Dispel.Sample(f, 3)
+    expect(f.dispel:IsShown()).toBe(false)
+    set("dispel.preview", false)
+    m.Dispel.Sample(f, 1)
+    expect(f.dispel:IsShown()).toBe(false)
+    set("dispel.preview", true)
+    m.Dispel.Show(f, nil)
+end

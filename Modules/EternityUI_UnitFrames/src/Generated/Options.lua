@@ -843,6 +843,307 @@ ns.OptionsSchema = {
             },
         },
         {
+            id = "dispel",
+            label = {
+                enUS = "Dispellable debuffs",
+                esES = "Perjuicios disipables",
+            },
+            options = {
+                {
+                    id = "enabled",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Highlight dispellable debuffs",
+                        esES = "Resaltar perjuicios disipables",
+                    },
+                    description = {
+                        enUS = "A frame whose unit has a Magic, Curse, Disease or Poison debuff is highlighted in that type's color. Each frame turns it on or off in its icons and effects.",
+                        esES = "El marco de una unidad con un perjuicio de magia, maldición, enfermedad o veneno se resalta con el color de ese tipo. Cada marco lo activa o desactiva en sus iconos y efectos.",
+                    },
+                },
+                {
+                    id = "filter",
+                    type = "select",
+                    default = "mine",
+                    label = {
+                        enUS = "Which debuffs",
+                        esES = "Qué perjuicios",
+                    },
+                    description = {
+                        enUS = "Only what you can dispel looks at the dispel spells you know (by class and talents) and only on friendly units.",
+                        esES = "Solo lo que puedes disipar mira los hechizos de disipar que conoces (por clase y talentos) y solo en unidades amistosas.",
+                    },
+                    values = {
+                        {
+                            value = "mine",
+                            label = {
+                                enUS = "Only what I can dispel",
+                                esES = "Solo lo que puedo disipar",
+                            },
+                        },
+                        {
+                            value = "all",
+                            label = {
+                                enUS = "Any dispellable type",
+                                esES = "Cualquier tipo disipable",
+                            },
+                        },
+                    },
+                    visibleWhen = {
+                        ["dispel.enabled"] = true,
+                    },
+                },
+                {
+                    id = "magic",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Magic",
+                        esES = "Magia",
+                    },
+                    visibleWhen = {
+                        ["dispel.enabled"] = true,
+                    },
+                },
+                {
+                    id = "curse",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Curse",
+                        esES = "Maldición",
+                    },
+                    visibleWhen = {
+                        ["dispel.enabled"] = true,
+                    },
+                },
+                {
+                    id = "disease",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Disease",
+                        esES = "Enfermedad",
+                    },
+                    visibleWhen = {
+                        ["dispel.enabled"] = true,
+                    },
+                },
+                {
+                    id = "poison",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Poison",
+                        esES = "Veneno",
+                    },
+                    visibleWhen = {
+                        ["dispel.enabled"] = true,
+                    },
+                },
+                {
+                    id = "priority",
+                    type = "select",
+                    default = "magic",
+                    label = {
+                        enUS = "Type shown first",
+                        esES = "Tipo que se muestra primero",
+                    },
+                    description = {
+                        enUS = "When the unit has debuffs of several types, the color of this one wins; the others follow in the order Magic, Curse, Disease, Poison. While the game keeps auras secret (in combat, battlegrounds and arenas) it picks the debuff itself.",
+                        esES = "Si la unidad tiene perjuicios de varios tipos, gana el color de este; los demás siguen en el orden magia, maldición, enfermedad, veneno. Mientras el juego mantiene las auras en secreto (en combate, campos de batalla y arenas) elige él el perjuicio.",
+                    },
+                    values = {
+                        {
+                            value = "magic",
+                            label = {
+                                enUS = "Magic",
+                                esES = "Magia",
+                            },
+                        },
+                        {
+                            value = "curse",
+                            label = {
+                                enUS = "Curse",
+                                esES = "Maldición",
+                            },
+                        },
+                        {
+                            value = "disease",
+                            label = {
+                                enUS = "Disease",
+                                esES = "Enfermedad",
+                            },
+                        },
+                        {
+                            value = "poison",
+                            label = {
+                                enUS = "Poison",
+                                esES = "Veneno",
+                            },
+                        },
+                    },
+                    visibleWhen = {
+                        ["dispel.enabled"] = true,
+                    },
+                },
+                {
+                    id = "style",
+                    type = "select",
+                    default = "border",
+                    label = {
+                        enUS = "Highlight look",
+                        esES = "Aspecto del resaltado",
+                    },
+                    values = {
+                        {
+                            value = "border",
+                            label = {
+                                enUS = "Border inside the frame",
+                                esES = "Borde dentro del marco",
+                            },
+                        },
+                        {
+                            value = "glow",
+                            label = {
+                                enUS = "Glow on the frame's edges",
+                                esES = "Brillo en los bordes del marco",
+                            },
+                        },
+                        {
+                            value = "tint",
+                            label = {
+                                enUS = "Tint of the health bar",
+                                esES = "Tinte de la barra de vida",
+                            },
+                        },
+                    },
+                    visibleWhen = {
+                        ["dispel.enabled"] = true,
+                    },
+                },
+                {
+                    id = "size",
+                    type = "range",
+                    default = 2,
+                    min = 1,
+                    max = 8,
+                    step = 1,
+                    label = {
+                        enUS = "Thickness",
+                        esES = "Grosor",
+                    },
+                    description = {
+                        enUS = "Of the border, or of the glow (three times as wide).",
+                        esES = "Del borde, o del brillo (el triple de ancho).",
+                    },
+                    visibleWhen = {
+                        ["dispel.enabled"] = true,
+                    },
+                },
+                {
+                    id = "alpha",
+                    type = "range",
+                    default = 1,
+                    min = 0.1,
+                    max = 1,
+                    step = 0.05,
+                    label = {
+                        enUS = "Opacity",
+                        esES = "Opacidad",
+                    },
+                    description = {
+                        enUS = "The tint uses half of it, so the bar still shows through.",
+                        esES = "El tinte usa la mitad, para que la barra se siga viendo.",
+                    },
+                    visibleWhen = {
+                        ["dispel.enabled"] = true,
+                    },
+                },
+                {
+                    id = "customColors",
+                    type = "toggle",
+                    default = false,
+                    label = {
+                        enUS = "Custom colors",
+                        esES = "Colores propios",
+                    },
+                    description = {
+                        enUS = "Off: the game's debuff type colors.",
+                        esES = "Apagado: los colores de tipo de perjuicio del juego.",
+                    },
+                    visibleWhen = {
+                        ["dispel.enabled"] = true,
+                    },
+                },
+                {
+                    id = "colorMagic",
+                    type = "color",
+                    default = "#3399FF",
+                    label = {
+                        enUS = "Magic color",
+                        esES = "Color de magia",
+                    },
+                    visibleWhen = {
+                        ["dispel.customColors"] = true,
+                    },
+                },
+                {
+                    id = "colorCurse",
+                    type = "color",
+                    default = "#9900FF",
+                    label = {
+                        enUS = "Curse color",
+                        esES = "Color de maldición",
+                    },
+                    visibleWhen = {
+                        ["dispel.customColors"] = true,
+                    },
+                },
+                {
+                    id = "colorDisease",
+                    type = "color",
+                    default = "#996600",
+                    label = {
+                        enUS = "Disease color",
+                        esES = "Color de enfermedad",
+                    },
+                    visibleWhen = {
+                        ["dispel.customColors"] = true,
+                    },
+                },
+                {
+                    id = "colorPoison",
+                    type = "color",
+                    default = "#009900",
+                    label = {
+                        enUS = "Poison color",
+                        esES = "Color de veneno",
+                    },
+                    visibleWhen = {
+                        ["dispel.customColors"] = true,
+                    },
+                },
+                {
+                    id = "preview",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Show it in the preview",
+                        esES = "Mostrarlo en la vista previa",
+                    },
+                    description = {
+                        enUS = "The preview's frames show example debuffs of each type.",
+                        esES = "Los marcos de la vista previa muestran perjuicios de ejemplo de cada tipo.",
+                    },
+                    visibleWhen = {
+                        ["dispel.enabled"] = true,
+                    },
+                },
+            },
+        },
+        {
             id = "player",
             label = {
                 enUS = "Frame",
@@ -2401,6 +2702,19 @@ ns.OptionsSchema = {
                     description = {
                         enUS = "A border or glow in the threat color when the unit is about to pull an enemy, or has its aggro. The look and colors are in General.",
                         esES = "Un borde o brillo del color de la amenaza cuando la unidad está a punto de quitarle el agro a un enemigo o ya lo tiene. El aspecto y los colores están en General.",
+                    },
+                },
+                {
+                    id = "dispel",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Dispellable debuffs",
+                        esES = "Perjuicios disipables",
+                    },
+                    description = {
+                        enUS = "Highlights the frame in the color of a dispellable debuff on the unit. Which debuffs, the look and the colors are in General.",
+                        esES = "Resalta el marco con el color de un perjuicio disipable de la unidad. Qué perjuicios, el aspecto y los colores están en General.",
                     },
                 },
                 {
@@ -3985,6 +4299,19 @@ ns.OptionsSchema = {
                     description = {
                         enUS = "A border or glow in the threat color when the unit is about to pull an enemy, or has its aggro. The look and colors are in General.",
                         esES = "Un borde o brillo del color de la amenaza cuando la unidad está a punto de quitarle el agro a un enemigo o ya lo tiene. El aspecto y los colores están en General.",
+                    },
+                },
+                {
+                    id = "dispel",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Dispellable debuffs",
+                        esES = "Perjuicios disipables",
+                    },
+                    description = {
+                        enUS = "Highlights the frame in the color of a dispellable debuff on the unit. Which debuffs, the look and the colors are in General.",
+                        esES = "Resalta el marco con el color de un perjuicio disipable de la unidad. Qué perjuicios, el aspecto y los colores están en General.",
                     },
                 },
                 {
@@ -5582,6 +5909,19 @@ ns.OptionsSchema = {
                     },
                 },
                 {
+                    id = "dispel",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Dispellable debuffs",
+                        esES = "Perjuicios disipables",
+                    },
+                    description = {
+                        enUS = "Highlights the frame in the color of a dispellable debuff on the unit. Which debuffs, the look and the colors are in General.",
+                        esES = "Resalta el marco con el color de un perjuicio disipable de la unidad. Qué perjuicios, el aspecto y los colores están en General.",
+                    },
+                },
+                {
                     id = "rangeFade",
                     type = "toggle",
                     default = false,
@@ -7137,6 +7477,19 @@ ns.OptionsSchema = {
                     description = {
                         enUS = "A border or glow in the threat color: an enemy's color is your threat on it (about to pull it, tanking it loosely or for sure); a friend's, its own highest threat on any enemy.",
                         esES = "Un borde o brillo del color de la amenaza: en un enemigo, tu amenaza sobre él (a punto de quitarle el agro, tanqueándolo sin asegurar o seguro); en un aliado, su mayor amenaza sobre cualquier enemigo.",
+                    },
+                },
+                {
+                    id = "dispel",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Dispellable debuffs",
+                        esES = "Perjuicios disipables",
+                    },
+                    description = {
+                        enUS = "Highlights the frame in the color of a dispellable debuff on the unit. Which debuffs, the look and the colors are in General.",
+                        esES = "Resalta el marco con el color de un perjuicio disipable de la unidad. Qué perjuicios, el aspecto y los colores están en General.",
                     },
                 },
                 {
@@ -8731,6 +9084,19 @@ ns.OptionsSchema = {
                     description = {
                         enUS = "A border or glow in the threat color: an enemy's color is your threat on it (about to pull it, tanking it loosely or for sure); a friend's, its own highest threat on any enemy.",
                         esES = "Un borde o brillo del color de la amenaza: en un enemigo, tu amenaza sobre él (a punto de quitarle el agro, tanqueándolo sin asegurar o seguro); en un aliado, su mayor amenaza sobre cualquier enemigo.",
+                    },
+                },
+                {
+                    id = "dispel",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Dispellable debuffs",
+                        esES = "Perjuicios disipables",
+                    },
+                    description = {
+                        enUS = "Highlights the frame in the color of a dispellable debuff on the unit. Which debuffs, the look and the colors are in General.",
+                        esES = "Resalta el marco con el color de un perjuicio disipable de la unidad. Qué perjuicios, el aspecto y los colores están en General.",
                     },
                 },
                 {
@@ -10445,6 +10811,19 @@ ns.OptionsSchema = {
                     description = {
                         enUS = "A border or glow in the threat color when the unit is about to pull an enemy, or has its aggro. The look and colors are in General.",
                         esES = "Un borde o brillo del color de la amenaza cuando la unidad está a punto de quitarle el agro a un enemigo o ya lo tiene. El aspecto y los colores están en General.",
+                    },
+                },
+                {
+                    id = "dispel",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Dispellable debuffs",
+                        esES = "Perjuicios disipables",
+                    },
+                    description = {
+                        enUS = "Highlights the frame in the color of a dispellable debuff on the unit. Which debuffs, the look and the colors are in General.",
+                        esES = "Resalta el marco con el color de un perjuicio disipable de la unidad. Qué perjuicios, el aspecto y los colores están en General.",
                     },
                 },
                 {
@@ -12512,6 +12891,19 @@ ns.OptionsSchema = {
                     },
                 },
                 {
+                    id = "dispel",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Dispellable debuffs",
+                        esES = "Perjuicios disipables",
+                    },
+                    description = {
+                        enUS = "Highlights the frame in the color of a dispellable debuff on the unit. Which debuffs, the look and the colors are in General.",
+                        esES = "Resalta el marco con el color de un perjuicio disipable de la unidad. Qué perjuicios, el aspecto y los colores están en General.",
+                    },
+                },
+                {
                     id = "readyCheck",
                     type = "toggle",
                     default = true,
@@ -14171,6 +14563,19 @@ ns.OptionsSchema = {
                     },
                 },
                 {
+                    id = "dispel",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Dispellable debuffs",
+                        esES = "Perjuicios disipables",
+                    },
+                    description = {
+                        enUS = "Highlights the frame in the color of a dispellable debuff on the unit. Which debuffs, the look and the colors are in General.",
+                        esES = "Resalta el marco con el color de un perjuicio disipable de la unidad. Qué perjuicios, el aspecto y los colores están en General.",
+                    },
+                },
+                {
                     id = "readyCheck",
                     type = "toggle",
                     default = true,
@@ -15790,6 +16195,19 @@ ns.OptionsSchema = {
                     description = {
                         enUS = "A border or glow in the threat color when the unit is about to pull an enemy, or has its aggro. The look and colors are in General.",
                         esES = "Un borde o brillo del color de la amenaza cuando la unidad está a punto de quitarle el agro a un enemigo o ya lo tiene. El aspecto y los colores están en General.",
+                    },
+                },
+                {
+                    id = "dispel",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Dispellable debuffs",
+                        esES = "Perjuicios disipables",
+                    },
+                    description = {
+                        enUS = "Highlights the frame in the color of a dispellable debuff on the unit. Which debuffs, the look and the colors are in General.",
+                        esES = "Resalta el marco con el color de un perjuicio disipable de la unidad. Qué perjuicios, el aspecto y los colores están en General.",
                     },
                 },
                 {
