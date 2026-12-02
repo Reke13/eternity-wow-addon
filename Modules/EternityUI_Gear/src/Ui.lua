@@ -17,16 +17,17 @@ local Items, Plan, Data, Swap, Auto, Bank, Notify = ns.Items, ns.Plan, ns.Data, 
 local Theme, Widgets, Shape = E.Theme, E.Widgets, E.Shape
 
 local KEY = addonName .. ".window"
-local WIDTH, HEIGHT = 840, 660
+local WIDTH, HEIGHT = 840, 700
 local PAD = 12
 local LIST_WIDTH = 230
 local ROW = 40
-local SLOT = 34
-local SLOT_ROW = 38
+local SLOT = 38
+local SLOT_STEP = 42
 
--- The editor's two columns, as the character frame lays them out.
-local LEFT_SLOTS = { 1, 2, 3, 15, 5, 4, 19, 9, 16, 18 }
-local RIGHT_SLOTS = { 10, 6, 7, 8, 11, 12, 13, 14, 17, 0 }
+-- The slots around the model, as the character frame lays them out.
+local LEFT_SLOTS = { 1, 2, 3, 15, 5, 4, 19, 9 }
+local RIGHT_SLOTS = { 10, 6, 7, 8, 11, 12, 13, 14 }
+local BOTTOM_SLOTS = { 16, 17, 18, 0 }
 
 -- Icons offered besides the set's own items.
 local ICONS = {
@@ -90,9 +91,8 @@ local function qualityColor(quality)
 end
 
 local function emptySlotTexture(slot)
-    local name = Items.SLOT_NAMES[slot]
-    local _, texture = GetInventorySlotInfo(name)
-    return texture
+    local ok, _, texture = pcall(GetInventorySlotInfo, Items.SLOT_NAMES[slot])
+    return ok and texture or nil
 end
 
 local function iconButton(parent, size)
@@ -184,6 +184,7 @@ function Window.New(module)
         w.shadow:SetShown(opt("window.shadow") and true or false)
         local radius = math.min(Theme.radius, 6)
         Shape.Paint(self.listPane.shape, radius, Theme.colors.surface, Theme.colors.line)
+        Shape.Paint(self.grid.shape, radius, Theme.colors.surface, Theme.colors.line)
         Shape.Paint(self.banner.shape, radius, Theme.colors.accentSoft, Theme.accent)
         if w:IsShown() then
             self:Refresh()
@@ -342,65 +343,289 @@ end
 
 -- Editor -----------------------------------------------------------------------------------------
 
+-- The handSlotName TryOn wants for weapons.
+local HAND = { [16] = "MAINHANDSLOT", [17] = "SECONDARYHANDSLOT" }
+
+--- A slot around the model: the set's item, dimmed when the slot is out of the set, a mark when
+--- it's saved empty, and a dot when it isn't what you wear now. Click: the selector; right click:
+--- in or out of the set.
 function Window:SlotButton(slot, parent)
-    local cell = CreateFrame("Button", nil, parent)
-    cell:SetSize(270, SLOT_ROW - 4)
-    cell:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    cell.slot = slot
-    cell.box = iconButton(cell, SLOT)
-    cell.box:SetPoint("LEFT")
-    cell.box:EnableMouse(false)
-    cell.empty = cell.box:CreateTexture(nil, "OVERLAY")
-    cell.empty:SetSize(16, 16)
-    cell.empty:SetPoint("CENTER")
-    cell.empty:SetTexture("Interface\\Buttons\\UI-GroupLoot-Pass-Up")
-    cell.label = Widgets.Text(cell, 11, "muted")
-    cell.label:SetPoint("TOPLEFT", cell.box, "TOPRIGHT", 8, -1)
-    cell.label:SetPoint("RIGHT", -4, 0)
-    cell.label:SetJustifyH("LEFT")
-    cell.label:SetText(ns.SlotLabel(slot))
-    cell.item = Widgets.Text(cell, 13, "text")
-    cell.item:SetPoint("BOTTOMLEFT", cell.box, "BOTTOMRIGHT", 8, 1)
-    cell.item:SetPoint("RIGHT", -4, 0)
-    cell.item:SetJustifyH("LEFT")
-    cell.item:SetWordWrap(false)
-    cell:SetScript("OnClick", function(c, mouse)
+    local b = iconButton(parent, SLOT)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b.slot = slot
+    b.empty = b:CreateTexture(nil, "OVERLAY")
+    b.empty:SetSize(18, 18)
+    b.empty:SetPoint("CENTER")
+    b.empty:SetTexture("Interface\\Buttons\\UI-GroupLoot-Pass-Up")
+    b.changed = b:CreateTexture(nil, "OVERLAY")
+    b.changed:SetSize(8, 8)
+    b.changed:SetPoint("TOPRIGHT", -3, -3)
+    b.changed:SetColorTexture(1, 0.72, 0.3, 1)
+    b:SetScript("OnClick", function(button, mouse)
         local draft = self.draft
         if mouse == "RightButton" then
-            -- Saved as empty: the set takes this slot off.
-            draft.included[c.slot] = true
-            draft.equip[c.slot] = 0
-        else
-            draft.included[c.slot] = not draft.included[c.slot]
-            if draft.included[c.slot] and draft.equip[c.slot] == nil then
+            draft.included[slot] = not draft.included[slot]
+            if draft.included[slot] and draft.equip[slot] == nil then
                 local worn = Swap.Equipped() or {}
-                draft.equip[c.slot] = worn[c.slot] or 0
+                draft.equip[slot] = worn[slot] or 0
             end
+            draft.dirty = true
+            self:HideSlotPicker()
+            self:DrawEditor()
+        else
+            self:ShowSlotPicker(button)
         end
-        draft.dirty = true
-        self:DrawEditor()
     end)
-    cell:SetScript("OnEnter", function(c)
-        c.box.edge = Theme.colors.lineStrong
-        c.box:Paint()
-        local item = self.draft and self.draft.equip[c.slot]
-        GameTooltip:SetOwner(c, "ANCHOR_RIGHT")
-        if item and not Items.IsEmpty(item) then
+    b:HookScript("OnEnter", function(button)
+        local item = self.draft and self.draft.equip[slot]
+        GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
+        if item and not Items.IsEmpty(item) and self.draft.included[slot] then
             GameTooltip:SetHyperlink(Items.ItemString(item))
         else
-            GameTooltip:AddLine(ns.SlotLabel(c.slot), 1, 1, 1)
+            GameTooltip:AddLine(ns.SlotLabel(slot), 1, 1, 1)
+            local included = self.draft and self.draft.included[slot]
+            GameTooltip:AddLine(included and L.EMPTY_SLOT or L.SLOT_OUT, 0.7, 0.7, 0.7)
         end
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine(L.SLOT_HINT, 0.5, 0.8, 1, true)
         GameTooltip:Show()
     end)
-    cell:SetScript("OnLeave", function(c)
-        c.box.edge = nil
-        c.box:Paint()
+    b:HookScript("OnLeave", function()
         GameTooltip:Hide()
     end)
-    self.slots[slot] = cell
-    return cell
+    self.slots[slot] = b
+    return b
+end
+
+--- What a slot can hold, for its selector: { item, where } with where "worn", "set", "bags",
+--- "other" (worn in the other ring or trinket slot) or "bank". Each copy once.
+---@param slot integer
+---@return table[]
+function Window:SlotChoices(slot)
+    local inventory = Swap.Inventory()
+    local choices, seen = {}, {}
+    local function add(item, where)
+        local key = item and not Items.IsEmpty(item) and Items.Key(item)
+        if not key or seen[key] then
+            return
+        end
+        seen[key] = true
+        choices[#choices + 1] = { item = item, where = where }
+    end
+    if inventory then
+        add(inventory.equipped[slot], "worn")
+    end
+    local saved = self.draft and self.draft.equip[slot]
+    add(saved, "set")
+    if inventory then
+        for _, entry in ipairs(inventory.bags) do
+            if Items.Fits(entry.equipLoc, slot) then
+                add(entry.item, "bags")
+            end
+        end
+        for other, item in pairs(inventory.equipped) do
+            if other ~= slot and Items.Fits(Swap.EquipLoc(item), slot) then
+                add(item, "other")
+            end
+        end
+        for _, entry in ipairs(inventory.bank or {}) do
+            if Items.Fits(entry.equipLoc, slot) then
+                add(entry.item, "bank")
+            end
+        end
+    end
+    return choices
+end
+
+local PICK_ROW = 30
+local PICK_WIDTH = 300
+local PICK_MAX = 14
+
+function Window:HideSlotPicker()
+    if self.slotPicker then
+        self.slotPicker:Hide()
+    end
+end
+
+--- The selector of a slot: what you wear, the set's item, what's in your bags (and the bank while
+--- it's open), and "empty" or "not in the set".
+function Window:ShowSlotPicker(button)
+    local slot = button.slot
+    local picker = self.slotPicker
+    if not picker then
+        picker = CreateFrame("Frame", nil, UIParent)
+        picker:SetFrameStrata("FULLSCREEN_DIALOG")
+        picker:SetClampedToScreen(true)
+        picker:EnableMouse(true)
+        picker:Hide()
+        picker.shape = Shape.New(picker)
+        function picker.Paint(p)
+            Theme.PaintWindow(p.shape)
+        end
+        Widgets.Track(picker)
+        picker.title = Widgets.Text(picker, 13, "text")
+        picker.title:SetPoint("TOPLEFT", 10, -8)
+        picker.rows = {}
+        picker:SetScript("OnShow", function(p)
+            E.Events.On("GLOBAL_MOUSE_DOWN", p, function()
+                if not p:IsMouseOver() and not (p.owner and p.owner:IsMouseOver()) then
+                    p:Hide()
+                end
+            end)
+        end)
+        picker:SetScript("OnHide", function(p)
+            E.Events.Off("GLOBAL_MOUSE_DOWN", p)
+        end)
+        self.frame:HookScript("OnHide", function()
+            picker:Hide()
+        end)
+        self.slotPicker = picker
+    end
+    picker.owner = button
+    picker:SetScale(self.frame:GetEffectiveScale() / UIParent:GetEffectiveScale())
+    picker.title:SetText(ns.SlotLabel(slot))
+
+    local draft = self.draft
+    local entries = {}
+    for _, choice in ipairs(self:SlotChoices(slot)) do
+        if #entries >= PICK_MAX then
+            break
+        end
+        local item = choice.item
+        local name, quality, icon = itemInfo(item)
+        entries[#entries + 1] = {
+            item = item,
+            icon = icon,
+            text = name or ("#" .. tostring(Items.ID(item))),
+            color = qualityColor(quality),
+            tag = L["WHERE_PICK_" .. choice.where:upper()],
+            selected = draft.included[slot] and Items.Same(draft.equip[slot], item),
+            pick = function()
+                draft.equip[slot] = item
+                draft.included[slot] = true
+            end,
+        }
+    end
+    entries[#entries + 1] = {
+        icon = emptySlotTexture(slot),
+        text = L.PICK_EMPTY,
+        tag = "",
+        selected = draft.included[slot] and Items.IsEmpty(draft.equip[slot]),
+        pick = function()
+            draft.equip[slot] = 0
+            draft.included[slot] = true
+        end,
+    }
+    entries[#entries + 1] = {
+        text = L.PICK_OUT,
+        tag = "",
+        selected = not draft.included[slot],
+        pick = function()
+            draft.included[slot] = false
+        end,
+    }
+
+    for i, entry in ipairs(entries) do
+        local row = picker.rows[i]
+        if not row then
+            row = CreateFrame("Button", nil, picker)
+            row:SetHeight(PICK_ROW - 2)
+            row.shape = Shape.New(row)
+            row.icon = row:CreateTexture(nil, "ARTWORK")
+            row.icon:SetSize(22, 22)
+            row.icon:SetPoint("LEFT", 6, 0)
+            row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            row.tag = Widgets.Text(row, 11, "muted")
+            row.tag:SetPoint("RIGHT", -8, 0)
+            row.name = Widgets.Text(row, 13, "text")
+            row.name:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
+            row.name:SetPoint("RIGHT", row.tag, "LEFT", -6, 0)
+            row.name:SetJustifyH("LEFT")
+            row.name:SetWordWrap(false)
+            function row.Paint(r)
+                local accent = Theme.accent
+                local fill = r.selected and { accent[1], accent[2], accent[3], 0.22 }
+                    or (r:IsMouseOver() and Theme.colors.hover or nil)
+                Shape.Paint(r.shape, math.min(Theme.radius, 4), fill, nil)
+            end
+            row:SetScript("OnEnter", function(r)
+                r:Paint()
+                if r.item then
+                    GameTooltip:SetOwner(r, "ANCHOR_RIGHT")
+                    GameTooltip:SetHyperlink(Items.ItemString(r.item))
+                    GameTooltip:Show()
+                end
+            end)
+            row:SetScript("OnLeave", function(r)
+                r:Paint()
+                GameTooltip:Hide()
+            end)
+            row:SetScript("OnClick", function(r)
+                r.entry.pick()
+                self.draft.dirty = true
+                picker:Hide()
+                self:DrawEditor()
+            end)
+            Widgets.Track(row)
+            picker.rows[i] = row
+        end
+        row.entry, row.selected, row.item = entry, entry.selected, entry.item
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", 4, -26 - (i - 1) * PICK_ROW)
+        row:SetPoint("RIGHT", -4, 0)
+        row.icon:SetTexture(entry.icon)
+        row.icon:SetShown(entry.icon ~= nil)
+        row.name:SetText(entry.text)
+        local c = entry.color or Theme.colors.text
+        row.name:SetTextColor(c[1], c[2], c[3], c[4] or 1)
+        row.tag:SetText(entry.tag or "")
+        row:Paint()
+        row:Show()
+    end
+    for i = #entries + 1, #picker.rows do
+        picker.rows[i]:Hide()
+    end
+    picker:SetSize(PICK_WIDTH, 30 + #entries * PICK_ROW)
+    picker:ClearAllPoints()
+    if button.side == "right" then
+        picker:SetPoint("TOPRIGHT", button, "TOPLEFT", -6, 0)
+    elseif button.side == "bottom" then
+        picker:SetPoint("BOTTOM", button, "TOP", 0, 6)
+    else
+        picker:SetPoint("TOPLEFT", button, "TOPRIGHT", 6, 0)
+    end
+    picker:Show()
+    return entries
+end
+
+--- Puts the draft's gear on the model: what the set has, and what you wear in the rest.
+function Window:DressModel()
+    local model, draft = self.model, self.draft
+    if not model or not model.TryOn or not draft then
+        return
+    end
+    local parts = {}
+    for _, slot in ipairs(Items.SLOTS) do
+        if draft.included[slot] and draft.equip[slot] ~= nil then
+            parts[#parts + 1] = slot .. "=" .. tostring(draft.equip[slot])
+        end
+    end
+    local signature = table.concat(parts, ";")
+    if signature == model.signature then
+        return
+    end
+    model.signature = signature
+    pcall(model.SetUnit, model, "player")
+    for _, slot in ipairs(Items.SLOTS) do
+        local item = draft.included[slot] and draft.equip[slot]
+        if item ~= nil and item ~= false then
+            if Items.IsEmpty(item) then
+                pcall(model.UndressSlot, model, slot)
+            elseif slot ~= 0 then
+                pcall(model.TryOn, model, Items.ItemString(item), HAND[slot])
+            end
+        end
+    end
 end
 
 function Window:BuildEditor(body)
@@ -442,21 +667,56 @@ function Window:BuildEditor(body)
     self.takeWorn:SetHeight(30)
     self.takeWorn:SetPoint("LEFT", self.save, "RIGHT", 8, 0)
 
-    local grid = CreateFrame("Frame", nil, editor)
-    grid:SetPoint("TOPLEFT", self.iconButton, "BOTTOMLEFT", 0, -12)
-    grid:SetSize(560, #LEFT_SLOTS * SLOT_ROW)
+    -- The character in the middle and the slots around it, as on the character frame.
+    local doll = CreateFrame("Frame", nil, editor)
+    doll:SetPoint("TOPLEFT", self.iconButton, "BOTTOMLEFT", 0, -12)
+    doll:SetPoint("RIGHT")
+    doll:SetHeight(#LEFT_SLOTS * SLOT_STEP + SLOT_STEP + 10)
+    doll.shape = Shape.New(doll)
     for i, slot in ipairs(LEFT_SLOTS) do
-        self:SlotButton(slot, grid):SetPoint("TOPLEFT", 0, -(i - 1) * SLOT_ROW)
+        local b = self:SlotButton(slot, doll)
+        b.side = "left"
+        b:SetPoint("TOPLEFT", 6, -6 - (i - 1) * SLOT_STEP)
     end
     for i, slot in ipairs(RIGHT_SLOTS) do
-        self:SlotButton(slot, grid):SetPoint("TOPLEFT", 290, -(i - 1) * SLOT_ROW)
+        local b = self:SlotButton(slot, doll)
+        b.side = "right"
+        b:SetPoint("TOPRIGHT", -6, -6 - (i - 1) * SLOT_STEP)
     end
-    self.grid = grid
+    for i, slot in ipairs(BOTTOM_SLOTS) do
+        local b = self:SlotButton(slot, doll)
+        b.side = "bottom"
+        b:SetPoint("BOTTOM", doll, "BOTTOM", (i - (#BOTTOM_SLOTS + 1) / 2) * SLOT_STEP, 6)
+    end
+    -- The model: the player wearing the set (the rest as worn now). Drag it to turn it.
+    local ok, model = pcall(CreateFrame, "DressUpModel", nil, doll)
+    if ok and model then
+        model:SetPoint("TOPLEFT", SLOT + 16, -6)
+        model:SetPoint("BOTTOMRIGHT", -(SLOT + 16), SLOT_STEP + 8)
+        model:EnableMouse(true)
+        model:SetScript("OnMouseDown", function(m)
+            m.dragX = GetCursorPosition()
+        end)
+        model:SetScript("OnMouseUp", function(m)
+            m.dragX = nil
+        end)
+        model:SetScript("OnUpdate", function(m)
+            if m.dragX then
+                local x = GetCursorPosition()
+                if not secret(x) then
+                    m:SetFacing((m:GetFacing() or 0) + (x - m.dragX) * 0.02)
+                    m.dragX = x
+                end
+            end
+        end)
+        self.model = model
+    end
+    self.grid = doll
 
     -- Actions on the saved set.
     -- The set's helm and cloak, and whether the menus show it.
     local looks = CreateFrame("Frame", nil, editor)
-    looks:SetPoint("TOPLEFT", grid, "BOTTOMLEFT", 0, -4)
+    looks:SetPoint("TOPLEFT", doll, "BOTTOMLEFT", 0, -6)
     looks:SetPoint("RIGHT")
     looks:SetHeight(28)
     local function cycle(key, values, anchor)
@@ -692,6 +952,7 @@ end
 ---@param name string?
 function Window:Select(name)
     self:StopKeyCapture()
+    self:HideSlotPicker()
     self.confirmDelete = nil
     local set = name and Data:Get(name)
     local draft = { equip = {}, included = {}, helm = "keep", cloak = "keep", hidden = false }
@@ -853,37 +1114,28 @@ function Window:DrawEditor()
     end
     self.iconButton.icon:SetTexture(draft.icon or ns.DEFAULT_ICON)
     local worn = Swap.Equipped() or {}
-    for slot, cell in pairs(self.slots) do
+    for slot, b in pairs(self.slots) do
         local included = draft.included[slot]
         local item = draft.equip[slot]
-        local name, quality, icon
-        if item and not Items.IsEmpty(item) then
-            name, quality, icon = itemInfo(item)
+        local icon, quality
+        if included and item ~= nil and not Items.IsEmpty(item) then
+            local _
+            _, quality, icon = itemInfo(item)
         end
-        cell.box.icon:SetTexture(icon or emptySlotTexture(slot))
-        cell.box.icon:SetDesaturated(not included)
-        cell.box.icon:SetAlpha(included and 1 or 0.35)
-        cell.empty:SetShown(included and item ~= nil and Items.IsEmpty(item))
-        local text, color
-        if not included then
-            text, color = L.SLOT_OUT, Theme.colors.textMuted or Theme.colors.muted
-        elseif Items.IsEmpty(item) then
-            text, color = L.EMPTY_SLOT, Theme.colors.textMuted or Theme.colors.muted
-        else
-            text = name or ("#" .. tostring(Items.ID(item)))
-            color = qualityColor(quality)
-        end
-        -- A set's item that isn't worn now is marked, so what will change is clear.
+        b.icon:SetTexture(icon or emptySlotTexture(slot))
+        b.icon:SetDesaturated(not included)
+        b.icon:SetAlpha(included and 1 or 0.35)
+        b.empty:SetShown(included and item ~= nil and Items.IsEmpty(item))
+        -- What will change when the set goes on.
+        local changed = false
         if included and item ~= nil and self.selected then
-            local on = Items.IsEmpty(item) and not worn[slot] or Items.Same(item, worn[slot])
-            if not on then
-                text = text .. "  |cff" .. "ffb74d" .. "•|r"
-            end
+            changed = not (Items.IsEmpty(item) and not worn[slot] or Items.Same(item, worn[slot]))
         end
-        cell.item:SetText(text)
-        cell.item:SetTextColor(color[1], color[2], color[3], color[4] or 1)
-        cell:SetAlpha(1)
+        b.changed:SetShown(changed)
+        b.edge = icon and quality and qualityColor(quality) or nil
+        b:Paint()
     end
+    self:DressModel()
     self:DrawLooks()
     self:DrawButtons()
     self:DrawMissing()

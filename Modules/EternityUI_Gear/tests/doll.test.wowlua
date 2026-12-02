@@ -1,0 +1,137 @@
+-- The set editor as ItemRack lays it out: the player's model in the middle, the slots around it,
+-- and a selector per slot with what's worn and what's in the bags. In combat too.
+import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
+
+local NAME = "EternityUI_Gear"
+
+local function M(): any
+    return EternityUI:GetModule(NAME)
+end
+
+local function setup(): any
+    if InCombatLockdown() then
+        mock.player:leaveCombat()
+    end
+    local Data = M().Data
+    _G.EternityUIGearDB = nil
+    Data:Reset()
+    Data:Bind()
+    M().Swap.job, M().Swap.queued = nil, nil
+    mock.defineItem(1001, { name = "Old Helm", equipLoc = "INVTYPE_HEAD", quality = 2 })
+    mock.defineItem(1002, { name = "Tank Helm", equipLoc = "INVTYPE_HEAD", quality = 4 })
+    mock.defineItem(2001, { name = "Ring A", equipLoc = "INVTYPE_FINGER", quality = 3 })
+    mock.defineItem(2002, { name = "Ring B", equipLoc = "INVTYPE_FINGER", quality = 3 })
+    mock.player:equip(1, 1001)
+    mock.player:equip(11, 2001)
+    mock.player:equip(12, 2002)
+    mock.setBag(0, { slots = 16, items = { [1] = 1002 } })
+    local Items = M().Items
+    Data:Save("Tank", { [1] = Items.FromLink(GetInventoryItemLink("player", 1)) })
+    M():OpenSet("Tank")
+    return M().window
+end
+
+local function texts(entries: any): any
+    local list = {}
+    for i, entry in ipairs(entries) do
+        list[i] = entry.text
+    end
+    return list
+end
+
+local function finish(w: any)
+    w:HideSlotPicker()
+    w.frame:Hide()
+    expect(#mock.refusals()).toBe(0)
+    expect(#mock.errors()).toBe(0)
+end
+
+@test("the slots sit around the player's model, as on the character frame")
+local function layout()
+    local w = setup()
+    local count = 0
+    for _ in pairs(w.slots) do
+        count = count + 1
+    end
+    expect(count).toBe(20)
+    expect(w.slots[1].side).toBe("left")
+    expect(w.slots[10].side).toBe("right")
+    expect(w.slots[16].side).toBe("bottom")
+    expect(w.model ~= nil).toBe(true)
+    -- The model wears the set: its signature names the helm.
+    expect(w.model.signature:find("1=1001", 1, true) ~= nil).toBe(true)
+    -- Slots out of the set are dimmed.
+    expect(w.slots[5].icon:IsDesaturated()).toBe(true)
+    expect(w.slots[1].icon:IsDesaturated()).toBe(false)
+    finish(w)
+end
+
+@test("a slot's selector lists what's worn and what's in the bags, then empty and out")
+local function selector()
+    local w = setup()
+    local entries = w:ShowSlotPicker(w.slots[1])
+    local names = texts(entries)
+    expect(names[1]).toBe("Old Helm")
+    expect(names[2]).toBe("Tank Helm")
+    expect(names[#names - 1]).toBe("Empty (the set takes it off)")
+    expect(names[#names]).toBe("Not in the set")
+    expect(entries[1].tag).toBe("worn")
+    expect(entries[2].tag).toBe("bags")
+    expect(entries[1].selected).toBe(true)
+    expect(w.slotPicker:IsShown()).toBe(true)
+    -- Picking the bag's helm: the set changes, and the slot shows it will change.
+    w.slotPicker.rows[2]:Click()
+    expect(w.slotPicker:IsShown()).toBe(false)
+    expect(M().Items.ID(w.draft.equip[1])).toBe(1002)
+    expect(w.draft.dirty).toBe(true)
+    expect(w.slots[1].changed:IsShown()).toBe(true)
+    expect(w.model.signature:find("1=1002", 1, true) ~= nil).toBe(true)
+    -- Saved: the set now has it.
+    w:SaveDraft()
+    expect(M().Items.ID(M().Data:Get("Tank").equip[1])).toBe(1002)
+    finish(w)
+end
+
+@test("empty, out of the set, and the right click that takes a slot in or out")
+local function emptyAndOut()
+    local w = setup()
+    local entries = w:ShowSlotPicker(w.slots[1])
+    w.slotPicker.rows[#entries - 1]:Click()
+    expect(w.draft.equip[1]).toBe(0)
+    expect(w.slots[1].empty:IsShown()).toBe(true)
+    entries = w:ShowSlotPicker(w.slots[1])
+    w.slotPicker.rows[#entries]:Click()
+    expect(w.draft.included[1]).toBe(false)
+    -- Right click: back in, with what's worn there.
+    mock.click(w.slots[5], "RightButton")
+    expect(w.draft.included[5]).toBe(true)
+    finish(w)
+end
+
+@test("a ring slot also offers the ring worn in the other ring slot")
+local function rings()
+    local w = setup()
+    local entries = w:ShowSlotPicker(w.slots[11])
+    local names = texts(entries)
+    expect(names[1]).toBe("Ring A")
+    expect(names[2]).toBe("Ring B")
+    expect(entries[2].tag).toBe("other slot")
+    finish(w)
+end
+
+@test("in combat the editor and its selector work and block nothing")
+local function combat()
+    local w = setup()
+    mock.player:enterCombat()
+    local entries = w:ShowSlotPicker(w.slots[1])
+    w.slotPicker.rows[2]:Click()
+    expect(M().Items.ID(w.draft.equip[1])).toBe(1002)
+    expect(#entries >= 4).toBe(true)
+    -- Dragging turns the model (insecure, fine in combat).
+    w.model:GetScript("OnMouseDown")(w.model)
+    w.model:GetScript("OnUpdate")(w.model, 0.1)
+    w.model:GetScript("OnMouseUp")(w.model)
+    mock.player:leaveCombat()
+    finish(w)
+end
