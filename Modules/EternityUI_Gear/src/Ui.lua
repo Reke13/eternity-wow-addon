@@ -426,9 +426,10 @@ function Window:SlotChoices(slot)
     return choices
 end
 
-local PICK_ROW = 30
-local PICK_WIDTH = 300
-local PICK_MAX = 14
+local PICK_SIZE = 36
+local PICK_GAP = 4
+local PICK_COLUMNS = 5
+local PICK_MAX = 18
 
 function Window:HideSlotPicker()
     if self.slotPicker then
@@ -454,13 +455,8 @@ function Window:ShowSlotPicker(button)
         Widgets.Track(picker)
         picker.title = Widgets.Text(picker, 13, "text")
         picker.title:SetPoint("TOPLEFT", 10, -8)
+        picker.title:SetWordWrap(false)
         picker.rows = {}
-        picker.hint = Widgets.Text(picker, 11, "muted")
-        picker.hint:SetPoint("BOTTOMLEFT", 10, 7)
-        picker.hint:SetPoint("RIGHT", -10, 0)
-        picker.hint:SetJustifyH("LEFT")
-        picker.hint:SetWordWrap(false)
-        picker.hint:SetText(L.SLOT_HINT_RIGHT)
         -- Leaving both the slot and the list closes it, as ItemRack's menu does.
         picker:SetScript("OnUpdate", function(p, elapsed)
             if p:IsMouseOver() or (p.owner and p.owner:IsMouseOver()) then
@@ -516,6 +512,7 @@ function Window:ShowSlotPicker(button)
         icon = emptySlotTexture(slot),
         text = L.PICK_EMPTY,
         tag = "",
+        empty = true,
         selected = draft.included[slot] and Items.IsEmpty(draft.equip[slot]),
         pick = function()
             draft.equip[slot] = 0
@@ -523,44 +520,48 @@ function Window:ShowSlotPicker(button)
         end,
     }
     entries[#entries + 1] = {
+        icon = emptySlotTexture(slot),
         text = L.PICK_OUT,
         tag = "",
+        out = true,
         selected = not draft.included[slot],
         pick = function()
             draft.included[slot] = false
         end,
     }
 
+    -- Icons only, ItemRack style: the edge has the item's quality colour, or the accent when it's
+    -- what the set has; the name and where it is are in the tooltip.
     for i, entry in ipairs(entries) do
         local row = picker.rows[i]
         if not row then
-            row = CreateFrame("Button", nil, picker)
-            row:SetHeight(PICK_ROW - 2)
-            row.shape = Shape.New(row)
-            row.icon = row:CreateTexture(nil, "ARTWORK")
-            row.icon:SetSize(22, 22)
-            row.icon:SetPoint("LEFT", 6, 0)
-            row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-            row.tag = Widgets.Text(row, 11, "muted")
-            row.tag:SetPoint("RIGHT", -8, 0)
-            row.name = Widgets.Text(row, 13, "text")
-            row.name:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
-            row.name:SetPoint("RIGHT", row.tag, "LEFT", -6, 0)
-            row.name:SetJustifyH("LEFT")
-            row.name:SetWordWrap(false)
-            function row.Paint(r)
+            row = iconButton(picker, PICK_SIZE)
+            row.mark = row:CreateTexture(nil, "OVERLAY")
+            row.mark:SetSize(18, 18)
+            row.mark:SetPoint("CENTER")
+            row.mark:SetTexture("Interface\\Buttons\\UI-GroupLoot-Pass-Up")
+            row.Paint = function(r)
+                local edge = r.selected and Theme.accent or r.edge
+                if not edge and r:IsMouseOver() then
+                    edge = Theme.colors.lineStrong
+                end
                 local accent = Theme.accent
-                local fill = r.selected and { accent[1], accent[2], accent[3], 0.22 }
-                    or (r:IsMouseOver() and Theme.colors.hover or nil)
-                Shape.Paint(r.shape, math.min(Theme.radius, 4), fill, nil)
+                local fill = r.selected and { accent[1], accent[2], accent[3], 0.3 } or Theme.colors.surface
+                Shape.Paint(r.shape, math.min(Theme.radius, 4), fill, edge or Theme.colors.line)
             end
             row:SetScript("OnEnter", function(r)
                 r:Paint()
+                GameTooltip:SetOwner(r, "ANCHOR_RIGHT")
                 if r.item then
-                    GameTooltip:SetOwner(r, "ANCHOR_RIGHT")
                     GameTooltip:SetHyperlink(Items.ItemString(r.item))
-                    GameTooltip:Show()
+                else
+                    GameTooltip:AddLine(r.entry.text, 1, 1, 1)
                 end
+                if r.entry.tag ~= "" then
+                    GameTooltip:AddLine(r.entry.tag, 0.5, 0.8, 1)
+                end
+                GameTooltip:AddLine(L.SLOT_HINT_RIGHT, 0.6, 0.6, 0.6)
+                GameTooltip:Show()
             end)
             row:SetScript("OnLeave", function(r)
                 r:Paint()
@@ -572,19 +573,17 @@ function Window:ShowSlotPicker(button)
                 picker:Hide()
                 self:DrawEditor()
             end)
-            Widgets.Track(row)
             picker.rows[i] = row
         end
         row.entry, row.selected, row.item = entry, entry.selected, entry.item
+        row.edge = entry.color
+        local column, line = (i - 1) % PICK_COLUMNS, math.floor((i - 1) / PICK_COLUMNS)
         row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", 4, -26 - (i - 1) * PICK_ROW)
-        row:SetPoint("RIGHT", -4, 0)
+        row:SetPoint("TOPLEFT", 8 + column * (PICK_SIZE + PICK_GAP), -28 - line * (PICK_SIZE + PICK_GAP))
         row.icon:SetTexture(entry.icon)
-        row.icon:SetShown(entry.icon ~= nil)
-        row.name:SetText(entry.text)
-        local c = entry.color or Theme.colors.text
-        row.name:SetTextColor(c[1], c[2], c[3], c[4] or 1)
-        row.tag:SetText(entry.tag or "")
+        row.icon:SetDesaturated(entry.out == true)
+        row.icon:SetAlpha(entry.out and 0.4 or 1)
+        row.mark:SetShown(entry.empty == true)
         row:Paint()
         row:Show()
     end
@@ -592,7 +591,10 @@ function Window:ShowSlotPicker(button)
         picker.rows[i]:Hide()
     end
     picker.away = 0
-    picker:SetSize(PICK_WIDTH, 48 + #entries * PICK_ROW)
+    local columns = math.min(#entries, PICK_COLUMNS)
+    local lines = math.ceil(#entries / PICK_COLUMNS)
+    local width = 16 + columns * (PICK_SIZE + PICK_GAP) - PICK_GAP
+    picker:SetSize(math.max(width, picker.title:GetStringWidth() + 20), 36 + lines * (PICK_SIZE + PICK_GAP) - PICK_GAP)
     picker:ClearAllPoints()
     if button.side == "right" then
         picker:SetPoint("TOPRIGHT", button, "TOPLEFT", -6, 0)
@@ -1131,7 +1133,7 @@ function Window:DrawEditor()
         end
         b.icon:SetTexture(icon or emptySlotTexture(slot))
         b.icon:SetDesaturated(not included)
-        b.icon:SetAlpha(included and 1 or 0.35)
+        b:SetAlpha(included and 1 or 0.4)
         b.empty:SetShown(included and item ~= nil and Items.IsEmpty(item))
         -- What will change when the set goes on.
         local changed = false

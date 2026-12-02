@@ -63,6 +63,7 @@ local function layout()
     expect(w.model.signature:find("1=1001", 1, true) ~= nil).toBe(true)
     -- Slots out of the set are dimmed.
     expect(w.slots[5].icon:IsDesaturated()).toBe(true)
+    expect(w.slots[5]:GetAlpha() < 1).toBe(true)
     expect(w.slots[1].icon:IsDesaturated()).toBe(false)
     finish(w)
 end
@@ -80,6 +81,11 @@ local function selector()
     expect(entries[2].tag).toBe("bags")
     expect(entries[1].selected).toBe(true)
     expect(w.slotPicker:IsShown()).toBe(true)
+    -- Icons only: the selected one has the accent edge, the others their quality colour.
+    expect(w.slotPicker.rows[1].name).toBe(nil)
+    expect(w.slotPicker.rows[1].selected).toBe(true)
+    expect(w.slotPicker.rows[2].edge ~= nil).toBe(true)
+    expect(w.slotPicker:GetWidth() < 260).toBe(true)
     -- Picking the bag's helm: the set changes, and the slot shows it will change.
     w.slotPicker.rows[2]:Click()
     expect(w.slotPicker:IsShown()).toBe(false)
@@ -142,7 +148,6 @@ local function hover()
     mock.hover(w.slots[11])
     expect(w.slotPicker:IsShown()).toBe(true)
     expect(w.slotPicker.owner).toBe(w.slots[11])
-    expect(w.slotPicker.hint:GetText()).toBe("Right-click the slot: in or out of the set")
     -- Moving onto the list keeps it open; moving away closes it.
     mock.hover(w.slotPicker.rows[1])
     mock.advanceFrames(40, 20)
