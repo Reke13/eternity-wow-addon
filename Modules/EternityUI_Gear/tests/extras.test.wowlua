@@ -98,14 +98,9 @@ local function hidden()
     expect(bar.buttons[1].setName).toBe("Shown")
     expect(bar.buttons[2] == nil or not bar.buttons[2]:IsShown()).toBe(true)
     EternityUI.store:Set(NAME, "bar.show", false)
-    local picked: any = nil
-    local realMenu = EternityUI.Widgets.Menu
-    EternityUI.Widgets.Menu = function(_, entries)
-        picked = entries
-    end
     EternityUI.store:Set(NAME, "minimap.show", true)
-    M().MinimapButton:ShowMenu()
-    EternityUI.Widgets.Menu = realMenu
+    local picked = M().MinimapButton:ShowMenu()
+    M().MinimapButton.menu:Hide()
     EternityUI.store:Set(NAME, "minimap.show", false)
     expect(picked[1].text).toBe("Shown")
     expect(picked[2].text ~= "Secret").toBe(true)

@@ -77,17 +77,17 @@ local function combat()
     Data:Save("Tank", { [1] = M().Items.FromLink(C_Container.GetContainerItemInfo(0, 1).hyperlink) })
     EternityUI.store:Set(NAME, "minimap.show", true)
     local B = M().MinimapButton
-    local picked: any = nil
-    local realMenu = EternityUI.Widgets.Menu
-    EternityUI.Widgets.Menu = function(_, entries)
-        picked = entries
-    end
     mock.player:enterCombat()
     mock.click(_G.EternityMinimapGearButton)
-    EternityUI.Widgets.Menu = realMenu
-    expect(picked ~= nil).toBe(true)
-    expect(picked[1].text).toBe("Tank")
-    picked[1].onClick()
+    -- Icons only: the set's icon, then the window's; the names are in the tooltips.
+    local menu = B.menu
+    expect(menu:IsShown()).toBe(true)
+    expect(menu.cells[1].entry.text).toBe("Tank")
+    expect(menu.cells[1].icon:GetTexture() ~= nil).toBe(true)
+    expect(menu.cells[2].entry.text).toBe("Open the window")
+    expect(menu:GetWidth() < 120).toBe(true)
+    mock.click(menu.cells[1])
+    expect(menu:IsShown()).toBe(false)
     expect(M().Swap.queued.name).toBe("Tank")
     expect(GetInventoryItemID("player", 1)).toBe(1001)
     mock.player:leaveCombat()

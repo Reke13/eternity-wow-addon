@@ -647,6 +647,9 @@ function Window:BuildEditor(body)
     self.iconButton:SetScript("OnClick", function(b)
         self:ShowIconPicker(b)
     end)
+    Widgets.AttachTooltip(self.iconButton, function(tip)
+        tip:AddHint(L.ICON_HINT)
+    end)
     self.name = Widgets.Input(editor, function()
         self:SaveDraft()
     end, L.NAME_HINT)
@@ -824,6 +827,27 @@ function Window:BuildEditor(body)
     self.missing:SetJustifyV("TOP")
 end
 
+local ICON_COLUMNS, ICON_ROWS, ICON_SIZE = 8, 6, 34
+
+-- Every icon a macro can have, as ItemRack offers: items first, then spells. A file ID or a name
+-- under Interface\Icons.
+local function gameIcons(into, seen)
+    for _, getter in ipairs({ _G.GetMacroItemIcons, _G.GetMacroIcons }) do
+        local list = {}
+        if getter then
+            pcall(getter, list)
+        end
+        for _, texture in ipairs(list) do
+            local icon = tonumber(texture) or ("Interface\\Icons\\" .. tostring(texture))
+            if not seen[icon] then
+                seen[icon] = true
+                into[#into + 1] = icon
+            end
+        end
+    end
+end
+
+--- The set's icon: its items first, then the usual ones, then every icon in the game, by pages.
 function Window:ShowIconPicker(anchor)
     local picker = self.iconPicker
     if not picker then
@@ -831,26 +855,79 @@ function Window:ShowIconPicker(anchor)
         picker:SetFrameStrata("FULLSCREEN_DIALOG")
         picker:SetClampedToScreen(true)
         picker:EnableMouse(true)
+        picker:EnableMouseWheel(true)
         picker.shape = Shape.New(picker)
         function picker.Paint(p)
             Theme.PaintWindow(p.shape)
         end
         Widgets.Track(picker)
         picker.buttons = {}
+        for i = 1, ICON_COLUMNS * ICON_ROWS do
+            local b = iconButton(picker, ICON_SIZE)
+            b:SetPoint(
+                "TOPLEFT",
+                8 + ((i - 1) % ICON_COLUMNS) * (ICON_SIZE + 4),
+                -8 - math.floor((i - 1) / ICON_COLUMNS) * (ICON_SIZE + 4)
+            )
+            b:SetScript("OnClick", function(button)
+                self.draft.icon = button.value
+                self.draft.dirty = true
+                picker:Hide()
+                self:DrawEditor()
+            end)
+            picker.buttons[i] = b
+        end
+        picker.prev = arrowButton(picker, "Up", function()
+            picker:Turn(-1)
+        end)
+        picker.prev:SetPoint("BOTTOMLEFT", 8, 6)
+        picker.next = arrowButton(picker, "Down", function()
+            picker:Turn(1)
+        end)
+        picker.next:SetPoint("BOTTOMRIGHT", -8, 6)
+        picker.pageText = Widgets.Text(picker, 12, "muted")
+        picker.pageText:SetPoint("BOTTOM", 0, 12)
+        picker.pageText:SetWordWrap(false)
+        function picker.Pages(p)
+            return math.max(1, math.ceil(#p.icons / (ICON_COLUMNS * ICON_ROWS)))
+        end
+        function picker.Turn(p, delta)
+            p.page = math.min(p:Pages(), math.max(1, p.page + delta))
+            p:Draw()
+        end
+        function picker.Draw(p)
+            local first = (p.page - 1) * ICON_COLUMNS * ICON_ROWS
+            for i, b in ipairs(p.buttons) do
+                local icon = p.icons[first + i]
+                b.value = icon
+                b.icon:SetTexture(icon)
+                b.edge = icon ~= nil and icon == self.draft.icon and Theme.accent or nil
+                b:Paint()
+                b:SetShown(icon ~= nil)
+            end
+            p.pageText:SetText(p.page .. " / " .. p:Pages())
+            p.prev:SetEnabled(p.page > 1)
+            p.next:SetEnabled(p.page < p:Pages())
+        end
+        picker:SetScript("OnMouseWheel", function(p, delta)
+            p:Turn(-delta)
+        end)
         picker:SetScript("OnShow", function(p)
             p:SetScale(self.frame:GetEffectiveScale() / UIParent:GetEffectiveScale())
             E.Events.On("GLOBAL_MOUSE_DOWN", p, function()
-                if not p:IsMouseOver() and not anchor:IsMouseOver() then
+                if not p:IsMouseOver() and not (p.anchor and p.anchor:IsMouseOver()) then
                     p:Hide()
                 end
             end)
         end)
         picker:SetScript("OnHide", function(p)
             E.Events.Off("GLOBAL_MOUSE_DOWN", p)
+            -- The game's list is long: let it go until the next time.
+            p.icons = {}
         end)
+        picker:SetSize(16 + ICON_COLUMNS * (ICON_SIZE + 4) - 4, 48 + ICON_ROWS * (ICON_SIZE + 4) - 4)
         self.iconPicker = picker
     end
-    -- The set's own items first, then the usual ones.
     local icons, seen = {}, {}
     for _, slot in ipairs(Items.SLOTS) do
         local item = self.draft.equip[slot]
@@ -868,33 +945,13 @@ function Window:ShowIconPicker(anchor)
             icons[#icons + 1] = icon
         end
     end
-    local perRow, size = 8, 34
-    for i, icon in ipairs(icons) do
-        local b = picker.buttons[i]
-        if not b then
-            b = iconButton(picker, size)
-            b:SetScript("OnClick", function(button)
-                self.draft.icon = button.value
-                self.draft.dirty = true
-                picker:Hide()
-                self:DrawEditor()
-            end)
-            picker.buttons[i] = b
-        end
-        b.value = icon
-        b.icon:SetTexture(icon)
-        b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", 8 + ((i - 1) % perRow) * (size + 4), -8 - math.floor((i - 1) / perRow) * (size + 4))
-        b:Show()
-    end
-    for i = #icons + 1, #picker.buttons do
-        picker.buttons[i]:Hide()
-    end
-    local rows = math.ceil(#icons / perRow)
-    picker:SetSize(16 + perRow * (size + 4) - 4, 16 + rows * (size + 4) - 4)
+    gameIcons(icons, seen)
+    picker.icons, picker.page, picker.anchor = icons, 1, anchor
     picker:ClearAllPoints()
     picker:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -4)
     picker:Show()
+    picker:Draw()
+    return icons
 end
 
 -- Keys --------------------------------------------------------------------------------------------

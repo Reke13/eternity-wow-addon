@@ -75,6 +75,51 @@ function MinimapButton:Place(angle)
 end
 
 --- The list of sets under the button.
+local MENU_SIZE, MENU_GAP, MENU_COLUMNS = 32, 4, 6
+
+-- The menu's icons: one per set (the worn one edged in the accent), then the window. The name
+-- is in each icon's tooltip.
+local function menuCell(menu, index)
+    local cell = menu.cells[index]
+    if cell then
+        return cell
+    end
+    cell = CreateFrame("Button", nil, menu)
+    cell:SetSize(MENU_SIZE, MENU_SIZE)
+    cell.shape = Shape.New(cell)
+    cell.icon = cell:CreateTexture(nil, "ARTWORK")
+    cell.icon:SetPoint("TOPLEFT", 2, -2)
+    cell.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+    cell.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    function cell.Paint(c)
+        local edge = c.entry and c.entry.worn and Theme.accent
+            or (c:IsMouseOver() and Theme.colors.lineStrong or Theme.colors.line)
+        Shape.Paint(c.shape, math.min(Theme.radius, 4), Theme.colors.surface, edge)
+    end
+    cell:SetScript("OnEnter", function(c)
+        c:Paint()
+        GameTooltip:SetOwner(c, "ANCHOR_LEFT")
+        GameTooltip:AddLine(c.entry.text, 1, 1, 1)
+        if c.entry.worn then
+            GameTooltip:AddLine(L.MENU_WORN, 0.5, 0.8, 1)
+        end
+        GameTooltip:Show()
+    end)
+    cell:SetScript("OnLeave", function(c)
+        c:Paint()
+        GameTooltip:Hide()
+    end)
+    cell:SetScript("OnClick", function(c)
+        menu:Hide()
+        GameTooltip:Hide()
+        c.entry.onClick()
+    end)
+    Widgets.Track(cell)
+    menu.cells[index] = cell
+    return cell
+end
+
+--- Opens the sets as icons by the button. Returns the entries { text, icon, worn, onClick }.
 function MinimapButton:ShowMenu()
     local module = ns.Module
     local current = module:Current()
@@ -82,7 +127,9 @@ function MinimapButton:ShowMenu()
     for _, entry in ipairs(Data:Shown()) do
         local name = entry.name
         entries[#entries + 1] = {
-            text = name == current and (name .. "  (" .. L.MENU_WORN .. ")") or name,
+            text = name,
+            icon = entry.set.icon or ns.DEFAULT_ICON,
+            worn = name == current,
             onClick = function()
                 module:Toggle(name)
             end,
@@ -91,6 +138,7 @@ function MinimapButton:ShowMenu()
     if #entries == 0 then
         entries[1] = {
             text = L.NEW_SET,
+            icon = "Interface\\Buttons\\UI-PlusButton-Up",
             onClick = function()
                 module:OpenSet(nil)
             end,
@@ -98,11 +146,60 @@ function MinimapButton:ShowMenu()
     end
     entries[#entries + 1] = {
         text = L.OPEN_WINDOW,
+        icon = "Interface\\Icons\\INV_Misc_Gear_01",
         onClick = function()
             module:ToggleWindow()
         end,
     }
-    Widgets.Menu(self.button, entries, 200)
+
+    local menu = self.menu
+    if not menu then
+        menu = CreateFrame("Frame", nil, UIParent)
+        menu:SetFrameStrata("FULLSCREEN_DIALOG")
+        menu:SetClampedToScreen(true)
+        menu:EnableMouse(true)
+        menu:Hide()
+        menu.shape = Shape.New(menu)
+        function menu.Paint(m)
+            Theme.PaintWindow(m.shape)
+        end
+        Widgets.Track(menu)
+        menu.cells = {}
+        menu:SetScript("OnShow", function(m)
+            E.Events.On("GLOBAL_MOUSE_DOWN", m, function()
+                if not m:IsMouseOver() and not (self.button and self.button:IsMouseOver()) then
+                    m:Hide()
+                end
+            end)
+        end)
+        menu:SetScript("OnHide", function(m)
+            E.Events.Off("GLOBAL_MOUSE_DOWN", m)
+        end)
+        self.menu = menu
+    end
+    for i, entry in ipairs(entries) do
+        local cell = menuCell(menu, i)
+        cell.entry = entry
+        cell.icon:SetTexture(entry.icon)
+        cell:ClearAllPoints()
+        cell:SetPoint(
+            "TOPLEFT",
+            6 + ((i - 1) % MENU_COLUMNS) * (MENU_SIZE + MENU_GAP),
+            -6 - math.floor((i - 1) / MENU_COLUMNS) * (MENU_SIZE + MENU_GAP)
+        )
+        cell:Paint()
+        cell:Show()
+    end
+    for i = #entries + 1, #menu.cells do
+        menu.cells[i]:Hide()
+    end
+    local columns = math.min(#entries, MENU_COLUMNS)
+    local lines = math.ceil(#entries / MENU_COLUMNS)
+    menu:SetSize(12 + columns * (MENU_SIZE + MENU_GAP) - MENU_GAP, 12 + lines * (MENU_SIZE + MENU_GAP) - MENU_GAP)
+    menu:ClearAllPoints()
+    menu:SetPoint("TOPRIGHT", self.button, "BOTTOMLEFT", 0, 0)
+    menu:Show()
+    return entries
 end
 
 local function buildTooltip(tip)
@@ -156,6 +253,9 @@ function MinimapButton:Build()
     b:SetScript("OnDragStart", function(frame)
         Widgets.HideTooltip()
         Widgets.CloseMenu()
+        if self.menu then
+            self.menu:Hide()
+        end
         frame:SetScript("OnUpdate", function()
             self:DragUpdate()
         end)
@@ -213,6 +313,9 @@ function MinimapButton:Refresh()
         self:Place()
     else
         Widgets.CloseMenu()
+        if self.menu then
+            self.menu:Hide()
+        end
     end
     b:SetShown(shown)
 end

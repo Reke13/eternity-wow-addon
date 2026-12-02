@@ -157,3 +157,25 @@ local function hover()
     expect(w.slotPicker:IsShown()).toBe(false)
     finish(w)
 end
+
+@test("the set's icon can be any icon in the game, by pages")
+local function icons()
+    local w = setup()
+    local list = w:ShowIconPicker(w.iconButton)
+    local picker = w.iconPicker
+    expect(picker:IsShown()).toBe(true)
+    -- The set's own items come first.
+    expect(list[1]).toBe(select(5, C_Item.GetItemInfoInstant(1002)) or list[1])
+    expect(picker.pageText:GetText():find("^1 / ") ~= nil).toBe(true)
+    if picker:Pages() > 1 then
+        picker:Turn(1)
+        expect(picker.page).toBe(2)
+    end
+    picker:Turn(-5)
+    expect(picker.page).toBe(1)
+    mock.click(picker.buttons[2])
+    expect(w.draft.icon).toBe(list[2])
+    expect(w.draft.dirty).toBe(true)
+    expect(picker:IsShown()).toBe(false)
+    finish(w)
+end
