@@ -23,7 +23,7 @@ Type `/et` to open the options. `EternityUI` and `EternityUI_Options` are requir
 | `EternityUI_Buffs` | Blizzard's buff and debuff frames in the Mover |
 | `EternityUI_CastBars` | Cast bars, plus GCD and mirror timers |
 | `EternityUI_Chat` | Chat look and tools |
-| `EternityUI_Discs` | Radial discs of spells, items, toys and macros, opened with a key (`/etdiscs`) |
+| `EternityUI_Discs` | Radial discs of spells, items, toys, macros and equipment sets, opened with a key (`/etdiscs`) |
 | `EternityUI_Experience` | Experience bar |
 | `EternityUI_InfoBar` | Information bar |
 | `EternityUI_Loot` | Loot window that can open at the mouse, searchable loot history (`/etloot`) and a Mover spot for group rolls |

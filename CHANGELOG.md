@@ -10,6 +10,7 @@ What changed in each release of the Eternity suite, newest first. Every addon sh
 - Gear: an optional button of its own on the minimap, apart from Eternity's, with the set you wear and a list of sets; its place on the edge is set by dragging it or in the options.
 - Gear: a trinket queue per trinket slot: when the one you wear is spent, the next ready one goes on as soon as you're out of combat, with priority, keep and a wait after use per trinket.
 - Gear: automatic sets for a stance or form, the helm and cloak shown or hidden per set, sets hidden from the menus, and the sets an item is in on its tooltip.
+- Discs: equipment sets as slots, one set or all of them (from Blizzard's equipment manager, where Gear saves its sets too).
 
 ## 0.11.0 (2026-11-30)
 

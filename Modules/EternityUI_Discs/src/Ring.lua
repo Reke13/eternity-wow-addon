@@ -32,7 +32,7 @@ ns.Ring = Ring
 -- Invisible pick area of every ring (in ring units): GetMousePosition only answers inside it.
 local AREA = 4800
 local CIRCLE = Theme.MEDIA .. "circle.tga"
-local ACTION_ATTRIBUTES = { "type", "spell", "item", "toy", "macro", "macrotext" }
+local ACTION_ATTRIBUTES = { "type", "spell", "item", "toy", "macro", "macrotext", "equipmentset" }
 
 -- Secure snippets -------------------------------------------------------------------------------
 
@@ -151,6 +151,7 @@ self:SetAttribute("item", slice:GetAttribute("item"))
 self:SetAttribute("toy", slice:GetAttribute("toy"))
 self:SetAttribute("macro", slice:GetAttribute("macro"))
 self:SetAttribute("macrotext", slice:GetAttribute("macrotext"))
+self:SetAttribute("equipmentset", slice:GetAttribute("equipmentset"))
 ]]
 
 -- Mouse click on a slot: a sub-disc opens its ring; an action runs and then the disc closes.

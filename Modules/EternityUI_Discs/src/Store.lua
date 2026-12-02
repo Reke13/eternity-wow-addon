@@ -10,7 +10,8 @@ local MAX_SLOTS = 24
 
 ---One slot of a disc. kind decides which fields it uses:
 ---spell (id), item (id), toy (id), macro (macro = macro name), text (text = macro text),
----disc (disc = disc id), hearthstone and professions (resolved on the character).
+---disc (disc = disc id), hearthstone and professions (resolved on the character), equipmentset
+---(name = a set of Blizzard's equipment manager) and equipmentsets (all of them, on the character).
 ---name and icon override the resolved ones.
 ---@class EternityUIDiscsSlot
 ---@field kind string
@@ -18,6 +19,7 @@ local MAX_SLOTS = 24
 ---@field macro string?
 ---@field text string?
 ---@field disc number?
+---@field set string? equipmentset: the set's name in Blizzard's equipment manager
 ---@field name string?
 ---@field icon number|string|nil
 
@@ -43,6 +45,8 @@ local KINDS = {
     disc = true,
     hearthstone = true,
     professions = true,
+    equipmentset = true,
+    equipmentsets = true,
 }
 Store.KINDS = KINDS
 

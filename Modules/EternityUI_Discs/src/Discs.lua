@@ -22,7 +22,7 @@ ns.Module = Module
 -- Internals reachable from the tests.
 Module.Store, Module.Ring, Module.Resolve = Store, Ring, ns.Resolve
 
--- What changes the resolved discs: professions, spells, bags, toys and macros.
+-- What changes the resolved discs: professions, spells, bags, toys, macros and equipment sets.
 local EVENTS = {
     "SKILL_LINES_CHANGED",
     "SPELLS_CHANGED",
@@ -30,6 +30,7 @@ local EVENTS = {
     "TOYS_UPDATED",
     "UPDATE_MACROS",
     "NEW_TOY_ADDED",
+    "EQUIPMENT_SETS_CHANGED",
 }
 
 --- Rebuilds the discs a moment later (several changes in a row cost one build). A rebuild closes

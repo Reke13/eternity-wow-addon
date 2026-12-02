@@ -135,15 +135,33 @@ function Resolve.Professions()
     return slots
 end
 
+--- The sets of Blizzard's equipment manager (Eternity Gear saves its sets there too) as slots.
+---@return EternityUIDiscsSlot[]
+function Resolve.EquipmentSets()
+    local slots = {}
+    local sets = C_EquipmentSet and C_EquipmentSet.GetEquipmentSetIDs and C_EquipmentSet.GetEquipmentSetIDs() or {}
+    for _, id in ipairs(sets) do
+        local name = C_EquipmentSet.GetEquipmentSetInfo(id)
+        if type(name) == "string" then
+            slots[#slots + 1] = { kind = "equipmentset", set = name }
+        end
+    end
+    table.sort(slots, function(a, b)
+        return a.set < b.set
+    end)
+    return slots
+end
+
 local nodeOf
 
--- A list of slots → nodes. Dynamic slots (professions) expand in place.
+-- A list of slots → nodes. Dynamic slots (professions, equipment sets) expand in place.
 local function nodesOf(slots, depth, path)
     local nodes = {}
     for _, slot in ipairs(slots) do
-        if slot.kind == "professions" then
-            for _, generated in ipairs(Resolve.Professions()) do
-                nodes[#nodes + 1] = nodeOf(generated, depth, path)
+        if slot.kind == "professions" or slot.kind == "equipmentsets" then
+            local generated = slot.kind == "professions" and Resolve.Professions() or Resolve.EquipmentSets()
+            for _, one in ipairs(generated) do
+                nodes[#nodes + 1] = nodeOf(one, depth, path)
             end
         else
             local node = nodeOf(slot, depth, path)
@@ -202,6 +220,22 @@ function nodeOf(slot, depth, path)
             attrs = { type = "macro", macro = slot.macro },
             missing = name == nil,
         }
+    elseif kind == "equipmentset" then
+        -- Put on with the secure "equipmentset" action: in combat the game swaps what it allows.
+        local id = C_EquipmentSet
+            and C_EquipmentSet.GetEquipmentSetID
+            and C_EquipmentSet.GetEquipmentSetID(slot.set or "")
+        local icon
+        if id then
+            local _, iconID = C_EquipmentSet.GetEquipmentSetInfo(id)
+            icon = iconID
+        end
+        node = {
+            label = slot.set or "?",
+            icon = icon or QUESTION,
+            attrs = { type = "equipmentset", equipmentset = slot.set },
+            missing = id == nil,
+        }
     elseif kind == "text" then
         local first = (slot.text or ""):match("^[^\n]*")
         node = {
@@ -256,6 +290,9 @@ end
 function Resolve.Describe(slot)
     if slot.kind == "professions" then
         return slot.name or L.PROFESSIONS, slot.icon or 136243, L.KIND_professions
+    end
+    if slot.kind == "equipmentsets" then
+        return slot.name or L.EQUIPMENT_SETS, slot.icon or 132627, L.KIND_equipmentsets
     end
     local node = nodeOf(slot) or { label = L.MISSING, icon = QUESTION }
     return node.label, node.icon, L["KIND_" .. slot.kind]
