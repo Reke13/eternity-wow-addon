@@ -1,6 +1,6 @@
 -- The live preview of the Bars tab: the chosen bar's grid with buttons skinned like the real ones
 -- (Style:Apply: shape, border, backdrop, zoom, inner shadow, gloss, tint...), showing the icons of
--- your first action slots.
+-- your first action slots. The first buttons show sample cooldown numbers, one per color band.
 ---@type string, EternityUIActionBarsNamespace
 local addonName, ns = ...
 local E = EternityUI
@@ -8,6 +8,8 @@ local E = EternityUI
 local HEIGHT = 120
 local PADDING = 10
 local SLOTS = 12
+-- Sample times left of the first buttons: over a minute, under a minute, about to end.
+local SAMPLES = { 95, 24, 2.4 }
 local EMPTY_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 
 local function opt(path)
@@ -29,6 +31,9 @@ local function newButton(parent)
     button:EnableMouse(false)
     button.icon = button:CreateTexture(nil, "BACKGROUND")
     button.icon:SetAllPoints()
+    -- Our own text over the icon, like the bars' (Cooldown.lua).
+    button.countdown = button:CreateFontString(nil, "OVERLAY")
+    button.countdown:Hide()
     return button
 end
 
@@ -72,6 +77,9 @@ function ns.Preview(parent)
         self.grid:SetScale(math.min(1, room, (HEIGHT - PADDING * 2) / height))
         -- The bar's opacity, as the bar has it when it isn't fading on mouseover.
         self.grid:SetAlpha(opt(id .. ".alpha") or 1)
+        local Cooldown = ns.Cooldown
+        Cooldown.cfg = Cooldown.ReadConfig()
+        local numbers = Cooldown.WantedFor(id)
         for i, button in ipairs(self.buttons) do
             button:SetShown(i <= count)
             if i <= count then
@@ -81,6 +89,12 @@ function ns.Preview(parent)
                 button:ClearAllPoints()
                 local column, row = (i - 1) % perRow, math.floor((i - 1) / perRow)
                 button:SetPoint("TOPLEFT", column * (size + spacing), -row * (size + spacing))
+                local sample = numbers and SAMPLES[i]
+                if sample then
+                    Cooldown.Style(button.countdown, button, size)
+                    Cooldown.Paint(button.countdown, sample)
+                end
+                button.countdown:SetShown(sample and true or false)
             end
         end
     end

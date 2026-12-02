@@ -5,6 +5,7 @@
 ---@field OptionsSchema table schema generated from options.json (src/Generated/Options.lua)
 ---@field L table<string, string>
 ---@field Style EternityUIActionBarsStyle
+---@field Cooldown EternityUIActionBarsCooldown
 ---@field Paging EternityUIActionBarsPaging
 ---@field Icons EternityUIActionBarsIcons
 ---@field Bars EternityUIActionBarsBars
