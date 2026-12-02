@@ -1,0 +1,181 @@
+-- Item identity and what to move to put a set on (Items.lua, Plan.lua): pure, no game calls.
+import test, expect from "wowlua:test"
+
+local function M(): any
+    return EternityUI:GetModule("EternityUI_Gear")
+end
+
+local LOCS: any = {
+    [1001] = "INVTYPE_HEAD",
+    [1002] = "INVTYPE_HEAD",
+    [2001] = "INVTYPE_FINGER",
+    [2002] = "INVTYPE_FINGER",
+    [3001] = "INVTYPE_TRINKET",
+    [3002] = "INVTYPE_TRINKET",
+    [4001] = "INVTYPE_2HWEAPON",
+    [4002] = "INVTYPE_WEAPON",
+    [4003] = "INVTYPE_SHIELD",
+}
+
+local function inventory(equipped: any, bags: any, free: any, bank: any?): any
+    local items = M().Items
+    return {
+        equipped = equipped,
+        bags = bags,
+        free = free,
+        bank = bank,
+        equipLoc = function(item)
+            return LOCS[items.ID(item)]
+        end,
+    }
+end
+
+@test("copies are the same item when enchant, gems, suffix and rune match, whatever the level")
+local function identity()
+    local Items = M().Items
+    expect(Items.Same("10775::::::::59:1491::1::1:28:5245:::::", "10775::::::::60:1491::1::1:28:5245:::::")).toBe(true)
+    -- Another rune is another copy, but the same item.
+    expect(Items.Same("10775::::::::60:1491::1::1:28:5245:::::", "10775::::::::60:1491::1::1:28:5239:::::")).toBe(false)
+    expect(Items.SameBase("10775::::::::60:1491::1::1:28:5245:::::", "10775::::::::60:1491::1::1:28:5239:::::")).toBe(true)
+    -- An enchant makes another copy.
+    expect(Items.Same("9637:464:::::::59:1491::11:::::::", "9637::::::::59:1491::11:::::::")).toBe(false)
+    expect(Items.FromLink("|cff1eff00|Hitem:9637:464::::::::60:::::|h[Sword]|h|r")).toBe("9637:464::::::::60:::::")
+    expect(Items.ID("2512::::::::60:1491:::::::::")).toBe(2512)
+    expect(Items.IsEmpty(0)).toBe(true)
+    expect(Items.IsEmpty("0")).toBe(true)
+    expect(Items.Fits("INVTYPE_WEAPON", 17)).toBe(true)
+    expect(Items.Fits("INVTYPE_2HWEAPON", 17)).toBe(false)
+end
+
+@test("items in the bags go on; what was worn takes their bag slot")
+local function fromBags()
+    local Plan = M().Plan
+    local inv = inventory({ [1] = "1001" }, { { bag = 0, slot = 3, item = "1002" } }, {})
+    local moves, missing = Plan.Build({ [1] = "1002" }, inv)
+    expect(#missing).toBe(0)
+    expect(#moves).toBe(1)
+    expect(moves[1].kind).toBe("bag")
+    expect(moves[1].slot).toBe(1)
+    expect(moves[1].bag).toBe(0)
+    expect(moves[1].bagSlot).toBe(3)
+end
+
+@test("two rings that trade places swap once, without the bags")
+local function rings()
+    local Plan = M().Plan
+    local inv = inventory({ [11] = "2001", [12] = "2002" }, {}, {})
+    local moves = Plan.Build({ [11] = "2002", [12] = "2001" }, inv)
+    expect(#moves).toBe(1)
+    expect(moves[1].kind).toBe("swap")
+    expect(moves[1].slot).toBe(11)
+    expect(moves[1].from).toBe(12)
+end
+
+@test("a set already worn needs no move and counts as worn")
+local function worn()
+    local Plan = M().Plan
+    local equipped = { [1] = "1001", [11] = "2001" }
+    local moves, missing = Plan.Build({ [1] = "1001", [11] = "2001" }, inventory(equipped, {}, {}))
+    expect(#moves).toBe(0)
+    expect(#missing).toBe(0)
+    expect(Plan.IsWorn({ [1] = "1001", [11] = "2001" }, equipped)).toBe(true)
+    expect(Plan.IsWorn({ [1] = "1002" }, equipped)).toBe(false)
+    local have, total = Plan.Count({ [1] = "1001", [13] = "3001" }, equipped)
+    expect(have).toBe(1)
+    expect(total).toBe(2)
+end
+
+@test("an empty slot in the set takes the item off into a free bag slot")
+local function empty()
+    local Plan = M().Plan
+    local moves = Plan.Build({ [13] = 0 }, inventory({ [13] = "3001" }, {}, { { bag = 1, slot = 5 } }))
+    expect(#moves).toBe(1)
+    expect(moves[1].kind).toBe("unequip")
+    expect(moves[1].bag).toBe(1)
+    expect(moves[1].bagSlot).toBe(5)
+    -- No room: it says so.
+    local none, missing = Plan.Build({ [13] = 0 }, inventory({ [13] = "3001" }, {}, {}))
+    expect(#none).toBe(0)
+    expect(missing[1].where).toBe("space")
+end
+
+@test("a two-hander first takes the off hand off, and drops the set's off hand")
+local function twoHander()
+    local Plan = M().Plan
+    local inv = inventory(
+        { [16] = "4002", [17] = "4003" },
+        { { bag = 0, slot = 1, item = "4001" } },
+        { { bag = 0, slot = 2 } }
+    )
+    local moves = Plan.Build({ [16] = "4001", [17] = "4003" }, inv)
+    expect(#moves).toBe(2)
+    expect(moves[1].kind).toBe("unequip")
+    expect(moves[1].slot).toBe(17)
+    expect(moves[2].kind).toBe("bag")
+    expect(moves[2].slot).toBe(16)
+end
+
+@test("an exact copy wins over another enchant; without it, another copy is used")
+local function copies()
+    local Plan = M().Plan
+    local bags = {
+        { bag = 0, slot = 1, item = "4002:100" },
+        { bag = 0, slot = 2, item = "4002:200" },
+    }
+    local moves = Plan.Build({ [16] = "4002:200" }, inventory({}, bags, {}))
+    expect(moves[1].bagSlot).toBe(2)
+    local fallback = Plan.Build({ [16] = "4002:300" }, inventory({}, bags, {}))
+    expect(fallback[1].bagSlot).toBe(1)
+end
+
+@test("what isn't carried is missing, and found in the bank if it's open")
+local function missing()
+    local Plan = M().Plan
+    local bank = { { bag = 6, slot = 1, item = "3002" } }
+    local moves, lost = Plan.Build({ [13] = "3001", [14] = "3002" }, inventory({}, {}, {}, bank))
+    expect(#moves).toBe(0)
+    expect(#lost).toBe(2)
+    expect(lost[1].slot).toBe(13)
+    expect(lost[1].where).toBe(nil)
+    expect(lost[2].where).toBe("bank")
+end
+
+@test("the same trinket twice uses two copies, not one twice")
+local function twice()
+    local Plan = M().Plan
+    local bags = { { bag = 0, slot = 1, item = "3001" }, { bag = 0, slot = 2, item = "3001" } }
+    local moves = Plan.Build({ [13] = "3001", [14] = "3001" }, inventory({}, bags, {}))
+    expect(#moves).toBe(2)
+    expect(moves[1].bagSlot).toBe(1)
+    expect(moves[2].bagSlot).toBe(2)
+end
+
+@test("only some slots: the rest of the set is left for later")
+local function only()
+    local Plan = M().Plan
+    local bags = { { bag = 0, slot = 1, item = "4002" }, { bag = 0, slot = 2, item = "1002" } }
+    local moves = Plan.Build({ [16] = "4002", [1] = "1002" }, inventory({}, bags, {}), { [16] = true })
+    expect(#moves).toBe(1)
+    expect(moves[1].slot).toBe(16)
+end
+
+@test("a set's key macro swaps its weapons only, and none with an empty weapon slot")
+local function macro()
+    local Keys = M().Keys
+    expect(Keys.WeaponMacro({ [16] = "4002:100", [1] = "1002" })).toBe("/stopmacro [nocombat]\n/equipslot 16 item:4002:100")
+    expect(Keys.WeaponMacro({ [16] = 0 })).toBe("")
+    expect(Keys.WeaponMacro({ [1] = "1002" })).toBe("")
+end
+
+@test("an item that would bind when worn is left out and reported as such")
+local function bind()
+    local Plan = M().Plan
+    local bags: any = { { bag = 0, slot = 1, item = "1002", bind = true } }
+    local moves, missing = Plan.Build({ [1] = "1002" }, inventory({ [1] = "1001" }, bags, {}))
+    expect(#moves).toBe(0)
+    expect(missing[1].where).toBe("bind")
+    -- A bound copy is used instead when there is one.
+    bags[2] = { bag = 0, slot = 2, item = "1002" }
+    local again = Plan.Build({ [1] = "1002" }, inventory({ [1] = "1001" }, bags, {}))
+    expect(again[1].bagSlot).toBe(2)
+end

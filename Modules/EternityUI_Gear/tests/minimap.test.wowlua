@@ -1,0 +1,104 @@
+-- The minimap button: off by default, placed by its angle, a list of sets on click, and nothing
+-- blocked in combat.
+import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
+
+local NAME = "EternityUI_Gear"
+
+local function M(): any
+    return EternityUI:GetModule(NAME)
+end
+
+local function fresh(): any
+    if InCombatLockdown() then
+        mock.player:leaveCombat()
+    end
+    local Data = M().Data
+    _G.EternityUIGearDB = nil
+    Data:Reset()
+    Data:Bind()
+    M().Swap.job, M().Swap.queued = nil, nil
+    return Data
+end
+
+@test("edge points and angles")
+local function geometry()
+    local B = M().MinimapButton
+    local x, y = B.EdgePoint(0, 70)
+    expect(math.floor(x + 0.5)).toBe(70)
+    expect(math.floor(y + 0.5)).toBe(0)
+    x, y = B.EdgePoint(45, 70, true)
+    expect(math.floor(x + 0.5)).toBe(70)
+    expect(math.floor(y + 0.5)).toBe(70)
+    expect(B.AngleOf(0, 10)).toBe(90)
+    expect(B.AngleOf(-10, 0)).toBe(180)
+    expect(B.AngleOf(0, -10)).toBe(270)
+end
+
+@test("off by default; on, it sits on the map's edge at its angle, apart from Eternity's collector")
+local function shows()
+    fresh()
+    expect(EternityUI.store:Get(NAME, "minimap.show")).toBe(false)
+    EternityUI.store:Set(NAME, "minimap.show", true)
+    local b = _G.EternityMinimapGearButton
+    expect(b ~= nil).toBe(true)
+    expect(b:IsShown()).toBe(true)
+    expect(b:GetParent()).toBe(_G.Minimap)
+    -- Eternity Minimap leaves buttons named EternityMinimap* on the map.
+    expect(b:GetName():find("^EternityMinimap") ~= nil).toBe(true)
+    EternityUI.store:Set(NAME, "minimap.angle", 0)
+    local _, _, _, x, y = b:GetPoint(1)
+    expect(math.floor(x + 0.5)).toBe(math.floor(_G.Minimap:GetWidth() / 2 + 0.5))
+    expect(math.floor(y + 0.5)).toBe(0)
+    EternityUI.store:Set(NAME, "minimap.size", 34)
+    expect(math.floor(b:GetWidth() + 0.5)).toBe(34)
+    EternityUI.store:Set(NAME, "minimap.show", false)
+    expect(b:IsShown()).toBe(false)
+end
+
+@test("disabling the module hides it")
+local function disable()
+    fresh()
+    EternityUI.store:Set(NAME, "minimap.show", true)
+    EternityUI.store:SetModuleEnabled(NAME, false)
+    expect(_G.EternityMinimapGearButton:IsShown()).toBe(false)
+    EternityUI.store:SetModuleEnabled(NAME, true)
+    expect(_G.EternityMinimapGearButton:IsShown()).toBe(true)
+    EternityUI.store:Set(NAME, "minimap.show", false)
+end
+
+@test("in combat a click lists the sets and picking one waits for the end of the fight")
+local function combat()
+    local Data = fresh()
+    mock.defineItem(1001, { name = "Old Helm", equipLoc = "INVTYPE_HEAD", quality = 2 })
+    mock.defineItem(1002, { name = "Tank Helm", equipLoc = "INVTYPE_HEAD", quality = 3 })
+    mock.player:equip(1, 1001)
+    mock.setBag(0, { slots = 16, items = { [1] = 1002 } })
+    Data:Save("Tank", { [1] = M().Items.FromLink(C_Container.GetContainerItemInfo(0, 1).hyperlink) })
+    EternityUI.store:Set(NAME, "minimap.show", true)
+    local B = M().MinimapButton
+    local picked: any = nil
+    local realMenu = EternityUI.Widgets.Menu
+    EternityUI.Widgets.Menu = function(_, entries)
+        picked = entries
+    end
+    mock.player:enterCombat()
+    mock.click(_G.EternityMinimapGearButton)
+    EternityUI.Widgets.Menu = realMenu
+    expect(picked ~= nil).toBe(true)
+    expect(picked[1].text).toBe("Tank")
+    picked[1].onClick()
+    expect(M().Swap.queued.name).toBe("Tank")
+    expect(GetInventoryItemID("player", 1)).toBe(1001)
+    mock.player:leaveCombat()
+    for _ = 1, 20 do
+        mock.advanceTime(0.25)
+    end
+    expect(GetInventoryItemID("player", 1)).toBe(1002)
+    -- Now it shows the set worn.
+    B:Refresh()
+    expect(_G.EternityMinimapGearButton.icon:IsDesaturated()).toBe(false)
+    EternityUI.store:Set(NAME, "minimap.show", false)
+    expect(#mock.refusals()).toBe(0)
+    expect(#mock.errors()).toBe(0)
+end

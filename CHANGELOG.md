@@ -2,6 +2,15 @@
 
 What changed in each release of the Eternity suite, newest first. Every addon shares the release's version.
 
+## Unreleased
+
+### Added
+- Gear: a new addon for equipment sets, based on ItemRack: save what you wear (all or some slots), put a set on with a click, a key, `/gear` or by itself (mounted, swimming, a zone, a buff, a specialization), and take it off to get back what you wore. In combat a set's key swaps its weapons at once and the rest goes on when the fight ends.
+- Gear: it brings over ItemRack's sets and events, says what a set is missing and where it is (your bank, another character), moves a set to or from the bank, shows an alert when a set goes on, and puts your sets beside the character frame and on a bar of their own.
+- Gear: an optional button of its own on the minimap, apart from Eternity's, with the set you wear and a list of sets; its place on the edge is set by dragging it or in the options.
+- Gear: a trinket queue per trinket slot: when the one you wear is spent, the next ready one goes on as soon as you're out of combat, with priority, keep and a wait after use per trinket.
+- Gear: automatic sets for a stance or form, the helm and cloak shown or hidden per set, sets hidden from the menus, and the sets an item is in on its tooltip.
+
 ## 0.11.0 (2026-11-30)
 
 ### Added

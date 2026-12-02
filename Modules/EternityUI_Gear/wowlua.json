@@ -1,0 +1,67 @@
+{
+  "$schema": "https://raw.githubusercontent.com/DomenikIrrgang/wowlua/main/schema/wowlua-0.1.json",
+  "package": {
+    "name": "eternity-ui-gear",
+    "version": "0.11.0",
+    "authors": ["Jaime", "Gello", "Rottenbeer", "Roadblock", "Bl4ut0"],
+    "license": "MIT",
+    "wowlua": "^0.13"
+  },
+  "addon": {
+    "name": "EternityUI_Gear",
+    "title": "Eternity Gear",
+    "notes": "Eternity module: equipment sets with keys, automatic swaps and combat-safe queueing. Based on ItemRack (public domain) by Gello, Rottenbeer, Roadblock and Bl4ut0.",
+    "saved-variables": ["EternityUIGearDB"]
+  },
+  "addon-dependencies": {
+    "required": ["EternityUI"]
+  },
+  "flavors": {
+    "camelot": {}
+  },
+  "build": {
+    "load-order": [
+      "src/Generated/Options.lua",
+      "src/Locale.lua",
+      "src/Items.lua",
+      "src/Plan.lua",
+      "src/Data.lua",
+      "src/Swap.lua",
+      "src/Keys.lua",
+      "src/Auto.lua",
+      "src/Queue.lua",
+      "src/Tooltip.lua",
+      "src/Notify.lua",
+      "src/Strip.lua",
+      "src/MinimapButton.lua",
+      "src/Bank.lua",
+      "src/Ui.lua",
+      "src/Gear.lua"
+    ]
+  },
+  "test": {
+    "blizzard-ui": true,
+    "addons": ["../../../../dist/dev/EternityUI"]
+  },
+  "check": {
+    "globals": [
+      "EternityUI",
+      "EternityUIGearDB",
+      "EternityUIBagsDB",
+      "ItemRackUser",
+      "ItemRackEvents",
+      "ItemRackItems",
+      "EternityUIGear",
+      "EternityUIGearWindow",
+      "EternityUIGearBar",
+      "EternityUIGearStrip",
+      "EternityUIGearToast",
+      "EternityUIGearKeys",
+      "EternityMinimapGearButton",
+      "SLASH_ETERNITYGEAR1",
+      "SLASH_ETERNITYGEAR2",
+      "PaperDollFrame",
+      "CharacterFrame"
+    ]
+  }
+}

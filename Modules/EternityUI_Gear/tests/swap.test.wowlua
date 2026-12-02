@@ -1,0 +1,227 @@
+-- Swapping against a stand-in inventory (the emulator has no items): bags, worn slots and the
+-- cursor behave as the game's do for these moves.
+import test, expect from "wowlua:test"
+
+local function M(): any
+    return EternityUI:GetModule("EternityUI_Gear")
+end
+
+local LOCS: any = {
+    [1001] = "INVTYPE_HEAD",
+    [1002] = "INVTYPE_HEAD",
+    [2001] = "INVTYPE_FINGER",
+    [2002] = "INVTYPE_FINGER",
+    [4001] = "INVTYPE_2HWEAPON",
+    [4002] = "INVTYPE_WEAPON",
+    [4003] = "INVTYPE_SHIELD",
+}
+
+-- The fake game: worn[slot] = item, bags[bag][slot] = item, cursor = { item, bag?, slot?, inv? }.
+local game: any = {}
+
+local function link(item)
+    return item and ("|cffffffff|Hitem:" .. item .. "|h[Item]|h|r") or nil
+end
+
+local function fits(item, slot)
+    return M().Items.Fits(LOCS[M().Items.ID(item)], slot)
+end
+
+local saved: any = {}
+local function stub(tbl: any, key: string, fn: any)
+    saved[#saved + 1] = { tbl, key, tbl[key] }
+    tbl[key] = fn
+end
+
+local function install(worn: any, bags: any)
+    game = { worn = worn, bags = bags, cursor = nil, log = {} }
+    stub(_G, "GetInventoryItemLink", function(_, slot)
+        return link(game.worn[slot])
+    end)
+    stub(_G, "IsInventoryItemLocked", function()
+        return false
+    end)
+    stub(_G, "CursorHasItem", function()
+        return game.cursor ~= nil
+    end)
+    stub(_G, "GetCursorInfo", function()
+        return nil
+    end)
+    stub(_G, "ClearCursor", function()
+        local c = game.cursor
+        if c then
+            if c.inv then
+                game.worn[c.inv] = c.item
+            else
+                game.bags[c.bag][c.slot] = c.item
+            end
+            game.cursor = nil
+        end
+    end)
+    stub(_G, "PickupInventoryItem", function(slot)
+        local c = game.cursor
+        if not c then
+            if game.worn[slot] then
+                game.cursor = { item = game.worn[slot], inv = slot }
+                game.worn[slot] = nil
+            end
+            return
+        end
+        if not fits(c.item, slot) then
+            return
+        end
+        local old = game.worn[slot]
+        game.worn[slot] = c.item
+        game.cursor = nil
+        -- What was worn goes where the new item came from.
+        if old then
+            if c.inv then
+                game.worn[c.inv] = old
+            else
+                game.bags[c.bag][c.slot] = old
+            end
+        end
+        game.log[#game.log + 1] = "equip " .. slot
+    end)
+    stub(C_Container, "GetContainerNumSlots", function(bag)
+        return game.bags[bag] and 4 or 0
+    end)
+    stub(C_Container, "GetContainerNumFreeSlots", function(bag)
+        local free = 0
+        for s = 1, 4 do
+            if game.bags[bag] and not game.bags[bag][s] then
+                free = free + 1
+            end
+        end
+        return free, 0
+    end)
+    stub(C_Container, "GetContainerItemInfo", function(bag, slot)
+        local item = game.bags[bag] and game.bags[bag][slot]
+        return item and { hyperlink = link(item), isLocked = false } or nil
+    end)
+    stub(C_Container, "PickupContainerItem", function(bag, slot)
+        local c = game.cursor
+        if not c then
+            local item = game.bags[bag][slot]
+            if item then
+                game.cursor = { item = item, bag = bag, slot = slot }
+                game.bags[bag][slot] = nil
+            end
+            return
+        end
+        if not game.bags[bag][slot] then
+            game.bags[bag][slot] = c.item
+            game.cursor = nil
+            game.log[#game.log + 1] = "bag " .. bag .. ":" .. slot
+        end
+    end)
+    stub(C_PaperDollInfo, "CursorCanGoInSlot", function(slot)
+        return game.cursor ~= nil and fits(game.cursor.item, slot)
+    end)
+    stub(C_Item, "GetItemInfoInstant", function(id)
+        return id, nil, nil, LOCS[id]
+    end)
+end
+
+local function restore()
+    for i = #saved, 1, -1 do
+        local entry = saved[i]
+        entry[1][entry[2]] = entry[3]
+    end
+    saved = {}
+end
+
+local function fresh(): any
+    local Data = M().Data
+    _G.EternityUIGearDB = nil
+    Data:Reset()
+    Data:Bind()
+    return Data
+end
+
+-- Runs passes until the swap ends (the ticker would do it in game).
+local function runSwap()
+    local Swap = M().Swap
+    for _ = 1, 20 do
+        if not Swap.job then
+            return
+        end
+        Swap.Pass()
+    end
+end
+
+@test("a set goes on from the bags and becomes the current set")
+local function equip()
+    local Data = fresh()
+    install({ [1] = "1001", [16] = "4002", [17] = "4003" }, { [0] = { [1] = "1002", [2] = "4001" } })
+    Data:Save("Big", { [1] = "1002", [16] = "4001" })
+    local done
+    local old = M().Swap.onDone
+    M().Swap.onDone = function(job)
+        done = job
+    end
+    M():Equip("Big")
+    runSwap()
+    M().Swap.onDone = old
+    expect(done ~= nil).toBe(true)
+    expect(done.done).toBe(true)
+    expect(#done.missing).toBe(0)
+    expect(game.worn[1]).toBe("1002")
+    expect(game.worn[16]).toBe("4001")
+    -- The shield came off before the two-hander went on.
+    expect(game.worn[17]).toBe(nil)
+    expect(game.cursor).toBe(nil)
+    restore()
+end
+
+@test("taking a set off brings back what was worn before it")
+local function unequip()
+    local Data = fresh()
+    install({ [1] = "1001", [11] = "2001" }, { [0] = { [1] = "1002", [2] = "2002" } })
+    Data:Save("Swap", { [1] = "1002", [11] = "2002" })
+    M():Equip("Swap")
+    runSwap()
+    expect(game.worn[1]).toBe("1002")
+    expect(game.worn[11]).toBe("2002")
+    expect(M():Current()).toBe("Swap")
+    M():Unequip("Swap")
+    runSwap()
+    expect(game.worn[1]).toBe("1001")
+    expect(game.worn[11]).toBe("2001")
+    restore()
+end
+
+@test("what isn't carried is left out and the rest goes on")
+local function partial()
+    local Data = fresh()
+    install({ [1] = "1001" }, { [0] = { [1] = "2001" } })
+    Data:Save("Half", { [1] = "1002", [11] = "2001" })
+    local done
+    local old = M().Swap.onDone
+    M().Swap.onDone = function(job)
+        done = job
+    end
+    M():Equip("Half")
+    runSwap()
+    M().Swap.onDone = old
+    expect(game.worn[11]).toBe("2001")
+    expect(game.worn[1]).toBe("1001")
+    expect(#done.missing).toBe(1)
+    expect(done.missing[1].slot).toBe(1)
+    restore()
+end
+
+@test("saving what is worn keeps every slot, empty ones as empty")
+local function saveWorn()
+    local Data = fresh()
+    install({ [1] = "1001", [16] = "4002" }, { [0] = {} })
+    M():SaveWorn("Now")
+    local set = Data:Get("Now")
+    expect(set.equip[1]).toBe("1001")
+    expect(set.equip[16]).toBe("4002")
+    expect(set.equip[17]).toBe(0)
+    -- An empty shirt, tabard or ammo slot isn't kept.
+    expect(set.equip[4]).toBe(nil)
+    expect(Data:Char().current).toBe("Now")
+    restore()
+end

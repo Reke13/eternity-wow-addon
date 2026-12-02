@@ -1,0 +1,80 @@
+-- The module in the emulated client: it starts and stops, the window and the set bar draw, and a
+-- swap asked for in combat waits for the end of the fight.
+import test, expect from "wowlua:test"
+
+local NAME = "EternityUI_Gear"
+
+local function M(): any
+    return EternityUI:GetModule(NAME)
+end
+
+local function fresh(): any
+    local Data = M().Data
+    _G.EternityUIGearDB = nil
+    Data:Reset()
+    Data:Bind()
+    return Data
+end
+
+@test("the module starts and stops cleanly")
+local function cycle()
+    expect(M().active).toBe(true)
+    EternityUI.store:SetModuleEnabled(NAME, false)
+    expect(M().active).toBe(false)
+    EternityUI.store:SetModuleEnabled(NAME, true)
+    expect(M().active).toBe(true)
+end
+
+@test("the window opens on a set and on the events, and the slash command toggles it")
+local function window()
+    local Data = fresh()
+    Data:Save("Tank", { [1] = "1001", [16] = "4002", [17] = 0 })
+    Data:Char().events[1] = { type = "mounted", set = "Tank", on = true }
+    M():OpenSet("Tank")
+    local w = M().window
+    expect(w.frame:IsShown()).toBe(true)
+    expect(w.selected).toBe("Tank")
+    expect(w.name:GetText()).toBe("Tank")
+    expect(w.draft.included[17]).toBe(true)
+    expect(w.draft.included[2] == true).toBe(false)
+    w.view = "events"
+    w:Refresh()
+    expect(w.events:IsShown()).toBe(true)
+    expect(w.ruleRows[1]:IsShown()).toBe(true)
+    w:Select(nil)
+    expect(w.selected).toBe(nil)
+    expect(w.editor:IsShown()).toBe(true)
+    SlashCmdList.ETERNITYGEAR("")
+    expect(w.frame:IsShown()).toBe(false)
+end
+
+@test("the set bar shows a button per set when it's switched on")
+local function bar()
+    local Data = fresh()
+    Data:Save("One", { [1] = "1001" })
+    Data:Save("Two", { [1] = "1002" })
+    EternityUI.store:Set(NAME, "bar.show", true)
+    expect(_G.EternityUIGearBar ~= nil).toBe(true)
+    expect(_G.EternityUIGearBar:IsShown()).toBe(true)
+    EternityUI.store:Set(NAME, "bar.show", false)
+    expect(_G.EternityUIGearBar:IsShown()).toBe(false)
+end
+
+@test("a swap asked for in combat waits for the end of combat")
+local function combat()
+    local Data = fresh()
+    Data:Save("Later", { [1] = "1001" })
+    local Swap = M().Swap
+    local realLockdown = _G.InCombatLockdown
+    _G.InCombatLockdown = function()
+        return true
+    end
+    local result = M():EquipTarget("Later", Data:Get("Later").equip, "manual")
+    expect(result).toBe("combat")
+    expect(Swap.queued ~= nil).toBe(true)
+    expect(Swap.queued.name).toBe("Later")
+    expect(EternityUI.Combat.Pending() >= 1).toBe(true)
+    _G.InCombatLockdown = realLockdown
+    EternityUI.Combat.Flush()
+    expect(Swap.queued).toBe(nil)
+end
