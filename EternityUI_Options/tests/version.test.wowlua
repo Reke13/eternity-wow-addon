@@ -1,0 +1,25 @@
+-- A newer version heard from the group or guild shows beside ours in the window's sidebar.
+import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
+
+local ns = EternityUI.Internal.ns
+
+@test("the sidebar shows a newer version, with a tooltip that says where to get it")
+local function sidebar()
+    ns.Version.Reset()
+    EternityUI:ToggleOptions()
+    local window = EternityUI.OptionsWindow
+    expect(window.chrome.newer:GetText() or "").toBe("")
+    expect(window.chrome.newerHover:IsShown()).toBe(false)
+    ns.Version.Receive(ns.Version.PREFIX, "V:99.0.0", "GUILD", "Alice")
+    local text = window.chrome.newer:GetText()
+    expect(text:find("99.0.0", 1, true) ~= nil).toBe(true)
+    expect(window.chrome.newerHover:IsShown()).toBe(true)
+    mock.hover(window.chrome.newerHover)
+    expect(#mock.errors()).toBe(0)
+    EternityUI.Widgets.HideTooltip()
+    ns.Version.Reset()
+    window.Refresh()
+    expect(window.chrome.newer:GetText() or "").toBe("")
+    window.Toggle()
+end

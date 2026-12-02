@@ -31,6 +31,16 @@ ns.CoreOptions = {
             },
         },
         {
+            -- Version check (Core/Version.lua): share the version, on which channels, and the notice.
+            id = "version",
+            options = {
+                { id = "enabled", type = "toggle", default = true },
+                { id = "group", type = "toggle", default = true },
+                { id = "guild", type = "toggle", default = true },
+                { id = "notice", type = "toggle", default = true },
+            },
+        },
+        {
             id = "mover",
             options = {
                 { id = "grid", type = "toggle", default = true },

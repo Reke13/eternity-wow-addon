@@ -1,0 +1,335 @@
+-- Version check (Core/Version.lua): parsing, comparison, throttle, the once-per-session notice,
+-- bad messages and combat.
+import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
+
+local ns = EternityUI.Internal.ns
+local Version = ns.Version
+local PREFIX = Version.PREFIX
+
+-- Runs fn with some globals replaced, and the sent messages and printed lines captured.
+local function scenario(values, fn)
+    -- Let the login announce (10 s after login) go out first, through the real client.
+    mock.advanceTime(Version.LOGIN_DELAY + 1)
+    local sent, printed = {}, {}
+    local originals = {}
+    values.print = function(...)
+        local parts = {}
+        for i = 1, select("#", ...) do
+            parts[#parts + 1] = tostring((select(i, ...)))
+        end
+        printed[#printed + 1] = table.concat(parts, " ")
+    end
+    for name, value in pairs(values) do
+        originals[name] = _G[name]
+        _G[name] = value
+    end
+    local transmit = Version.Transmit
+    Version.Transmit = function(prefix, text, channel)
+        sent[#sent + 1] = { prefix = prefix, text = text, channel = channel }
+    end
+    Version.Reset()
+    local ok, err = pcall(fn, sent, printed)
+    Version.Transmit = transmit
+    for name in pairs(values) do
+        _G[name] = originals[name]
+    end
+    Version.Reset()
+    for _, key in ipairs({ "enabled", "group", "guild", "notice" }) do
+        ns.store:Set("EternityUI", "version." .. key, true)
+    end
+    if not ok then
+        error(err, 0)
+    end
+end
+
+local function party()
+    return {
+        IsInGuild = function()
+            return true
+        end,
+        IsInGroup = function(category)
+            return category ~= 2 -- not an instance group
+        end,
+        IsInRaid = function()
+            return false
+        end,
+    }
+end
+
+local function count(list, channel, kind)
+    local n = 0
+    for _, message in ipairs(list) do
+        if message.channel == channel and (not kind or message.text:sub(1, 1) == kind) then
+            n = n + 1
+        end
+    end
+    return n
+end
+
+local function newer()
+    local own = Version.Parse(EternityUI.version)
+    return string.format("%d.%d.%d", own[1], own[2] + 1, 0)
+end
+
+local function older()
+    return "0.0.1"
+end
+
+@test("versions parse as three numbers and nothing else")
+local function parse()
+    local v = Version.Parse("0.11.0")
+    expect(v[1]).toBe(0)
+    expect(v[2]).toBe(11)
+    expect(v[3]).toBe(0)
+    expect(Version.Parse("v1.2.3")[3]).toBe(3)
+    expect(Version.Parse("1.2")).toBe(nil)
+    expect(Version.Parse("1.2.3.4")).toBe(nil)
+    expect(Version.Parse("1.2.x")).toBe(nil)
+    expect(Version.Parse(" 1.2.3")).toBe(nil)
+    expect(Version.Parse("12345.0.0")).toBe(nil)
+    expect(Version.Parse("1.2.3|cff")).toBe(nil)
+    expect(Version.Parse(string.rep("1", 40))).toBe(nil)
+    expect(Version.Parse(nil)).toBe(nil)
+    expect(Version.Parse(5)).toBe(nil)
+    expect(Version.Parse(EternityUI.version) ~= nil).toBe(true)
+end
+
+@test("versions compare as numbers, not as strings")
+local function compare()
+    local P = Version.Parse
+    expect(Version.Compare(P("0.10.0"), P("0.9.0"))).toBe(1)
+    expect(Version.Compare(P("0.9.9"), P("0.10.0"))).toBe(-1)
+    expect(Version.Compare(P("1.0.0"), P("0.99.99"))).toBe(1)
+    expect(Version.Compare(P("0.11.2"), P("0.11.10"))).toBe(-1)
+    expect(Version.Compare(P("0.11.0"), P("v0.11.0"))).toBe(0)
+end
+
+@test("sends are throttled per channel and kind, and the last one still goes out")
+local function throttle()
+    scenario(party(), function(sent)
+        expect(Version.Send("PARTY", "V")).toBe("sent")
+        expect(Version.Send("PARTY", "V")).toBe("queued")
+        expect(Version.Send("PARTY", "V")).toBe("queued")
+        expect(Version.Send("PARTY", "Q")).toBe("sent")
+        expect(Version.Send("GUILD", "V")).toBe("sent")
+        expect(count(sent, "PARTY", "V")).toBe(1)
+        mock.advanceTime(Version.THROTTLE + 1)
+        expect(count(sent, "PARTY", "V")).toBe(2)
+        expect(sent[1].prefix).toBe(PREFIX)
+        expect(sent[1].text).toBe("V:" .. EternityUI.version)
+    end)
+end
+
+@test("nothing is sent on a channel the options or the group don't allow")
+local function channels()
+    scenario(party(), function(sent)
+        expect(Version.Send("RAID", "V")).toBe("off")
+        ns.store:Set("EternityUI", "version.guild", false)
+        expect(Version.Send("GUILD", "V")).toBe("off")
+        ns.store:Set("EternityUI", "version.enabled", false)
+        expect(Version.Send("PARTY", "V")).toBe("off")
+        expect(#sent).toBe(0)
+    end)
+end
+
+@test("a newer version is told once per session, with where to get it")
+local function oncePerSession()
+    scenario(party(), function(_, printed)
+        expect(Version.Receive(PREFIX, "V:" .. newer(), "PARTY", "Alice")).toBe(true)
+        expect(Version.Notified()).toBe(true)
+        local lines = #printed
+        expect(lines >= 2).toBe(true)
+        expect(printed[1]:find(newer(), 1, true) ~= nil).toBe(true)
+        expect(printed[2]:find(Version.RELEASES, 1, true) ~= nil).toBe(true)
+        Version.Receive(PREFIX, "V:" .. newer(), "GUILD", "Bob")
+        Version.Receive(PREFIX, "V:99.0.0", "RAID", "Carol")
+        expect(#printed).toBe(lines)
+        expect(Version.Known().Bob.version).toBe(newer())
+    end)
+end
+
+@test("an older or equal version shows no notice, and the notice option silences it")
+local function noNotice()
+    scenario(party(), function(_, printed)
+        Version.Receive(PREFIX, "V:" .. older(), "PARTY", "Alice")
+        Version.Receive(PREFIX, "V:" .. EternityUI.version, "PARTY", "Bob")
+        expect(#printed).toBe(0)
+        ns.store:Set("EternityUI", "version.notice", false)
+        Version.Receive(PREFIX, "V:" .. newer(), "PARTY", "Carol")
+        expect(#printed).toBe(0)
+        expect(Version.Known().Carol.version).toBe(newer())
+    end)
+end
+
+@test("bad messages are dropped without an error")
+local function badMessages()
+    scenario(party(), function(sent, printed)
+        local bad = {
+            { "OtherAddon", "V:" .. newer(), "PARTY", "Alice" },
+            { PREFIX, "V:" .. newer(), "WHISPER", "Alice" },
+            { PREFIX, "V:" .. newer(), "SAY", "Alice" },
+            { PREFIX, "X:" .. newer(), "PARTY", "Alice" },
+            { PREFIX, "V:1.2", "PARTY", "Alice" },
+            { PREFIX, "V:1.2.3.4", "PARTY", "Alice" },
+            { PREFIX, "V:" .. newer() .. "|cffff0000", "PARTY", "Alice" },
+            { PREFIX, "V:%s%s%s", "PARTY", "Alice" },
+            { PREFIX, string.rep("V", 300), "PARTY", "Alice" },
+            { PREFIX, "", "PARTY", "Alice" },
+            { PREFIX, nil, "PARTY", "Alice" },
+            { PREFIX, 12, "PARTY", "Alice" },
+            { PREFIX, "V:" .. newer(), "PARTY", nil },
+            { PREFIX, "V:" .. newer(), "PARTY", "" },
+            { PREFIX, "V:" .. newer(), "PARTY", "Ev|cffil" },
+            { PREFIX, "V:" .. newer(), "PARTY", string.rep("a", 200) },
+            { PREFIX, "V:" .. newer(), "PARTY", UnitName("player") },
+            { PREFIX, mock.secret("V:" .. newer()), "PARTY", "Alice" },
+            { PREFIX, "V:" .. newer(), "PARTY", mock.secret("Alice") },
+        }
+        for _, args in ipairs(bad) do
+            expect(Version.Receive(args[1], args[2], args[3], args[4])).toBe(false)
+        end
+        mock.advanceTime(10)
+        expect(#printed).toBe(0)
+        expect(#sent).toBe(0)
+        expect(next(Version.Known())).toBe(nil)
+        expect(Version.Notified()).toBe(false)
+    end)
+end
+
+@test("the check switched off ignores what it hears")
+local function switchedOff()
+    scenario(party(), function(sent, printed)
+        ns.store:Set("EternityUI", "version.enabled", false)
+        expect(Version.Receive(PREFIX, "Q:" .. newer(), "PARTY", "Alice")).toBe(false)
+        mock.advanceTime(10)
+        expect(#sent).toBe(0)
+        expect(#printed).toBe(0)
+    end)
+end
+
+@test("a query is answered once, after a short wait")
+local function answersQuery()
+    scenario(party(), function(sent)
+        Version.Receive(PREFIX, "Q:" .. older(), "PARTY", "Alice")
+        Version.Receive(PREFIX, "Q:" .. older(), "PARTY", "Bob")
+        expect(#sent).toBe(0)
+        mock.advanceTime(5)
+        expect(count(sent, "PARTY", "V")).toBe(1)
+    end)
+end
+
+@test("an older announce is answered unless someone newer answers first")
+local function answersOlder()
+    scenario(party(), function(sent)
+        Version.Receive(PREFIX, "V:" .. older(), "GUILD", "Alice")
+        mock.advanceTime(10)
+        expect(count(sent, "GUILD", "V")).toBe(1)
+        Version.Reset()
+        sent[1] = nil
+        Version.Receive(PREFIX, "V:" .. older(), "GUILD", "Alice")
+        Version.Receive(PREFIX, "V:" .. EternityUI.version, "GUILD", "Bob")
+        mock.advanceTime(10)
+        expect(#sent).toBe(0)
+    end)
+end
+
+@test("in combat nothing is sent; it goes out when combat ends, without refusals")
+local function combat()
+    scenario(party(), function(sent)
+        local refusals = #mock.refusals()
+        mock.player:enterCombat()
+        expect(Version.Restricted()).toBe(true)
+        expect(Version.Send("PARTY", "Q")).toBe("deferred")
+        Version.Receive(PREFIX, "Q:" .. older(), "GUILD", "Alice")
+        mock.advanceTime(10)
+        expect(#sent).toBe(0)
+        -- Hearing a newer version in combat is still fine: it only prints.
+        Version.Receive(PREFIX, "V:" .. newer(), "PARTY", "Bob")
+        expect(Version.Notified()).toBe(true)
+        mock.player:leaveCombat()
+        mock.advanceTime(0.1)
+        expect(count(sent, "PARTY", "Q")).toBe(1)
+        expect(count(sent, "GUILD", "V")).toBe(1)
+        expect(#mock.refusals()).toBe(refusals)
+    end)
+end
+
+@test("a chat lockdown holds the sends like combat does")
+local function lockdown()
+    local locked = true
+    local chatInfo = {}
+    for key, value in pairs(C_ChatInfo) do
+        chatInfo[key] = value
+    end
+    chatInfo.InChatMessagingLockdown = function()
+        return locked
+    end
+    local values = party()
+    values.C_ChatInfo = chatInfo
+    scenario(values, function(sent)
+        expect(Version.Send("GUILD", "V")).toBe("deferred")
+        locked = false
+        Version.Flush()
+        expect(count(sent, "GUILD", "V")).toBe(1)
+    end)
+end
+
+@test("/et version asks the group and the guild, then lists who runs what")
+local function command()
+    local values = party()
+    values.GetNumGroupMembers = function()
+        return 3
+    end
+    values.UnitName = function(unit)
+        local names = { player = "Me", party1 = "Alice", party2 = "Bob" }
+        return names[unit]
+    end
+    values.UnitIsUnit = function(a, b)
+        return a == b
+    end
+    scenario(values, function(sent, printed)
+        Version.Command()
+        expect(count(sent, "PARTY", "Q")).toBe(1)
+        expect(count(sent, "GUILD", "Q")).toBe(1)
+        Version.Receive(PREFIX, "V:" .. older(), "PARTY", "Alice")
+        Version.Receive(PREFIX, "V:" .. EternityUI.version, "GUILD", "Dana")
+        mock.advanceTime(Version.LIST_DELAY + 1)
+        local text = table.concat(printed, "\n")
+        expect(text:find("Alice", 1, true) ~= nil).toBe(true)
+        expect(text:find(older(), 1, true) ~= nil).toBe(true)
+        expect(text:find("Bob", 1, true) ~= nil).toBe(true)
+        expect(text:find("Dana", 1, true) ~= nil).toBe(true)
+    end)
+end
+
+@test("the slash command reaches the version check")
+local function slash()
+    scenario(party(), function(sent)
+        mock.slash("/et version")
+        expect(count(sent, "GUILD", "Q")).toBe(1)
+    end)
+end
+
+@test("the newest version heard is kept and announced inside the addon")
+local function newest()
+    scenario(party(), function()
+        local heard = {}
+        local owner = {}
+        ns.Events.Listen(EternityUI.NEWER_VERSION, owner, function(_, text)
+            heard[#heard + 1] = text
+        end)
+        expect(EternityUI.NewerVersion()).toBe(nil)
+        Version.Receive(PREFIX, "V:" .. older(), "PARTY", "Alice")
+        expect(EternityUI.NewerVersion()).toBe(nil)
+        Version.Receive(PREFIX, "V:" .. newer(), "PARTY", "Bob")
+        Version.Receive(PREFIX, "V:" .. newer(), "GUILD", "Carol")
+        Version.Receive(PREFIX, "V:99.0.0", "GUILD", "Dana")
+        Version.Receive(PREFIX, "V:" .. newer(), "GUILD", "Eve")
+        ns.Events.Release(owner)
+        expect(EternityUI.NewerVersion()).toBe("99.0.0")
+        expect(#heard).toBe(2)
+        expect(heard[1]).toBe(newer())
+        expect(heard[2]).toBe("99.0.0")
+    end)
+end

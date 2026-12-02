@@ -41,7 +41,18 @@ local function buildSettingsPage()
 
     local title = frame:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", 16, -16)
-    title:SetText("Eternity |cff808080" .. EternityUI.version .. "|r")
+    -- The version, and the newer one when someone in the group or guild has it (Core/Version.lua).
+    local function setTitle()
+        local text = "Eternity |cff808080" .. EternityUI.version .. "|r"
+        local newer = EternityUI.NewerVersion()
+        if newer then
+            text = text .. "  |cffff9933" .. L.VERSION_AVAILABLE:format(newer) .. "|r"
+        end
+        title:SetText(text)
+    end
+    setTitle()
+    frame:SetScript("OnShow", setTitle)
+    ns.Events.Listen(EternityUI.NEWER_VERSION, frame, setTitle)
 
     local notes = frame:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     notes:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
