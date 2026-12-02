@@ -135,3 +135,20 @@ local function combat()
     mock.player:leaveCombat()
     finish(w)
 end
+
+@test("hovering a slot opens its list, as ItemRack does, and leaving it closes the list")
+local function hover()
+    local w = setup()
+    mock.hover(w.slots[11])
+    expect(w.slotPicker:IsShown()).toBe(true)
+    expect(w.slotPicker.owner).toBe(w.slots[11])
+    expect(w.slotPicker.hint:GetText()).toBe("Right-click the slot: in or out of the set")
+    -- Moving onto the list keeps it open; moving away closes it.
+    mock.hover(w.slotPicker.rows[1])
+    mock.advanceFrames(40, 20)
+    expect(w.slotPicker:IsShown()).toBe(true)
+    mock.hover(nil)
+    mock.advanceFrames(40, 20)
+    expect(w.slotPicker:IsShown()).toBe(false)
+    finish(w)
+end

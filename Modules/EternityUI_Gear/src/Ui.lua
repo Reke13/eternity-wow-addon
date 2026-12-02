@@ -376,22 +376,11 @@ function Window:SlotButton(slot, parent)
             self:ShowSlotPicker(button)
         end
     end)
+    -- As in ItemRack: hovering a slot opens the items that fit it; the rows show their tooltips.
     b:HookScript("OnEnter", function(button)
-        local item = self.draft and self.draft.equip[slot]
-        GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
-        if item and not Items.IsEmpty(item) and self.draft.included[slot] then
-            GameTooltip:SetHyperlink(Items.ItemString(item))
-        else
-            GameTooltip:AddLine(ns.SlotLabel(slot), 1, 1, 1)
-            local included = self.draft and self.draft.included[slot]
-            GameTooltip:AddLine(included and L.EMPTY_SLOT or L.SLOT_OUT, 0.7, 0.7, 0.7)
+        if self.draft then
+            self:ShowSlotPicker(button)
         end
-        GameTooltip:AddLine(" ")
-        GameTooltip:AddLine(L.SLOT_HINT, 0.5, 0.8, 1, true)
-        GameTooltip:Show()
-    end)
-    b:HookScript("OnLeave", function()
-        GameTooltip:Hide()
     end)
     self.slots[slot] = b
     return b
@@ -466,6 +455,23 @@ function Window:ShowSlotPicker(button)
         picker.title = Widgets.Text(picker, 13, "text")
         picker.title:SetPoint("TOPLEFT", 10, -8)
         picker.rows = {}
+        picker.hint = Widgets.Text(picker, 11, "muted")
+        picker.hint:SetPoint("BOTTOMLEFT", 10, 7)
+        picker.hint:SetPoint("RIGHT", -10, 0)
+        picker.hint:SetJustifyH("LEFT")
+        picker.hint:SetWordWrap(false)
+        picker.hint:SetText(L.SLOT_HINT_RIGHT)
+        -- Leaving both the slot and the list closes it, as ItemRack's menu does.
+        picker:SetScript("OnUpdate", function(p, elapsed)
+            if p:IsMouseOver() or (p.owner and p.owner:IsMouseOver()) then
+                p.away = 0
+            else
+                p.away = (p.away or 0) + elapsed
+                if p.away > 0.4 then
+                    p:Hide()
+                end
+            end
+        end)
         picker:SetScript("OnShow", function(p)
             E.Events.On("GLOBAL_MOUSE_DOWN", p, function()
                 if not p:IsMouseOver() and not (p.owner and p.owner:IsMouseOver()) then
@@ -585,7 +591,8 @@ function Window:ShowSlotPicker(button)
     for i = #entries + 1, #picker.rows do
         picker.rows[i]:Hide()
     end
-    picker:SetSize(PICK_WIDTH, 30 + #entries * PICK_ROW)
+    picker.away = 0
+    picker:SetSize(PICK_WIDTH, 48 + #entries * PICK_ROW)
     picker:ClearAllPoints()
     if button.side == "right" then
         picker:SetPoint("TOPRIGHT", button, "TOPLEFT", -6, 0)
