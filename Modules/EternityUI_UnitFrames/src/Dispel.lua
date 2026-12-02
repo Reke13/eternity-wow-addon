@@ -11,8 +11,9 @@
 --   * While auras are secret (C_Secrets.ShouldAurasBeSecret: in combat, battlegrounds and
 --     arenas) addon code can't tell the types apart, so a small aura container of Blizzard's
 --     (one group, at most one button) does it: the game colors our textures by the debuff's type
---     (AddDispelTypeTexture) and picks the debuff in its own order. Its buttons may be forbidden
---     there: those are left alone. Containers are made out of combat only.
+--     (AddDispelTypeTexture) and picks the debuff in its own order. Its buttons are locked to
+--     addon code there (AuraBox.Locked): they're restyled once free. Containers are made out
+--     of combat only.
 
 ---@type string, EternityUIUnitFramesNamespace
 local addonName, ns = ...
@@ -399,16 +400,8 @@ Dispel.Choose = choose
 
 local GROUP = "dispel"
 
--- Leaves one container button as it is while it's forbidden.
-local function freeButton(button)
-    return button and not button:IsForbidden()
-end
-
 -- Points a container button's textures at the frame, in the look and colors of the options.
-local function styleButton(f, button)
-    if not freeButton(button) then
-        return
-    end
+local function paintButton(f, button)
     local v = button.etVisuals
     if not v then
         return
@@ -438,8 +431,16 @@ local function styleButton(f, button)
     end
 end
 
+-- Styles a container button now, or once the game lets addon code touch it again (it's locked
+-- while auras are secret: AuraBox.Locked). fresh: the button is in its initializeFrame.
+local function styleButton(f, button, fresh)
+    ns.AuraBox.WhenFree(button, fresh, function()
+        paintButton(f, button)
+    end)
+end
+
 local function initializeButton(f, button)
-    if not freeButton(button) then
+    if ns.AuraBox.Locked(button, true) then
         return
     end
     button:SetSize(1, 1)
@@ -447,7 +448,7 @@ local function initializeButton(f, button)
     button.etVisuals = { parent = button }
     f.dispelButtons = f.dispelButtons or {}
     f.dispelButtons[#f.dispelButtons + 1] = button
-    styleButton(f, button)
+    styleButton(f, button, true)
 end
 
 --- What the container's group gets: whether it's on, the game's filter (RAID: what the player

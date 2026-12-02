@@ -1,0 +1,158 @@
+-- Blizzard's aura containers lock their buttons to addon code while auras are secret
+-- (Enum.ScriptObjectAccessRestriction.DenyTaintedAccessWhenAurasAreSecret: battlegrounds, arenas,
+-- combat), and IsForbidden() stays false. In Alterac Valley every group button's first Layout
+-- called SetSize on such a button: "Attempt to access forbidden object from code tainted by an
+-- AddOn". Here a locked button raises that same error, and the frames must leave it alone until
+-- auras can be read again, then restyle it. Every test ends out of combat with no refusal and no
+-- Lua error.
+import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
+
+local NAME = "EternityUI_UnitFrames"
+local LOCKED = "Attempt to access forbidden object from code tainted by an AddOn"
+
+local function module(): any
+    return EternityUI:GetModule(NAME)
+end
+
+local function set(path, value)
+    EternityUI.store:Set(NAME, path, value)
+end
+
+local secretAuras = false
+
+-- Auras secret or not, as C_Secrets tells it.
+local function withSecrets(body)
+    local saved = C_Secrets
+    _G.C_Secrets = {
+        ShouldAurasBeSecret = function()
+            return secretAuras
+        end,
+    }
+    local ok, err = pcall(body)
+    _G.C_Secrets = saved
+    secretAuras = false
+    if not ok then
+        error(err)
+    end
+end
+
+-- Makes the button's methods fail while auras are secret, like the game's restriction; counts
+-- the calls that got through.
+local function lock(button, names)
+    local calls = { count = 0 }
+    for _, name in ipairs(names) do
+        local original = button[name]
+        button[name] = function(...)
+            if secretAuras then
+                error(LOCKED)
+            end
+            calls.count = calls.count + 1
+            return original(...)
+        end
+    end
+    return calls
+end
+
+local function clean()
+    if InCombatLockdown() then
+        mock.player:leaveCombat()
+    end
+    expect(#mock.refusals()).toBe(0)
+    expect(#mock.errors()).toBe(0)
+end
+
+@test("a locked aura button is left alone while auras are secret, and restyled after")
+local function lockedAuraButton()
+    local m = module()
+    local f = m.holders.target.button
+    if m.AuraBox.missing or not f.auraButtons or not f.auraButtons[1] then
+        return
+    end
+    local button = f.auraButtons[1]
+    local calls = lock(button, { "SetSize" })
+    local size = m.Style.Opt("targetAuras.size")
+    withSecrets(function()
+        secretAuras = true
+        expect(m.AuraBox.Locked(button)).toBe(true)
+        expect(m.AuraBox.Locked(button, true)).toBe(false)
+        set("targetAuras.size", size + 4)
+        local ok, err = pcall(m.AuraBox.Layout, f, f:GetWidth())
+        expect(err).toBe(nil)
+        expect(ok).toBe(true)
+        expect(calls.count).toBe(0)
+        -- In a fight too (auras stay secret through it), nothing touches it.
+        mock.player:enterCombat()
+        mock.player:leaveCombat()
+        expect(calls.count).toBe(0)
+        -- Out of the battleground: styled at the new size.
+        secretAuras = false
+        mock.player:enterCombat()
+        mock.player:leaveCombat()
+        expect(calls.count).toBe(1)
+        local width = button:GetWidth()
+        expect(width).toBe(size + 4)
+    end)
+    button.SetSize = nil
+    set("targetAuras.size", size)
+    m.AuraBox.Layout(f, f:GetWidth())
+    clean()
+end
+
+@test("a group button first shown in a battleground makes its containers without touching locked buttons")
+local function groupInBattleground()
+    local m = module()
+    if m.AuraBox.missing then
+        return
+    end
+    m.Groups.FinishBuilding()
+    local child = m.holders.raid.header:GetAttribute("child3")
+    if child.auraContainers then
+        return
+    end
+    local unit = child.unit
+    withSecrets(function()
+        secretAuras = true
+        local ok, err = pcall(m.Frame.SetUnit, child, "player")
+        expect(err).toBe(nil)
+        expect(ok).toBe(true)
+        expect(child.auraContainers ~= nil).toBe(true)
+        -- Buttons made now were styled inside the container's callback, before it locks them.
+        for _, button in ipairs(child.auraButtons) do
+            expect(button.etBack ~= nil).toBe(true)
+        end
+    end)
+    m.Frame.SetUnit(child, unit)
+    clean()
+end
+
+@test("the dispel container's button waits too while auras are secret")
+local function lockedDispelButton()
+    local m = module()
+    local f = m.holders.player.button
+    if m.AuraBox.missing or not f.dispelButtons or not f.dispelButtons[1] then
+        return
+    end
+    local button = f.dispelButtons[1]
+    local saved = button.AddDispelTypeTexture
+    local added = 0
+    button.AddDispelTypeTexture = function(...)
+        if secretAuras then
+            error(LOCKED)
+        end
+        added = added + 1
+        return saved(...)
+    end
+    withSecrets(function()
+        secretAuras = true
+        set("dispel.style", "glow")
+        expect(added).toBe(0)
+        secretAuras = false
+        mock.player:enterCombat()
+        mock.player:leaveCombat()
+        expect(added > 0).toBe(true)
+    end)
+    button.AddDispelTypeTexture = nil
+    set("dispel.style", "border")
+    clean()
+end
