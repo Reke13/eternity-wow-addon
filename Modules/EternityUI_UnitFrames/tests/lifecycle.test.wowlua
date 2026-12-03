@@ -78,11 +78,10 @@ local function cycle()
     expect(module().holders.player.button:IsShown()).toBe(true)
 end
 
-@test("the group and raid headers make their buttons a few per frame, styled")
+@test("out of combat the group and raid headers make all their buttons at once, styled")
 local function headers()
     local m = module()
-    -- Frames may have passed since login: whatever is left is made now.
-    m.Groups.FinishBuilding()
+    -- Nothing waits for later frames: they were all made when the module started.
     expect(m.Groups.Pending()).toBe(0)
     for key, count in pairs({ party = 5, raid = 40, grouppets = 40 }) do
         local header = m.holders[key].header

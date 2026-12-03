@@ -196,3 +196,18 @@ local function windowLook()
     ns.store:Set("EternityUI", "general.optionsScale", 1)
     frame:Hide()
 end
+
+@test("while a load is measured the window says so above the previous report")
+local function measuring()
+    local base = Startup.clock()
+    Startup.Begin(base)
+    expect(Startup.SecondsLeft()).toBe(Startup.WINDOW)
+    Startup.OnFrame(base)
+    ns.StartupReport.Open()
+    local frame = ns.StartupReport.Frame()
+    local first = ns.L.STARTUP_MEASURING:format(Startup.WINDOW):sub(1, 20)
+    expect(frame.box:GetText():sub(1, 20)).toBe(first)
+    frame:Hide()
+    Startup.Finish()
+    expect(Startup.SecondsLeft()).toBe(nil)
+end
