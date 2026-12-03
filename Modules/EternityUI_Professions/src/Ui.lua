@@ -10,7 +10,7 @@
 local addonName, ns = ...
 local E = EternityUI
 local L = ns.L
-local Data, Filters = ns.Data, ns.Filters
+local Data, Filters, Prices = ns.Data, ns.Filters, ns.Prices
 local Theme, Widgets, Shape = E.Theme, E.Widgets, E.Shape
 
 local KEY = addonName .. ".window"
@@ -37,6 +37,22 @@ end
 
 local function setColor(text, color)
     text:SetTextColor(color[1], color[2], color[3], color[4] or 1)
+end
+
+--- Text in one of the theme's colors.
+local function colored(text, color)
+    color = color or Theme.colors.text
+    return ("|cff%02x%02x%02x%s|r"):format(
+        math.floor(color[1] * 255 + 0.5),
+        math.floor(color[2] * 255 + 0.5),
+        math.floor(color[3] * 255 + 0.5),
+        text
+    )
+end
+
+--- One craft's auction prices, when the option is on and an auction addon is loaded.
+local function recipePrices(recipe)
+    return opt("prices.show") and Prices.Recipe(recipe) or nil
 end
 
 local function setEnabled(button, enabled)
@@ -68,6 +84,8 @@ local function itemTooltip(owner, itemID, link)
 end
 
 -- The made item's tooltip, beside the recipe's (a GameTooltip of our own, so both show at once).
+-- Its name starts with "NotGameTooltip": the convention Auctionator (and others) follow to add
+-- their lines to an addon's own item tooltip.
 local itemTip
 
 local function hideTooltip()
@@ -83,7 +101,7 @@ local function showItemBeside(itemID)
         return
     end
     if not itemTip then
-        itemTip = CreateFrame("GameTooltip", "EternityUIProfessionsItemTooltip", UIParent, "GameTooltipTemplate")
+        itemTip = CreateFrame("GameTooltip", "NotGameTooltipEternityUIProfessions", UIParent, "GameTooltipTemplate")
     end
     itemTip:SetOwner(GameTooltip, "ANCHOR_NONE")
     itemTip:ClearAllPoints()
@@ -237,6 +255,25 @@ function Window:TimeText(recipe, count)
         return L.CRAFT_TIME_ALL:format(one, Data.FormatTime(seconds * count, L), count)
     end
     return L.CRAFT_TIME:format(one)
+end
+
+--- The selected recipe's auction prices, under its reagents (hidden without an auction addon).
+---@param recipe EternityUIProfessionsRecipe
+function Window:DrawPrices(recipe)
+    local prices = recipePrices(recipe)
+    if not prices then
+        self.prices:Hide()
+        return
+    end
+    local text = { colored(L.PRICES_TITLE:format(prices.source), Theme.colors.textMuted) }
+    for _, line in ipairs(Prices.Lines(prices, L)) do
+        text[#text + 1] = colored(line.text, Theme.colors[line.color])
+    end
+    self.prices:ClearAllPoints()
+    self.prices:SetPoint("TOPLEFT", self.reagentTitle, "BOTTOMLEFT", 0, -12 - #recipe.reagents * 30)
+    self.prices:SetPoint("RIGHT", self.prices:GetParent(), "RIGHT", -10, 0)
+    self.prices:SetText(table.concat(text, "\n"))
+    self.prices:Show()
 end
 
 --- Sizes the skill bar's fill for its width (known once the header is laid out).
@@ -479,6 +516,15 @@ function Window:RecipeTooltip(owner, recipe)
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine(L.TIP_CAN_MAKE:format(n >= 999 and "∞" or n), 0.8, 0.8, 0.8)
     end
+    local prices = recipePrices(recipe)
+    if prices then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(L.PRICES_TITLE:format(prices.source), 1, 0.82, 0)
+        for _, line in ipairs(Prices.Lines(prices, L)) do
+            local pc = Theme.colors[line.color] or Theme.colors.text
+            GameTooltip:AddLine(line.text, pc[1], pc[2], pc[3])
+        end
+    end
     GameTooltip:AddLine(L.TIP_HINT, 0.5, 0.5, 0.5, true)
     GameTooltip:Show()
     showItemBeside(recipe.item)
@@ -715,6 +761,12 @@ function Window:BuildDetail(body)
     self.reagentTitle:SetPoint("TOPLEFT", self.notes, "BOTTOMLEFT", 0, -12)
     self.reagentTitle:SetText(L.REAGENTS)
     self.reagentRows = {}
+
+    -- Auction prices (from Auctionator or TSM), under the reagents.
+    self.prices = Widgets.Text(pane, 13, "text")
+    self.prices:SetJustifyH("LEFT")
+    self.prices:SetSpacing(3)
+    self.prices:Hide()
 
     -- The craft controls, at the bottom.
     local controls = CreateFrame("Frame", nil, pane)
@@ -1337,6 +1389,7 @@ function Window:DrawDetail(recipe, ctx, live)
     for _, piece in ipairs({ self.outputIcon, self.title, self.subtitle, self.star, self.notes, self.reagentTitle }) do
         piece:SetShown(shown)
     end
+    self.prices:Hide()
     if not recipe then
         for _, row in ipairs(self.reagentRows) do
             row:Hide()
@@ -1397,6 +1450,7 @@ function Window:DrawDetail(recipe, ctx, live)
     for index = #recipe.reagents + 1, #self.reagentRows do
         self.reagentRows[index]:Hide()
     end
+    self:DrawPrices(recipe)
 
     -- Craft controls: only for the open profession; a saved one offers to open it.
     local open = live and not module.crafting

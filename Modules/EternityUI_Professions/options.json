@@ -162,6 +162,28 @@
           }
         }
       ]
+    },
+    {
+      "id": "prices",
+      "label": {
+        "enUS": "Prices",
+        "esES": "Precios"
+      },
+      "options": [
+        {
+          "id": "show",
+          "type": "toggle",
+          "default": true,
+          "label": {
+            "enUS": "Show auction prices",
+            "esES": "Mostrar precios de subasta"
+          },
+          "description": {
+            "enUS": "With Auctionator (or TradeSkillMaster) loaded: what a recipe's reagents cost, what it makes sells for and the profit, under its reagents and in its tooltip. Item tooltips get those addons' own lines too.",
+            "esES": "Con Auctionator (o TradeSkillMaster) cargado: lo que cuestan los reactivos de una receta, por cuánto se vende lo que fabrica y el beneficio, bajo sus reactivos y en su tooltip. Los tooltips de objetos también llevan las líneas de esos addons."
+          }
+        }
+      ]
     }
   ]
 }
