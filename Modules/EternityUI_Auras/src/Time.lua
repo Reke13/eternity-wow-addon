@@ -3,7 +3,7 @@
 -- The container hands every button's time to the game, not to us: in combat aura durations are
 -- secret (in Forever, in any combat), so nothing here ever reads a time in Lua. Instead:
 --   * The number is drawn by the container's duration text binding, with our rule formatter
---     (decimals under N seconds, then whole seconds, minutes, hours) and a step color curve
+--     (decimals under N seconds, then whole seconds, minutes, hours; or only seconds) and a step color curve
 --     over the time left (normal, "running out", the warning's color). The game evaluates both
 --     itself, so they work in combat too.
 --   * The warning's border (Frame.lua) takes its alpha from the button's duration object
@@ -27,10 +27,12 @@ local function rounding(name)
 end
 
 --- The breakpoints of the number's rule formatter: tenths under `decimals` seconds (0: never),
---- whole seconds (rounded up, like Blizzard's) up to 90, then minutes, hours and days.
+--- whole seconds (rounded up, like Blizzard's) up to 90, then minutes, hours and days. With
+--- `secondsOnly`, whole seconds all the way up (90 reads 90, never 2m).
 ---@param decimals number
+---@param secondsOnly boolean?
 ---@return table[]
-function Time.Breakpoints(decimals)
+function Time.Breakpoints(decimals, secondsOnly)
     local up, down = rounding("Up"), rounding("Down")
     local points = {}
     if decimals and decimals > 0 then
@@ -38,6 +40,9 @@ function Time.Breakpoints(decimals)
     end
     points[#points + 1] =
         { threshold = decimals and decimals > 0 and decimals or 0, format = "%d", step = 1, rounding = up }
+    if secondsOnly then
+        return points
+    end
     points[#points + 1] = { threshold = 90, format = "%dm", components = { { div = 60, step = 1, rounding = up } } }
     points[#points + 1] =
         { threshold = 90 * 60, format = "%dh", components = { { div = 3600, step = 1, rounding = up } } }
@@ -48,8 +53,9 @@ end
 
 --- The number's formatter (a NumericRuleFormatter), nil when the client has none.
 ---@param decimals number
+---@param secondsOnly boolean?
 ---@return table?
-function Time.Formatter(decimals)
+function Time.Formatter(decimals, secondsOnly)
     if not (C_StringUtil and C_StringUtil.CreateNumericRuleFormatter) then
         return nil
     end
@@ -57,7 +63,7 @@ function Time.Formatter(decimals)
     if not ok or not formatter then
         return nil
     end
-    if not pcall(formatter.SetBreakpoints, formatter, Time.Breakpoints(decimals)) then
+    if not pcall(formatter.SetBreakpoints, formatter, Time.Breakpoints(decimals, secondsOnly)) then
         return nil
     end
     return formatter

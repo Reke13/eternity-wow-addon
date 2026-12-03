@@ -7,6 +7,7 @@ What changed in each release of the Eternity suite, newest first. Every addon sh
 ### Added
 - Auras: the time left can go inside each icon (center, top, bottom, a corner, or above or below it), with offsets, font, outline and a size that follows the icon's; it changes color as it runs out and shows tenths under the seconds you choose. Blizzard's own countdown on the shadow stays hidden, so two numbers never overlap. Per frame.
 - Auras: a warning before an aura ends, to see when to refresh a debuff or a buff: under the seconds you choose (per frame, and per spell in the Spells tab) the number turns the warning's color and the icon gets a border or a glow that can pulse, also in combat. An optional sound plays when one crosses the mark, only out of combat (in combat the game hides how long auras have left).
+- Auras: the time left reads in plain seconds by default (90, 125) instead of minutes; tenths below the chosen seconds stay as they were. An option per frame, "Always in seconds", brings minutes back.
 
 ## 0.11.0 (2026-11-30)
 

@@ -615,6 +615,19 @@
             "enUS": "Shows 2.4 instead of 3 when less than this is left. 0: never.",
             "esES": "Muestra 2,4 en vez de 3 cuando queda menos de esto. 0: nunca."
           }
+        },
+        {
+          "id": "secondsOnly",
+          "type": "toggle",
+          "default": true,
+          "label": {
+            "enUS": "Always in seconds",
+            "esES": "Siempre en segundos"
+          },
+          "description": {
+            "enUS": "Shows 90 instead of 2m, and 125 instead of 3m. Off: minutes from 90 seconds, then hours.",
+            "esES": "Muestra 90 en vez de 2m, y 125 en vez de 3m. Desactivado: minutos desde 90 segundos, luego horas."
+          }
         }
       ]
     },
@@ -1413,6 +1426,19 @@
           "description": {
             "enUS": "Shows 2.4 instead of 3 when less than this is left. 0: never.",
             "esES": "Muestra 2,4 en vez de 3 cuando queda menos de esto. 0: nunca."
+          }
+        },
+        {
+          "id": "secondsOnly",
+          "type": "toggle",
+          "default": true,
+          "label": {
+            "enUS": "Always in seconds",
+            "esES": "Siempre en segundos"
+          },
+          "description": {
+            "enUS": "Shows 90 instead of 2m, and 125 instead of 3m. Off: minutes from 90 seconds, then hours.",
+            "esES": "Muestra 90 en vez de 2m, y 125 en vez de 3m. Desactivado: minutos desde 90 segundos, luego horas."
           }
         }
       ]

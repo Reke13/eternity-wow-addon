@@ -57,6 +57,38 @@ local function formatting()
     expect(#Time.Breakpoints(0)).toBe(#Time.Breakpoints(5) - 1)
 end
 
+@test("always in seconds (the default): 60, 90 and 125 instead of minutes, tenths kept below")
+local function secondsOnly()
+    local Time = module().Time
+    local f = Time.Formatter(3, true)
+    expect(f:FormatNumber(60)).toBe("60")
+    expect(f:FormatNumber(90)).toBe("90")
+    expect(f:FormatNumber(125)).toBe("125")
+    expect(f:FormatNumber(2 * 3600)).toBe("7200")
+    expect(f:FormatNumber(2.34)).toBe("2.3")
+    expect(f:FormatNumber(8.2)).toBe("9")
+    expect(#Time.Breakpoints(3, true)).toBe(2)
+    -- The frames take it from their options, default on, and follow a change in combat too.
+    local b, frame = button()
+    if not b then
+        return
+    end
+    local s = store()
+    expect(s:Get(NAME, "targetTime.secondsOnly")).toBe(true)
+    expect(s:Get(NAME, "playerTime.secondsOnly")).toBe(true)
+    expect(frame:DurationTextOptions(nil).textFormatter:FormatNumber(125)).toBe("125")
+    mock.player:enterCombat()
+    s:Set(NAME, "targetTime.secondsOnly", false)
+    expect(frame:DurationTextOptions(nil).textFormatter:FormatNumber(125)).toBe("3m")
+    expect(frame:DurationTextOptions(nil).textFormatter:FormatNumber(2.34)).toBe("2.3")
+    s:Set(NAME, "targetTime.secondsOnly", true)
+    expect(frame:DurationTextOptions(nil).textFormatter:FormatNumber(90)).toBe("90")
+    mock.player:leaveCombat()
+    expect(#mock.refusals()).toBe(0)
+    expect(#mock.errors()).toBe(0)
+    s:Reset(NAME)
+end
+
 @test("the number's place, offsets and size follow the options and the icon's size")
 local function positions()
     local Time = module().Time

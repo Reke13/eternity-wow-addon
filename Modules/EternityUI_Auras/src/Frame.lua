@@ -265,8 +265,9 @@ end
 --- What the container's duration text gets: our formatter and the color curve over the time left.
 function Frame:DurationTextOptions(seconds)
     local decimals = self:TimeOpt("decimals") or 0
+    local secondsOnly = self:TimeOpt("secondsOnly") and true or false
     local formatter = self:Cached("formatter", function()
-        return Time.Formatter(decimals)
+        return Time.Formatter(decimals, secondsOnly)
     end)
     local curve = self:Cached("text:" .. tostring(seconds), function()
         return Time.ColorCurve(self:ColorSteps(seconds))
