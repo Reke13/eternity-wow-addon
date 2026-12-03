@@ -26,6 +26,7 @@
       "src/Data.lua",
       "src/Filters.lua",
       "src/Queue.lua",
+      "src/Prices.lua",
       "src/Ui.lua",
       "src/QueueUi.lua",
       "src/Professions.lua"

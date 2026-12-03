@@ -1,0 +1,94 @@
+-- Auction prices: read from Auctionator's public API (a stand-in here), the recipe's cost, value
+-- and profit, and where they show.
+import test, expect from "wowlua:test"
+
+local function prices(): any
+    return EternityUI:GetModule("EternityUI_Professions").Prices
+end
+
+-- Copper per item: 2840 copper ore at the vendor, 2835 rough stone at the auction house only,
+-- 2853 bracers selling for 1g.
+local VENDOR: any = { [2840] = 50 }
+local AUCTION: any = { [2840] = 80, [2835] = 30, [2853] = 10000 }
+
+local function fakeAuctionator(): (any, any)
+    local calls = {}
+    local api = {
+        GetAuctionPriceByItemID = function(caller, id)
+            calls[#calls + 1] = caller
+            return AUCTION[id]
+        end,
+        GetVendorPriceByItemID = function(_, id)
+            return VENDOR[id]
+        end,
+        GetAuctionAgeByItemID = function(_, id)
+            return id == 2853 and 2 or nil
+        end,
+    }
+    return { API = { v1 = api } }, calls
+end
+
+@test("without an auction addon there are no prices")
+local function none()
+    expect(prices().Source()).toBe(nil)
+    expect(prices().Recipe({ reagents = {} })).toBe(nil)
+end
+
+@test("with Auctionator: reagents cost their vendor price first, the made item sells after the cut")
+local function auctionator()
+    local addon, calls = fakeAuctionator()
+    _G.Auctionator = addon
+    local P = prices()
+    expect(P.Source().name).toBe("Auctionator")
+    local result = P.Recipe({
+        item = 2853,
+        reagents = { { item = 2840, count = 2 }, { item = 2835, count = 1 }, { item = 9999, count = 1 } },
+    })
+    -- 2 x 50 (vendor, not the 80 at auction) + 30, and one reagent with no price.
+    expect(result.cost).toBe(130)
+    expect(result.missing).toBe(1)
+    expect(result.value).toBe(9500)
+    expect(result.profit).toBe(9370)
+    expect(result.age).toBe(2)
+    -- Its API is called with our name, as it asks.
+    expect(calls[1]).toBe("EternityUI_Professions")
+    -- Nothing sells for the made item: no value nor profit.
+    local unsold = P.Recipe({ item = 1, reagents = { { item = 2835, count = 2 } } })
+    expect(unsold.cost).toBe(60)
+    expect(unsold.value).toBe(nil)
+    local lines = P.Lines(unsold, { PRICE_COST = "C %s", PRICE_MISSING = "M %d", PRICE_NO_VALUE = "none" })
+    expect(#lines).toBe(2)
+    expect(lines[2].text).toBe("none")
+    _G.Auctionator = nil
+end
+
+@test("an error in the auction addon never reaches the window")
+local function failing()
+    _G.Auctionator = {
+        API = {
+            v1 = {
+                GetAuctionPriceByItemID = function()
+                    error("database not ready")
+                end,
+            },
+        },
+    }
+    local result = prices().Recipe({ item = 2853, reagents = { { item = 2840, count = 1 } } })
+    expect(result.cost).toBe(0)
+    expect(result.missing).toBe(1)
+    expect(result.value).toBe(nil)
+    _G.Auctionator = nil
+end
+
+@test("losses read negative")
+local function money()
+    local P = prices()
+    local text = P.Money(-12345)
+    expect(string.sub(text, 1, 1)).toBe("-")
+    local lines = P.Lines({ source = "x", cost = 200, missing = 0, value = 100, profit = -100 }, {
+        PRICE_COST = "C %s",
+        PRICE_VALUE = "V %s",
+        PRICE_PROFIT = "P %s",
+    })
+    expect(lines[3].color).toBe("danger")
+end

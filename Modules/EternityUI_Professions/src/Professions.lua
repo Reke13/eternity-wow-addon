@@ -39,7 +39,7 @@ local SWITCH_GRACE = 3 -- seconds a TRADE_SKILL_CLOSE is taken as part of a swit
 ---@field switchingUntil number? GetTime() until which a close is part of a switch
 ---@field closePending boolean? close the profession when the batch ends
 ---@field bookShown boolean? ProfessionsFrame is showing the professions book
-local Module = { schema = ns.OptionsSchema, Data = Data, Filters = Filters, Queue = Queue }
+local Module = { schema = ns.OptionsSchema, Data = Data, Filters = Filters, Queue = Queue, Prices = ns.Prices }
 ns.Module = Module
 
 local function opt(path)
