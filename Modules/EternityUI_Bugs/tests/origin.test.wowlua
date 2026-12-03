@@ -1,0 +1,180 @@
+-- Each error is put down to the addon it came from, and the chat counts them by addon.
+import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
+
+local NAME = "EternityUI_Bugs"
+
+local function module()
+    return EternityUI:GetModule(NAME)
+end
+
+local function recorder()
+    return module().Recorder
+end
+
+--- Runs fn with print caught; returns what was printed.
+local function chat(fn)
+    local lines = {}
+    local print0 = print
+    print = function(text)
+        lines[#lines + 1] = text
+    end
+    local ok, err = pcall(fn)
+    print = print0
+    assert(ok, err)
+    return lines
+end
+
+local function has(text, part)
+    return text ~= nil and text:find(part, 1, true) ~= nil
+end
+
+--- Lets the chat notices of earlier tests run out (one may still be waiting, and saying it
+--- starts a new pause), so the next error is said at once.
+local function quiet()
+    chat(function()
+        mock.advanceTime(11)
+        mock.advanceTime(11)
+    end)
+end
+
+@test("the addon comes from the path in the error's text")
+local function fromMessage()
+    local of = recorder().AddonOf
+    expect(of("Interface/AddOns/WeakAuras/Foo.lua:12: attempt to index nil", "")).toBe("WeakAuras")
+    expect(of("Interface\\AddOns\\Details\\core.lua:3: boom", "")).toBe("Details")
+    expect(of('[string "@Interface/AddOns/EternityUI_Bags/src/Bags.lua"]:40: boom', "")).toBe("EternityUI_Bags")
+    expect(of("interface/addons/lowercase/x.lua:1: boom", "")).toBe("lowercase")
+end
+
+@test("an error inside Blizzard's code goes to the addon that called it")
+local function fromStack()
+    local of = recorder().AddonOf
+    local stack = "[string \"@Interface/AddOns/Blizzard_SharedXML/Util.lua\"]:5: in function 'Foo'\n"
+        .. "[string \"@Interface/AddOns/Plater/Plater.lua\"]:900: in function <...>\n"
+    expect(of("Interface/AddOns/Blizzard_SharedXML/Util.lua:5: bad argument #1", stack)).toBe("Plater")
+    expect(of("Interface/AddOns/Blizzard_SharedXML/Util.lua:5: bad argument #1", "")).toBe("Blizzard")
+    expect(of("Interface/FrameXML/UIParent.lua:1: boom", "")).toBe("Blizzard")
+end
+
+@test("an error with no addon in it has no origin")
+local function unknown()
+    local of = recorder().AddonOf
+    expect(of('[string "return 1 +"]:1: unexpected symbol', "")).toBe(nil)
+    expect(of("something failed", nil)).toBe(nil)
+    expect(of(nil, nil)).toBe(nil)
+end
+
+@test("saved errors keep their addon; blocked actions take the one the game names")
+local function saved()
+    recorder().Clear()
+    local entry = recorder().Add("error", "Interface/AddOns/WeakAuras/Foo.lua:1: boom", "", nil)
+    expect(entry.addon).toBe("WeakAuras")
+    recorder().OnBlocked("ADDON_ACTION_BLOCKED", "SomeAddon", "CastSpellByName()")
+    expect(EternityUIBugsDB.errors[2].addon).toBe("SomeAddon")
+    recorder().OnBlocked("ADDON_ACTION_FORBIDDEN", nil, "Foo()")
+    expect(EternityUIBugsDB.errors[3].addon).toBe(nil)
+    recorder().OnBlocked("MACRO_ACTION_BLOCKED", "Bar()")
+    expect(EternityUIBugsDB.errors[4].addon).toBe("Macro")
+    expect(module().OriginName(EternityUIBugsDB.errors[4])).toBe("a macro")
+    -- An entry saved before the addon was kept works it out from its text.
+    local old = { kind = "error", message = "Interface/AddOns/Details/x.lua:1: boom", stack = "" }
+    expect(recorder().Origin(old)).toBe("Details")
+    expect(module().OriginName({ kind = "error", message = "boom", stack = "" })).toBe("unknown origin")
+end
+
+@test("the summary counts by addon, most errors first, and adds up the rest")
+local function summary()
+    local Summary = module().Summary
+    expect(Summary({
+        { name = "EternityUI_Bags", count = 1, order = 1 },
+        { name = "WeakAuras", count = 3, order = 2 },
+    })).toBe("3 errors from WeakAuras, 1 from EternityUI_Bags")
+    expect(Summary({ { name = "WeakAuras", count = 1, order = 1 } })).toBe("1 error from WeakAuras")
+    local many = {}
+    for i = 1, 7 do
+        many[i] = { name = "Addon" .. i, count = 1, order = i }
+    end
+    expect(Summary(many)).toBe("1 error from Addon1, 1 from Addon2, 1 from Addon3, 1 from Addon4, 3 from 3 other addons")
+end
+
+@test("one error names its addon at once; the ones right after come together in one line")
+local function batches()
+    local frame = ScriptErrorsFrame
+    recorder().Clear()
+    quiet()
+    local first = chat(function()
+        frame:DisplayMessageInternal("Interface/AddOns/WeakAuras/A.lua:1: one", 0, "", nil)
+    end)
+    expect(#first).toBe(1)
+    expect(has(first[1], "new error from WeakAuras")).toBe(true)
+    expect(has(first[1], "WeakAuras/A.lua:1: one")).toBe(true)
+    local burst = chat(function()
+        frame:DisplayMessageInternal("Interface/AddOns/WeakAuras/A.lua:2: two", 0, "", nil)
+        frame:DisplayMessageInternal("Interface/AddOns/WeakAuras/A.lua:3: three", 0, "", nil)
+        frame:DisplayMessageInternal("Interface/AddOns/EternityUI_Bags/B.lua:1: four", 0, "", nil)
+        frame:DisplayMessageInternal("Interface/AddOns/WeakAuras/A.lua:2: two", 0, "", nil)
+    end)
+    expect(#burst).toBe(0)
+    local later = chat(function()
+        mock.advanceTime(10)
+    end)
+    expect(#later).toBe(1)
+    expect(has(later[1], "3 errors from WeakAuras, 1 from EternityUI_Bags")).toBe(true)
+    expect(has(later[1], "/etbugs")).toBe(true)
+    -- A single error that comes again says how many times, with its addon.
+    local again = chat(function()
+        mock.advanceTime(11)
+        frame:DisplayMessageInternal("Interface/AddOns/WeakAuras/A.lua:2: two", 0, "", nil)
+    end)
+    expect(#again).toBe(1)
+    expect(has(again[1], "an error from WeakAuras happened again (x3)")).toBe(true)
+end
+
+@test("without the chat option nothing is said, and disabling drops what was waiting")
+local function silent()
+    local frame = ScriptErrorsFrame
+    recorder().Clear()
+    quiet()
+    EternityUI.store:Set(NAME, "notify.chat", false)
+    local lines = chat(function()
+        frame:DisplayMessageInternal("Interface/AddOns/WeakAuras/A.lua:1: off", 0, "", nil)
+        mock.advanceTime(11)
+    end)
+    expect(#lines).toBe(0)
+    EternityUI.store:Set(NAME, "notify.chat", true)
+    lines = chat(function()
+        frame:DisplayMessageInternal("Interface/AddOns/WeakAuras/A.lua:2: said", 0, "", nil)
+        frame:DisplayMessageInternal("Interface/AddOns/WeakAuras/A.lua:3: waiting", 0, "", nil)
+        EternityUI.store:SetModuleEnabled(NAME, false)
+        mock.advanceTime(11)
+        EternityUI.store:SetModuleEnabled(NAME, true)
+        mock.advanceTime(11)
+    end)
+    expect(#lines).toBe(1)
+    expect(has(lines[1], "A.lua:2: said")).toBe(true)
+end
+
+@test("in combat the chat still counts by addon, and the Errors tab doesn't open")
+local function combat()
+    local frame = ScriptErrorsFrame
+    recorder().Clear()
+    quiet()
+    EternityUI.store:Set(NAME, "notify.open", true)
+    mock.player:enterCombat()
+    local lines = chat(function()
+        frame:DisplayMessageInternal("Interface/AddOns/WeakAuras/A.lua:1: in combat", 0, "", nil)
+        recorder().OnBlocked("ADDON_ACTION_BLOCKED", "Plater", "SetPoint()")
+        frame:DisplayMessageInternal("Interface/AddOns/WeakAuras/A.lua:2: in combat", 0, "", nil)
+        mock.advanceTime(10)
+    end)
+    expect(InCombatLockdown()).toBe(true)
+    expect(module().List.IsShown()).toBe(false)
+    expect(#lines).toBe(2)
+    expect(has(lines[1], "new error from WeakAuras")).toBe(true)
+    expect(has(lines[2], "1 error from Plater, 1 from WeakAuras")).toBe(true)
+    mock.player:leaveCombat()
+    EternityUI.store:Set(NAME, "notify.open", false)
+    expect(#mock.refusals()).toBe(0)
+    expect(#mock.errors()).toBe(0)
+end
