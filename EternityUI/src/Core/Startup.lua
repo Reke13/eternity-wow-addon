@@ -89,6 +89,19 @@ function Startup.IsRecording()
     return run ~= nil
 end
 
+--- Seconds until the load being measured has its report (nil when nothing is measured; the whole
+--- window while the loading screen is still up).
+---@return number?
+function Startup.SecondsLeft()
+    if not run then
+        return nil
+    end
+    if not run.firstFrame then
+        return Startup.WINDOW
+    end
+    return math.max(0, Startup.WINDOW - (clock() - run.firstFrame) / 1000)
+end
+
 -- The name an event owner shows in the report: a module's name, a string, or "core".
 local function ownerName(owner)
     if type(owner) == "string" then
