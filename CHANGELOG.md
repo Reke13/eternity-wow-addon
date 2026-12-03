@@ -4,14 +4,21 @@ What changed in each release of the Eternity suite, newest first. Every addon sh
 
 ## Unreleased
 
+### Added
+- Core: a version check. Eternity shares its version with your group and guild and says once per session, in chat and beside the version in the options, when a newer one is out; `/et version` lists who runs which. Options in Personalization > General.
+- Action Bars: a cooldown number on each button, with colors by time left, a minimum duration (so the global cooldown shows none), font, size, outline and position under Appearance > Cooldown numbers, and a switch per bar.
+- Professions: Shift+click on a recipe, the item it makes, a reagent, the queue or the shopping list links it in chat or searches it at the auction house, as in the game's own window.
+
 ### Changed
 - Action Bars: cooldown numbers read in plain seconds by default (90, 125) instead of minutes, also when the game draws a secret time in combat; tenths below the chosen seconds stay as they were. The option "Always in seconds" brings minutes back.
+- Alerts: the countdown inside an icon reads in plain seconds by default (90, 125) instead of 1:30 or 2:05. The option "Always in seconds" under the countdown brings minutes back.
+- Unit frames: out of combat the party and raid frames make all their buttons at once when they're applied, instead of a few per frame. In a group, every step moved each member to another button (about 20 ms a step); now it's one go (24 ms in all, measured with `/et startup`). In combat they still wait for the end of it.
+
 ### Fixed
 - Unit frames: entering a battleground (Alterac Valley...) still failed with "calling 'SetSize' on bad self" on the raid frames. The game locks the aura icons to addons while auras are secret without marking them forbidden; Eternity now leaves them alone until auras can be read again and gives them its look then (the dispel highlight too).
 - Bugs: the chat notice names the addon each error came from, and errors that come close together are said in one line counted by addon ("3 errors from WeakAuras, 1 from EternityUI_Bags") instead of being left out.
-- Alerts: the countdown inside an icon reads in plain seconds by default (90, 125) instead of 1:30 or 2:05. The option "Always in seconds" under the countdown brings minutes back.
-- Unit frames: out of combat the party and raid frames make all their buttons at once when they're applied, instead of a few per frame. In a group, every step moved each member to another button (about 20 ms a step); now it's one go (24 ms in all, measured with `/et startup`). In combat they still wait for the end of it.
 - Startup report: opening `/et startup` while a load is still being measured says how many seconds are left, above the previous report, instead of showing that one as if it were this load's.
+- Professions: Create and Create all no longer stay disabled under "Crafting..." after a batch ends without the game announcing it.
 
 ## 0.11.0 (2026-11-30)
 
