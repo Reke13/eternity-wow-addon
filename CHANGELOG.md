@@ -8,6 +8,7 @@ What changed in each release of the Eternity suite, newest first. Every addon sh
 - Action Bars: cooldown numbers read in plain seconds by default (90, 125) instead of minutes, also when the game draws a secret time in combat; tenths below the chosen seconds stay as they were. The option "Always in seconds" brings minutes back.
 ### Fixed
 - Unit frames: entering a battleground (Alterac Valley...) still failed with "calling 'SetSize' on bad self" on the raid frames. The game locks the aura icons to addons while auras are secret without marking them forbidden; Eternity now leaves them alone until auras can be read again and gives them its look then (the dispel highlight too).
+- Bugs: the chat notice names the addon each error came from, and errors that come close together are said in one line counted by addon ("3 errors from WeakAuras, 1 from EternityUI_Bags") instead of being left out.
 
 ## 0.11.0 (2026-11-30)
 
