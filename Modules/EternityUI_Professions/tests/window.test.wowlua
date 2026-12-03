@@ -1,6 +1,7 @@
 -- The module with a profession open: a stand-in C_TradeSkillUI (the emulator has no trade
 -- skills), the window, crafting from it and from the queue.
 import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
 
 local NAME = "EternityUI_Professions"
 
@@ -9,6 +10,7 @@ local function module(): any
 end
 
 local calls: any = {}
+local remaining = 0 -- C_TradeSkillUI.GetRemainingRecasts
 
 local RECIPES: any = {
     [2662] = { name = "Copper Chain Pants", cat = 2, diff = 0, item = 2852, reagents = { { 2840, 4 } } },
@@ -55,6 +57,7 @@ local function openBlacksmithing()
     set("CraftRecipe", function(id, count)
         calls[#calls + 1] = "craft " .. id .. " x" .. count
     end)
+    set("GetRemainingRecasts", function() return remaining end)
     set("OpenTradeSkill", function(id)
         calls[#calls + 1] = "open " .. id
     end)
@@ -265,5 +268,59 @@ local function parked()
     if made then
         m.hooked = nil
     end
+    restore()
+end
+
+@test("a batch that ends with no stop event frees the Create buttons, in combat too")
+local function unannounced()
+    local restore = openBlacksmithing()
+    local m = module()
+    calls = {}
+    m:OnTradeSkillShow()
+    local window = m.window
+    window.selected = 2663
+    local crafting = window.status:GetText()
+    for _, combat in ipairs({ false, true }) do
+        if combat then
+            mock.player:enterCombat()
+        end
+        m:Craft(m.Data:Recipe(2663), 3)
+        expect(m.crafting).toBe(true)
+        expect(window.create:IsEnabled()).toBe(false)
+        crafting = window.status:GetText()
+        -- Recasts left: still crafting, however long it takes.
+        remaining = 2
+        mock.advanceTime(3)
+        expect(m.crafting).toBe(true)
+        -- The last craft ends with no UPDATE_TRADESKILL_CAST_STOPPED: the watch frees it.
+        remaining = 0
+        mock.advanceTime(0.5)
+        expect(m.crafting).toBe(true)
+        mock.advanceTime(1)
+        expect(m.crafting).toBe(false)
+        expect(window.create:IsEnabled()).toBe(true)
+        expect(window.status:GetText() ~= crafting).toBe(true)
+        if combat then
+            mock.player:leaveCombat()
+        end
+    end
+    -- A craft started elsewhere (Blizzard's window) is followed and freed the same way, also
+    -- with a secret recipe in combat.
+    mock.fireEvent("TRADE_SKILL_CRAFT_BEGIN", 2663)
+    expect(m.crafting).toBe(true)
+    expect(m.craftingRecipe).toBe(2663)
+    mock.advanceTime(1.5)
+    expect(m.crafting).toBe(false)
+    mock.player:enterCombat()
+    mock.fireEvent("TRADE_SKILL_CRAFT_BEGIN", mock.secret(2663))
+    expect(m.crafting).toBe(true)
+    expect(m.craftingRecipe).toBe(nil)
+    mock.advanceTime(1.5)
+    expect(m.crafting).toBe(false)
+    mock.player:leaveCombat()
+    expect(#calls).toBe(2)
+    expect(#mock.refusals()).toBe(0)
+    expect(#mock.errors()).toBe(0)
+    m:OnTradeSkillClose()
     restore()
 end
