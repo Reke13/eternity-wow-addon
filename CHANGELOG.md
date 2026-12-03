@@ -2,6 +2,12 @@
 
 What changed in each release of the Eternity suite, newest first. Every addon shares the release's version.
 
+## Unreleased
+
+### Changed
+- Unit frames: out of combat the party and raid frames make all their buttons at once when they're applied, instead of a few per frame. In a group, every step moved each member to another button (about 20 ms a step); now it's one go (24 ms in all, measured with `/et startup`). In combat they still wait for the end of it.
+- Startup report: opening `/et startup` while a load is still being measured says how many seconds are left, above the previous report, instead of showing that one as if it were this load's.
+
 ## 0.11.0 (2026-11-30)
 
 ### Added
