@@ -2,6 +2,11 @@
 
 What changed in each release of the Eternity suite, newest first. Every addon shares the release's version.
 
+## Unreleased
+
+### Changed
+- Alerts: the countdown inside an icon reads in plain seconds by default (90, 125) instead of 1:30 or 2:05. The option "Always in seconds" under the countdown brings minutes back.
+
 ## 0.11.0 (2026-11-30)
 
 ### Added
