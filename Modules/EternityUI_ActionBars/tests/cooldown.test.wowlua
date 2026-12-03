@@ -101,7 +101,7 @@ local function colors()
     local text = stateOf(b).text
     b.cooldown:SetCooldown(GetTime(), 120)
     expect(text:IsShown()).toBe(true)
-    expect(text:GetText()).toBe("2m")
+    expect(text:GetText()).toBe("120")
     local r, g, bl = text:GetTextColor()
     expect(near(r, 0) and near(g, 0) and near(bl, 1)).toBe(true)
     b.cooldown:SetCooldown(GetTime(), 30)
@@ -287,7 +287,7 @@ local function preview()
     frame:SetWidth(600)
     frame:Refresh("bar1")
     expect(frame.buttons[1].countdown:IsShown()).toBe(true)
-    expect(frame.buttons[1].countdown:GetText()).toBe("2m")
+    expect(frame.buttons[1].countdown:GetText()).toBe("95")
     expect(frame.buttons[2].countdown:GetText()).toBe("24")
     expect(frame.buttons[3].countdown:GetText()).toBe("2.4")
     expect(frame.buttons[4].countdown:IsShown()).toBe(false)
@@ -297,5 +297,78 @@ local function preview()
     frame:Refresh("pet")
     expect(frame.buttons[1].countdown:IsShown()).toBe(false)
     frame:Hide()
+    clean()
+end
+
+@test("always in seconds (the default): 60, 90 and 125 instead of minutes, tenths kept below")
+local function secondsOnly()
+    local Format = C().Format
+    expect(Format(60, 3, true)).toBe("60")
+    expect(Format(90, 3, true)).toBe("90")
+    expect(Format(125, 3, true)).toBe("125")
+    expect(Format(3601, 3, true)).toBe("3601")
+    expect(Format(59.4, 3, true)).toBe("60")
+    expect(Format(2.96, 3, true)).toBe("2.9")
+    expect(Format(9.5, 10, true)).toBe("9.5")
+    local formatter = C().SecondsFormatter(3)
+    if formatter then
+        expect(formatter:FormatNumber(125)).toBe("125")
+        expect(formatter:FormatNumber(2.34)).toBe("2.3")
+    end
+    -- In combat: the option is on by default, and a change applies at once to a running number.
+    fresh()
+    expect(E.store:Get(NAME, "cooldown.secondsOnly")).toBe(true)
+    local b = button()
+    local text = stateOf(b).text
+    mock.player:enterCombat()
+    b.cooldown:SetCooldown(GetTime(), 125)
+    expect(text:GetText()).toBe("125")
+    E.store:Set(NAME, "cooldown.secondsOnly", false)
+    expect(text:GetText()).toBe("3m")
+    E.store:Set(NAME, "cooldown.secondsOnly", true)
+    expect(text:GetText()).toBe("125")
+    mock.advanceTime(35)
+    expect(text:GetText()).toBe("90")
+    expect(#mock.refusals()).toBe(0)
+    clean()
+end
+
+@test("with secret times in combat, Blizzard's countdown gets the seconds-only formatter")
+local function secretSeconds()
+    fresh()
+    local b = button()
+    local cooldown = b.cooldown
+    if not (cooldown.GetCountdownFormatter and C().SecondsFormatter(3)) then
+        return
+    end
+    mock.player:enterCombat()
+    cooldown.GetCooldownTimes = function()
+        return mock.secret(GetTime() * 1000), mock.secret(125000)
+    end
+    -- Read everything first, and put the cooldown back before any expect (a failure would leave
+    -- the fake secret times for the tests that follow).
+    local ok, err = pcall(function()
+        cooldown:SetCooldown(GetTime(), 125)
+        local secret = stateOf(b).secret
+        local on = cooldown:GetCountdownFormatter()
+        local onText = on and on:FormatNumber(125)
+        E.store:Set(NAME, "cooldown.secondsOnly", false)
+        local off = cooldown:GetCountdownFormatter()
+        local offText = off and off:FormatNumber(125)
+        E.store:Set(NAME, "cooldown.secondsOnly", true)
+        local again = cooldown:GetCountdownFormatter()
+        cooldown.GetCooldownTimes = nil
+        expect(secret).toBe(true)
+        expect(onText).toBe("125")
+        -- Off: Blizzard's own format is back.
+        expect(offText ~= "125").toBe(true)
+        expect(again and again:FormatNumber(90)).toBe("90")
+    end)
+    cooldown.GetCooldownTimes = nil
+    if not ok then
+        clean()
+        error(err, 0)
+    end
+    expect(#mock.refusals()).toBe(0)
     clean()
 end

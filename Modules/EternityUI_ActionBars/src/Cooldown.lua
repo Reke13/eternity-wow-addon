@@ -6,7 +6,8 @@
 -- The times are read from the Cooldown frame each time it's set. They can be secret (often in
 -- combat): then nothing is compared or computed, our text hides and Blizzard's own countdown
 -- shows in its place, with our font, place and minimum duration, since the game can draw a
--- secret time. One shared ticker updates the texts, and runs only while some button counts down.
+-- secret time (with our seconds-only formatter when the option asks for it). One shared ticker
+-- updates the texts, and runs only while some button counts down.
 
 ---@type string, EternityUIActionBarsNamespace
 local addonName, ns = ...
@@ -25,7 +26,7 @@ local Theme = E.Theme
 ---@field secret boolean? the running cooldown's times are secret: Blizzard's countdown shows
 ---@field shown string? text on screen now
 ---@field band string? color band on screen now
----@field original table Blizzard countdown's font, points and minimum before we touched them
+---@field original table Blizzard countdown's font, points, minimum and formatter before we touched them
 ---@field styled boolean? Blizzard's countdown has our look now
 
 ---@class EternityUIActionBarsCooldown
@@ -59,16 +60,18 @@ end
 
 --- The text for a time left: tenths below `decimals` seconds (0 = never), whole seconds up to a
 --- minute, then minutes ("2m") and hours ("1h"), rounded up so it never reads 0 while running.
+--- With `secondsOnly`, whole seconds all the way up ("90", "125").
 ---@param remaining number seconds
 ---@param decimals number?
+---@param secondsOnly boolean?
 ---@return string
-function Cooldown.Format(remaining, decimals)
+function Cooldown.Format(remaining, decimals, secondsOnly)
     if remaining < (decimals or 0) then
         -- Floor to a tenth: 2.96 reads 2.9, never 3.0 below a threshold of 3.
         return string.format("%.1f", math.floor(remaining * 10) / 10)
     end
     local seconds = math.ceil(remaining)
-    if seconds < MINUTE then
+    if seconds < MINUTE or secondsOnly then
         return tostring(seconds)
     end
     local minutes = math.ceil(remaining / MINUTE)
@@ -102,6 +105,7 @@ function Cooldown.ReadConfig()
         hideBlizzard = opt("cooldown.hideBlizzard"),
         minDuration = opt("cooldown.minDuration"),
         decimals = opt("cooldown.decimals"),
+        secondsOnly = opt("cooldown.secondsOnly") and true or false,
         expiring = opt("cooldown.expiring"),
         size = opt("cooldown.size"),
         scale = opt("cooldown.scale"),
@@ -114,6 +118,16 @@ function Cooldown.ReadConfig()
     }
     for band, key in pairs(BAND_OPTION) do
         cfg.colors[band] = { Theme.Color(opt("cooldown." .. key)) }
+    end
+    -- One formatter for every button, made again only when the decimals change.
+    if cfg.secondsOnly then
+        local cached = Cooldown.formatters or {}
+        Cooldown.formatters = cached
+        local key = cfg.decimals or 0
+        if cached[key] == nil then
+            cached[key] = Cooldown.SecondsFormatter(cfg.decimals) or false
+        end
+        cfg.formatter = cached[key] or nil
     end
     return cfg
 end
@@ -162,7 +176,8 @@ end
 ---@return string shown, string band
 function Cooldown.Paint(text, remaining)
     local cfg = Cooldown.cfg
-    local shown, band = Cooldown.Format(remaining, cfg.decimals), Cooldown.Band(remaining, cfg.expiring)
+    local shown = Cooldown.Format(remaining, cfg.decimals, cfg.secondsOnly)
+    local band = Cooldown.Band(remaining, cfg.expiring)
     text:SetText(shown)
     text:SetTextColor(unpack(cfg.colors[band]))
     return shown, band
@@ -204,7 +219,7 @@ local function tick(state, now)
         return
     end
     local cfg = Cooldown.cfg
-    local shown = Cooldown.Format(remaining, cfg.decimals)
+    local shown = Cooldown.Format(remaining, cfg.decimals, cfg.secondsOnly)
     if shown ~= state.shown then
         state.shown = shown
         state.text:SetText(shown)
@@ -227,6 +242,43 @@ end
 
 -- Blizzard's countdown ------------------------------------------------------------------------------
 
+local function rounding(name)
+    local modes = Enum and Enum.NumericRuleFormatRounding
+    return modes and modes[name] or nil
+end
+
+--- A rule formatter for Blizzard's countdown when the times are secret (the game formats them):
+--- tenths below `decimals` seconds, then whole seconds rounded up, with no minutes or hours. Nil
+--- when the client has no rule formatters.
+---@param decimals number?
+---@return table?
+function Cooldown.SecondsFormatter(decimals)
+    if not (C_StringUtil and C_StringUtil.CreateNumericRuleFormatter) then
+        return nil
+    end
+    local ok, formatter = pcall(C_StringUtil.CreateNumericRuleFormatter)
+    if not ok or not formatter then
+        return nil
+    end
+    local points = {}
+    if decimals and decimals > 0 then
+        points[1] = { threshold = 0, format = "%.1f", step = 0.1, rounding = rounding("Down") }
+    end
+    points[#points + 1] =
+        { threshold = decimals and decimals > 0 and decimals or 0, format = "%d", step = 1, rounding = rounding("Up") }
+    if not pcall(formatter.SetBreakpoints, formatter, points) then
+        return nil
+    end
+    return formatter
+end
+
+-- Hands Blizzard's countdown our seconds-only formatter, or gives it back the one it had.
+local function setFormatter(cooldown, formatter)
+    if cooldown.SetCountdownFormatter then
+        pcall(cooldown.SetCountdownFormatter, cooldown, formatter)
+    end
+end
+
 local function call(object, method, ...)
     local fn = object[method]
     if fn then
@@ -239,6 +291,8 @@ local function snapshot(cooldown)
     local original = {}
     local ok, minimum = pcall(call, cooldown, "GetMinimumCountdownDuration")
     original.minimum = ok and not issecret(minimum) and minimum or 0
+    local hasFormatter, formatter = pcall(call, cooldown, "GetCountdownFormatter")
+    original.formatter = hasFormatter and formatter or nil
     local text = call(cooldown, "GetCountdownFontString")
     if text then
         original.text = text
@@ -264,6 +318,7 @@ local function applyBlizzard(state, wanted)
         cooldown:SetHideCountdownNumbers(blizzardDefaultHidden())
         if state.styled then
             state.styled = false
+            setFormatter(cooldown, original.formatter)
             call(cooldown, "SetMinimumCountdownDuration", original.minimum)
             local text = original.text
             if text and original.font[1] then
@@ -278,6 +333,7 @@ local function applyBlizzard(state, wanted)
     end
     local cfg = Cooldown.cfg
     state.styled = true
+    setFormatter(cooldown, cfg.formatter or original.formatter)
     -- In milliseconds, on the whole duration: the game hides the global cooldown too.
     call(cooldown, "SetMinimumCountdownDuration", math.floor(cfg.minDuration * 1000 + 0.5))
     if original.text then

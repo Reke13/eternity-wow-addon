@@ -936,6 +936,19 @@ ns.OptionsSchema = {
                     },
                 },
                 {
+                    id = "secondsOnly",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Always in seconds",
+                        esES = "Siempre en segundos",
+                    },
+                    description = {
+                        enUS = "Shows 90 instead of 2m, and 125 instead of 3m. Off: minutes from a minute, then hours.",
+                        esES = "Muestra 90 en vez de 2m, y 125 en vez de 3m. Desactivado: minutos desde un minuto, luego horas.",
+                    },
+                },
+                {
                     id = "size",
                     type = "range",
                     default = 16,

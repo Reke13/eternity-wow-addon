@@ -2,6 +2,11 @@
 
 What changed in each release of the Eternity suite, newest first. Every addon shares the release's version.
 
+## Unreleased
+
+### Changed
+- Action Bars: cooldown numbers read in plain seconds by default (90, 125) instead of minutes, also when the game draws a secret time in combat; tenths below the chosen seconds stay as they were. The option "Always in seconds" brings minutes back.
+
 ## 0.11.0 (2026-11-30)
 
 ### Added
