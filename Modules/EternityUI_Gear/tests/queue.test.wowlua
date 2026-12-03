@@ -1,0 +1,244 @@
+-- The trinket queue: what it picks (pure), and the real thing against the emulator, in and out of
+-- combat. Every emulator test ends with nothing blocked and no Lua error.
+import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
+
+local NAME = "EternityUI_Gear"
+
+local function M(): any
+    return EternityUI:GetModule(NAME)
+end
+
+-- Cooldowns by item ID: { remaining, duration, startedAgo }.
+local function state(worn: any, carried: any, cds: any, extra: any?): any
+    local Items = M().Items
+    local s: any = {
+        worn = worn,
+        carried = carried,
+        taken = {},
+        cooldown = function(item)
+            local cd = cds[Items.ID(item)]
+            if not cd then
+                return 0, 0, nil
+            end
+            return cd[1], cd[2], cd[3]
+        end,
+        hasUse = function()
+            return true
+        end,
+        buffOn = function()
+            return false
+        end,
+    }
+    for k, v in pairs(extra or {}) do
+        s[k] = v
+    end
+    return s
+end
+
+local A, B, C = "3001", "3002", "3003"
+
+@test("a spent trinket gives way to the first ready one of the list")
+local function spent()
+    local Q = M().Queue
+    local list = { { item = A }, { item = B }, { item = C } }
+    -- A worn and spent; B spent too; C ready.
+    local pick = Q.Pick(list, state(A, { B, C }, { [3001] = { 100, 120, 20 }, [3002] = { 50, 120, 70 } }))
+    expect(pick).toBe(C)
+    -- B ready: it's higher.
+    expect(Q.Pick(list, state(A, { B, C }, { [3001] = { 100, 120, 20 } }))).toBe(B)
+end
+
+@test("a ready trinket stays, unless one above it has priority")
+local function ready()
+    local Q = M().Queue
+    local list = { { item = A }, { item = B } }
+    expect(Q.Pick(list, state(B, { A }, {}))).toBe(nil)
+    list[1].priority = true
+    expect(Q.Pick(list, state(B, { A }, {}))).toBe(A)
+    -- The one worn is first: nothing above it.
+    expect(Q.Pick({ { item = B }, { item = A, priority = true } }, state(B, { A }, {}))).toBe(nil)
+end
+
+@test("the 30 seconds a trinket gets when put on count as ready")
+local function lockout()
+    local Q = M().Queue
+    local list = { { item = A }, { item = B } }
+    expect(Q.Pick(list, state(A, { B }, { [3001] = { 25, 30, 5 } }))).toBe(nil)
+    expect(Q.Pick(list, state(A, { B }, { [3001] = { 25, 120, 95 } }))).toBe(B)
+end
+
+@test("keep, the wait after use and an active buff hold the trinket worn")
+local function holds()
+    local Q = M().Queue
+    local spentA = { [3001] = { 100, 120, 10 } }
+    expect(Q.Pick({ { item = A, keep = true }, { item = B } }, state(A, { B }, spentA))).toBe(nil)
+    expect(Q.Pick({ { item = A, delay = 20 }, { item = B } }, state(A, { B }, spentA))).toBe(nil)
+    expect(Q.Pick({ { item = A, delay = 5 }, { item = B } }, state(A, { B }, spentA))).toBe(B)
+    local buff = state(A, { B }, spentA, {
+        buffOn = function()
+            return true
+        end,
+    })
+    expect(Q.Pick({ { item = A }, { item = B } }, buff)).toBe(nil)
+end
+
+@test("a trinket you put on yourself stays while ready, and is replaced once spent")
+local function ownChoice()
+    local Q = M().Queue
+    local list = { { item = A }, { item = B } }
+    expect(Q.Pick(list, state(C, { A, B }, {}))).toBe(nil)
+    expect(Q.Pick(list, state(C, { A, B }, { [3003] = { 60, 120, 60 } }))).toBe(A)
+end
+
+@test("a trinket with no use effect gives way to a ready one above it")
+local function passive()
+    local Q = M().Queue
+    local s = state(B, { A }, {}, {
+        hasUse = function(item)
+            return item ~= B
+        end,
+    })
+    expect(Q.Pick({ { item = A }, { item = B } }, s)).toBe(A)
+end
+
+@test("an empty slot takes the first ready trinket; one already taken isn't used twice")
+local function empty()
+    local Q = M().Queue
+    local list = { { item = A }, { item = B } }
+    local s = state(nil, { A, B }, {})
+    s.taken[M().Items.Key(A)] = true
+    expect(Q.Pick(list, s)).toBe(B)
+    -- Only carried trinkets count.
+    expect(Q.Pick(list, state(nil, {}, {}))).toBe(nil)
+end
+
+-- The emulator ----------------------------------------------------------------------------------
+
+local function settle()
+    for _ = 1, 20 do
+        mock.advanceTime(0.25)
+    end
+end
+
+local function setup(): any
+    if InCombatLockdown() then
+        mock.player:leaveCombat()
+    end
+    local Data = M().Data
+    _G.EternityUIGearDB = nil
+    Data:Reset()
+    Data:Bind()
+    M().Swap.job, M().Swap.queued = nil, nil
+    mock.defineItem(3001, { name = "Earthstrike", equipLoc = "INVTYPE_TRINKET", quality = 4 })
+    mock.defineItem(3002, { name = "Kiss of the Spider", equipLoc = "INVTYPE_TRINKET", quality = 4 })
+    mock.player:equip(13, 3001)
+    mock.setBag(0, { slots = 16, items = { [1] = 3002 } })
+    local Items = M().Items
+    local q = M().Queue.Data()
+    q.on = true
+    q[13].on = true
+    q[13].items = {
+        { item = Items.FromLink(GetInventoryItemLink("player", 13)) },
+        { item = Items.FromLink(C_Container.GetContainerItemInfo(0, 1).hyperlink) },
+    }
+    M().Queue:Refresh()
+    return q
+end
+
+local function done()
+    M().Queue.Data().on = false
+    M().Queue:Refresh()
+    expect(#mock.refusals()).toBe(0)
+    expect(#mock.errors()).toBe(0)
+end
+
+@test("out of combat a spent trinket is swapped for the next ready one")
+local function swaps()
+    setup()
+    M().Queue:Check()
+    settle()
+    expect(GetInventoryItemID("player", 13)).toBe(3001)
+    mock.setItemCooldown(3001, 120, 100)
+    M().Queue:Check()
+    settle()
+    expect(GetInventoryItemID("player", 13)).toBe(3002)
+    done()
+end
+
+@test("in combat the queue waits, and swaps when the fight ends")
+local function waits()
+    setup()
+    mock.player:enterCombat()
+    mock.setItemCooldown(3001, 120, 100)
+    M().Queue:Check()
+    settle()
+    expect(GetInventoryItemID("player", 13)).toBe(3001)
+    expect(CursorHasItem()).toBe(false)
+    mock.player:leaveCombat()
+    settle()
+    expect(GetInventoryItemID("player", 13)).toBe(3002)
+    done()
+end
+
+@test("secret cooldowns leave the queue alone")
+local function secretCooldowns()
+    setup()
+    local CC: any = C_Container
+    local real = CC.GetItemCooldown
+    CC.GetItemCooldown = function(id)
+        local s, d, e = real(id)
+        return mock.secret(s), mock.secret(d), e
+    end
+    -- BAG_UPDATE_COOLDOWN already makes the queue look.
+    mock.setItemCooldown(3001, 120, 100)
+    M().Queue:Check()
+    settle()
+    expect(GetInventoryItemID("player", 13)).toBe(3001)
+    CC.GetItemCooldown = real
+    M().Queue:Check()
+    settle()
+    expect(GetInventoryItemID("player", 13)).toBe(3002)
+    done()
+end
+
+@test("a slot an automatic set holds is left to it")
+local function heldByRule()
+    setup()
+    local Data = M().Data
+    Data:Save("Mount", { [13] = M().Items.FromLink(GetInventoryItemLink("player", 13)) })
+    local Auto = M().Auto
+    Auto.active = { type = "mounted", set = "Mount", on = true }
+    mock.setItemCooldown(3001, 120, 100)
+    M().Queue:Check()
+    settle()
+    expect(GetInventoryItemID("player", 13)).toBe(3001)
+    Auto.active = nil
+    done()
+end
+
+@test("ItemRack's trinket queues come over up to its stop marker")
+local function import()
+    local Data = M().Data
+    _G.EternityUIGearDB = nil
+    Data:Reset()
+    Data:Bind()
+    local Q = M().Queue
+    local user = {
+        Queues = { [13] = { { id = "3001:0", priority = 1 }, { id = "3002" }, { id = 0 }, { id = "3003" } }, [14] = {} },
+        QueuesEnabled = { [13] = true },
+    }
+    expect(Q.Import(user, nil)).toBe(1)
+    local q = Q.Data()
+    expect(#q[13].items).toBe(2)
+    expect(q[13].items[1].priority).toBe(true)
+    expect(q[13].on).toBe(true)
+    expect(q.on).toBe(true)
+    -- Older ItemRack: plain IDs, options in ItemRackItems.
+    _G.EternityUIGearDB = nil
+    Data:Reset()
+    Data:Bind()
+    expect(Q.Import({ Queues = { [14] = { 3002, 0 } } }, { [3002] = { keep = 1, delay = 15 } })).toBe(1)
+    expect(Q.Data()[14].items[1].keep).toBe(true)
+    expect(Q.Data()[14].items[1].delay).toBe(15)
+end

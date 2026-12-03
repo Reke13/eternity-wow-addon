@@ -1,0 +1,342 @@
+-- Combat, against the emulator's own rules (no stand-ins): the lockdown, the game refusing gear
+-- swaps in a fight, secure key bindings, secret values and protected actions the client refuses
+-- (mock.refusals: what would be "Interface action blocked" in game). Every test ends out of combat
+-- with no refusal and no Lua error.
+import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
+
+local NAME = "EternityUI_Gear"
+
+local function M(): any
+    return EternityUI:GetModule(NAME)
+end
+
+local function fresh(): any
+    -- A test that failed halfway may have left the player in combat.
+    if InCombatLockdown() then
+        mock.player:leaveCombat()
+    end
+    local Data = M().Data
+    _G.EternityUIGearDB = nil
+    Data:Reset()
+    Data:Bind()
+    local Swap = M().Swap
+    Swap.job, Swap.queued = nil, nil
+    return Data
+end
+
+local function items()
+    mock.defineItem(1001, { name = "Old Helm", equipLoc = "INVTYPE_HEAD", quality = 2 })
+    mock.defineItem(1002, { name = "Tank Helm", equipLoc = "INVTYPE_HEAD", quality = 3 })
+    mock.defineItem(4001, { name = "Old Sword", equipLoc = "INVTYPE_WEAPON", quality = 2 })
+    mock.defineItem(4002, { name = "Tank Sword", equipLoc = "INVTYPE_WEAPON", quality = 3 })
+    mock.player:equip(1, 1001)
+    mock.player:equip(16, 4001)
+    mock.setBag(0, { slots = 16, items = { [1] = 1002, [2] = 4002 } })
+end
+
+local function worn(slot: number): number?
+    local id = GetInventoryItemID("player", slot)
+    return id
+end
+
+-- The game answers moves a round trip later; the swap's passes run on a timer.
+local function settle()
+    for _ = 1, 20 do
+        mock.advanceTime(0.25)
+    end
+end
+
+local function clean()
+    if InCombatLockdown() then
+        mock.player:leaveCombat()
+    end
+    settle()
+    expect(#mock.refusals()).toBe(0)
+    expect(#mock.errors()).toBe(0)
+end
+
+local function tankSet(Data: any)
+    local helm = C_Container.GetContainerItemInfo(0, 1).hyperlink
+    local sword = C_Container.GetContainerItemInfo(0, 2).hyperlink
+    local Items = M().Items
+    Data:Save("Tank", { [1] = Items.FromLink(helm), [16] = Items.FromLink(sword) })
+end
+
+@test("out of combat a set goes on through the game's own moves")
+local function outOfCombat()
+    local Data = fresh()
+    items()
+    tankSet(Data)
+    M():Equip("Tank")
+    settle()
+    expect(worn(1)).toBe(1002)
+    expect(worn(16)).toBe(4002)
+    expect(M():Current()).toBe("Tank")
+    clean()
+end
+
+@test("asked in combat, nothing moves until the fight ends, then the whole set goes on")
+local function askedInCombat()
+    local Data = fresh()
+    items()
+    tankSet(Data)
+    mock.player:enterCombat()
+    expect(M():EquipTarget("Tank", Data:Get("Tank").equip, "manual")).toBe("combat")
+    settle()
+    expect(worn(1)).toBe(1001)
+    expect(worn(16)).toBe(4001)
+    expect(CursorHasItem()).toBe(false)
+    expect(M().Swap.queued ~= nil).toBe(true)
+    mock.player:leaveCombat()
+    settle()
+    expect(M().Swap.queued).toBe(nil)
+    expect(worn(1)).toBe(1002)
+    expect(worn(16)).toBe(4002)
+    clean()
+end
+
+@test("only the latest request made in combat runs when it ends")
+local function latestWins()
+    local Data = fresh()
+    items()
+    tankSet(Data)
+    Data:Save("Old", { [1] = M().Items.FromLink(GetInventoryItemLink("player", 1)) })
+    mock.player:enterCombat()
+    M():Equip("Tank")
+    M():Equip("Old")
+    expect(M().Swap.queued.name).toBe("Old")
+    mock.player:leaveCombat()
+    settle()
+    expect(worn(1)).toBe(1001)
+    expect(worn(16)).toBe(4001)
+    clean()
+end
+
+@test("a fight starting halfway through a swap puts the rest off until it ends")
+local function combatMidSwap()
+    local Data = fresh()
+    items()
+    tankSet(Data)
+    M():Equip("Tank")
+    -- The first pass made its moves; the fight starts before the next one.
+    mock.player:enterCombat()
+    settle()
+    expect(M().Swap.job).toBe(nil)
+    expect(CursorHasItem()).toBe(false)
+    mock.player:leaveCombat()
+    settle()
+    expect(worn(1)).toBe(1002)
+    expect(worn(16)).toBe(4002)
+    clean()
+end
+
+-- The emulator doesn't run macro text (C_Macro.RunMacroText and /equipslot do nothing there), so
+-- the weapon swap the key's macro makes in combat can only be seen in game. Here: the key is a
+-- secure button bound with the right macro, pressing it in combat blocks nothing, and the set
+-- waits for the end of the fight.
+@test("a set's key in combat: a secure macro for the weapon, the rest after the fight")
+local function keyInCombat()
+    local Data = fresh()
+    items()
+    tankSet(Data)
+    Data:Get("Tank").key = "F7"
+    M():SetsChanged()
+    settle()
+    local button = M().Keys.buttons[1]
+    expect(GetBindingAction("F7", true)).toBe("CLICK " .. button:GetName() .. ":LeftButton")
+    expect(button:IsProtected()).toBe(true)
+    expect(button:GetAttribute("type")).toBe("macro")
+    local macro = button:GetAttribute("macrotext")
+    expect(macro:find("/stopmacro [nocombat]", 1, true)).toBe(1)
+    expect(macro:find("/equipslot 16 item:4002", 1, true) ~= nil).toBe(true)
+    -- The helm is armor: no /equipslot for it.
+    expect(macro:find("/equipslot 1 ", 1, true)).toBe(nil)
+    mock.player:enterCombat()
+    mock.pressKey("F7")
+    settle()
+    expect(#mock.refusals()).toBe(0)
+    expect(worn(1)).toBe(1001)
+    expect(M().Swap.queued ~= nil).toBe(true)
+    expect(M().Swap.queued.name).toBe("Tank")
+    mock.player:leaveCombat()
+    settle()
+    expect(worn(1)).toBe(1002)
+    expect(worn(16)).toBe(4002)
+    clean()
+end
+
+@test("out of combat a set's key puts the whole set on")
+local function keyOutOfCombat()
+    local Data = fresh()
+    items()
+    tankSet(Data)
+    Data:Get("Tank").key = "F7"
+    M():SetsChanged()
+    settle()
+    mock.pressKey("F7")
+    settle()
+    expect(worn(1)).toBe(1002)
+    expect(worn(16)).toBe(4002)
+    clean()
+end
+
+@test("keys changed in combat are bound when it ends, with nothing blocked")
+local function keysInCombat()
+    local Data = fresh()
+    items()
+    tankSet(Data)
+    mock.player:enterCombat()
+    Data:Get("Tank").key = "F8"
+    M():SetsChanged()
+    mock.pressKey("F8")
+    settle()
+    -- Not bound yet: nothing moved.
+    expect(worn(16)).toBe(4001)
+    expect(#mock.refusals()).toBe(0)
+    mock.player:leaveCombat()
+    settle()
+    mock.pressKey("F8")
+    settle()
+    expect(worn(16)).toBe(4002)
+    clean()
+end
+
+@test("turning the module off and on in combat blocks nothing")
+local function toggleInCombat()
+    local Data = fresh()
+    items()
+    tankSet(Data)
+    Data:Get("Tank").key = "F7"
+    M():SetsChanged()
+    settle()
+    mock.player:enterCombat()
+    EternityUI.store:SetModuleEnabled(NAME, false)
+    EternityUI.store:SetModuleEnabled(NAME, true)
+    expect(#mock.refusals()).toBe(0)
+    clean()
+end
+
+@test("automatic sets wait for the end of combat")
+local function autoInCombat()
+    local Data = fresh()
+    items()
+    tankSet(Data)
+    local Auto = M().Auto
+    Data:Char().events[1] = { type = "zone", set = "Tank", on = true, zones = { [GetRealZoneText()] = true } }
+    Auto.active, Auto.base = nil, nil
+    mock.player:enterCombat()
+    Auto:Check()
+    settle()
+    expect(worn(1)).toBe(1001)
+    mock.player:leaveCombat()
+    settle()
+    expect(worn(1)).toBe(1002)
+    -- The rule ends: what was worn before comes back.
+    Data:Char().events[1].zones = {}
+    Auto:Check()
+    settle()
+    expect(worn(1)).toBe(1001)
+    expect(worn(16)).toBe(4001)
+    Data:Char().events = {}
+    Auto.active, Auto.base = nil, nil
+    clean()
+end
+
+@test("the window, the set bar and the bank buttons work in combat without blocking anything")
+local function uiInCombat()
+    local Data = fresh()
+    items()
+    tankSet(Data)
+    EternityUI.store:Set(NAME, "bar.show", true)
+    mock.player:enterCombat()
+    M():OpenSet("Tank")
+    local w = M().window
+    expect(w.frame:IsShown()).toBe(true)
+    -- No key capture in combat.
+    w:StartKeyCapture()
+    expect(w.capturing == true).toBe(false)
+    -- The bar's buttons are plain ones: a click asks for the set, which waits.
+    mock.click(_G.EternityUIGearBar.buttons[1])
+    expect(M().Swap.queued ~= nil).toBe(true)
+    local moved = M().Bank.Move("Tank", "to")
+    expect(moved).toBe(0)
+    w.frame:Hide()
+    EternityUI.store:Set(NAME, "bar.show", false)
+    clean()
+end
+
+@test("secret gear links stop a swap without errors until they can be read")
+local function secretLinks()
+    local Data = fresh()
+    items()
+    tankSet(Data)
+    local real = _G.GetInventoryItemLink
+    _G.GetInventoryItemLink = function(unit, slot)
+        return mock.secret(real(unit, slot))
+    end
+    M():Equip("Tank")
+    settle()
+    expect(worn(1)).toBe(1001)
+    expect(M():Current()).toBe(nil)
+    _G.GetInventoryItemLink = real
+    settle()
+    expect(worn(1)).toBe(1002)
+    clean()
+end
+
+@test("the set column beside a protected character frame changes in combat without blocking anything")
+local function stripInCombat()
+    local Data = fresh()
+    items()
+    tankSet(Data)
+    local paperDoll, character = _G.PaperDollFrame, _G.CharacterFrame
+    expect(paperDoll ~= nil and character ~= nil).toBe(true)
+    mock.protect(paperDoll, true)
+    mock.protect(character, true)
+    EternityUI.store:Set(NAME, "character.strip", true)
+    M().Strip:Refresh()
+    mock.player:enterCombat()
+    Data:Save("Second", { [1] = "1001" })
+    M():SetsChanged()
+    EternityUI.store:Set(NAME, "character.size", 40)
+    EternityUI.store:Set(NAME, "character.strip", false)
+    EternityUI.store:Set(NAME, "character.strip", true)
+    settle()
+    expect(_G.EternityUIGearStrip ~= nil).toBe(true)
+    expect(_G.EternityUIGearStrip:IsProtected()).toBe(false)
+    mock.protect(paperDoll, false)
+    mock.protect(character, false)
+    clean()
+end
+
+@test("what the game won't take is reported as refused instead of the set looking whole")
+local function refused()
+    local Data = fresh()
+    items()
+    mock.defineItem(4003, { name = "Shield", equipLoc = "INVTYPE_SHIELD", quality = 2 })
+    mock.setBag(0, { slots = 16, items = { [1] = 1002, [3] = 4003 } })
+    local shield = M().Items.FromLink(C_Container.GetContainerItemInfo(0, 3).hyperlink)
+    local helm = M().Items.FromLink(C_Container.GetContainerItemInfo(0, 1).hyperlink)
+    -- A shield saved in the main hand (a broken set): the game refuses it.
+    Data:Save("Broken", { [1] = helm, [16] = shield })
+    local done: any = nil
+    local old = M().Swap.onDone
+    M().Swap.onDone = function(job)
+        done = job
+        old(job)
+    end
+    M():Equip("Broken")
+    for _ = 1, 40 do
+        mock.advanceTime(0.25)
+    end
+    M().Swap.onDone = old
+    expect(done ~= nil).toBe(true)
+    expect(done.done).toBe(false)
+    expect(worn(1)).toBe(1002)
+    expect(worn(16)).toBe(4001)
+    expect(done.missing[1].slot).toBe(16)
+    expect(done.missing[1].where).toBe("refused")
+    expect(CursorHasItem()).toBe(false)
+    clean()
+end

@@ -1,0 +1,98 @@
+-- Equipment sets in a disc: one set as a secure "equipmentset" action, and "all my sets" expanding
+-- in place, from Blizzard's equipment manager (a stand-in C_EquipmentSet, or the emulator's own sets
+-- from mock.setEquipmentSets), and a ring used in combat.
+import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
+
+local function module(): any
+    return EternityUI:GetModule("EternityUI_Discs")
+end
+
+local SETS: any = { [7] = { "Tank", 134950 }, [3] = { "Dps", 132627 } }
+
+local function withSets(fn: any)
+    local saved: any = {}
+    local function set(key: string, value: any)
+        saved[key] = C_EquipmentSet[key] or false
+        C_EquipmentSet[key] = value
+    end
+    set("GetEquipmentSetIDs", function()
+        return { 7, 3 }
+    end)
+    set("GetEquipmentSetInfo", function(id)
+        local s = SETS[id]
+        return s and s[1], s and s[2]
+    end)
+    set("GetEquipmentSetID", function(name)
+        for id, s in pairs(SETS) do
+            if s[1] == name then
+                return id
+            end
+        end
+        return nil
+    end)
+    fn()
+    for key, value in pairs(saved) do
+        C_EquipmentSet[key] = value or nil
+    end
+end
+
+@test("an equipment set slot puts the set on through the secure action")
+local function one()
+    withSets(function()
+        local node: any = module().Resolve.Node({ kind = "equipmentset", set = "Tank" })
+        expect(node.label).toBe("Tank")
+        expect(node.icon).toBe(134950)
+        expect(node.attrs.type).toBe("equipmentset")
+        expect(node.attrs.equipmentset).toBe("Tank")
+        expect(node.missing).toBe(false)
+        local gone: any = module().Resolve.Node({ kind = "equipmentset", set = "Deleted" })
+        expect(gone.missing).toBe(true)
+    end)
+end
+
+@test("all my sets expand in place, sorted by name")
+local function all()
+    withSets(function()
+        local disc: any = module().Resolve.Disc({ id = 999, name = "Gear", slots = { { kind = "equipmentsets" } } })
+        expect(#disc.children).toBe(2)
+        expect(disc.children[1].label).toBe("Dps")
+        expect(disc.children[2].label).toBe("Tank")
+    end)
+end
+
+@test("the store keeps equipment set slots")
+local function store()
+    expect(module().Store.KINDS.equipmentset).toBe(true)
+    expect(module().Store.KINDS.equipmentsets).toBe(true)
+end
+
+@test("a ring with an equipment set: the slot's secure action, and using it in combat blocks nothing")
+local function ringInCombat()
+    mock.setEquipmentSets({ { name = "Tank", icon = 134950, items = { [1] = 1001 } } })
+    EternityUI.store:SetModuleEnabled("EternityUI_Discs", true)
+    local S = module().Store
+    local disc = S:Create("Gear")
+    S:AddSlot(disc.id, { kind = "equipmentset", set = "Tank" })
+    S:AddSlot(disc.id, { kind = "equipmentsets" })
+    S:SetKey(disc.id, "CTRL-F11")
+    local Ring = module().Ring
+    Ring:Build()
+    local ring
+    for _, r in ipairs(Ring.rings) do
+        if r:GetAttribute("count") == 2 then
+            ring = r
+        end
+    end
+    expect(ring ~= nil).toBe(true)
+    expect(ring.slices[1]:GetAttribute("type")).toBe("equipmentset")
+    expect(ring.slices[1]:GetAttribute("equipmentset")).toBe("Tank")
+    expect(ring.slices[2]:GetAttribute("equipmentset")).toBe("Tank")
+    mock.player:enterCombat()
+    Ring:Open(Ring.openers[1]:GetAttribute("ring"))
+    ring.slices[1]:Click("LeftButton", false)
+    mock.player:leaveCombat()
+    expect(#mock.refusals()).toBe(0)
+    expect(#mock.errors()).toBe(0)
+    S:Delete(disc.id)
+end

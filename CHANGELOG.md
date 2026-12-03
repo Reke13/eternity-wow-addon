@@ -10,6 +10,12 @@ What changed in each release of the Eternity suite, newest first. Every addon sh
 - Professions: Shift+click on a recipe, the item it makes, a reagent, the queue or the shopping list links it in chat or searches it at the auction house, as in the game's own window.
 - Auras: the time left can go inside each icon (center, top, bottom, a corner, or above or below it), with offsets, font, outline and a size that follows the icon's; it changes color as it runs out and shows tenths under the seconds you choose. Blizzard's own countdown on the shadow stays hidden, so two numbers never overlap. Per frame.
 - Auras: a warning before an aura ends, to see when to refresh a debuff or a buff: under the seconds you choose (per frame, and per spell in the Spells tab) the number turns the warning's color and, out of combat, the icon gets a border or a glow that can pulse (while the game keeps auras secret, in combat, only the number warns). An optional sound plays when one crosses the mark, only out of combat (in combat the game hides how long auras have left).
+- Gear: a new addon for equipment sets, based on ItemRack: save what you wear (all or some slots), put a set on with a click, a key, `/gear` or by itself (mounted, swimming, a zone, a buff, a specialization), and take it off to get back what you wore. In combat a set's key swaps its weapons at once and the rest goes on when the fight ends.
+- Gear: it brings over ItemRack's sets and events, says what a set is missing and where it is (your bank, another character), moves a set to or from the bank, shows an alert when a set goes on, and puts your sets beside the character frame and on a bar of their own.
+- Gear: an optional button of its own on the minimap, apart from Eternity's, with the set you wear and a list of sets; its place on the edge is set by dragging it or in the options.
+- Gear: a trinket queue per trinket slot: when the one you wear is spent, the next ready one goes on as soon as you're out of combat, with priority, keep and a wait after use per trinket.
+- Gear: automatic sets for a stance or form, the helm and cloak shown or hidden per set, sets hidden from the menus, and the sets an item is in on its tooltip.
+- Discs: equipment sets as slots, one set or all of them (from Blizzard's equipment manager, where Gear saves its sets too).
 
 ### Changed
 - Auras: the time left reads in plain seconds by default (90, 125) instead of minutes; tenths below the chosen seconds stay as they were. An option per frame, "Always in seconds", brings minutes back.

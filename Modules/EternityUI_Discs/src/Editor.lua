@@ -1,6 +1,7 @@
 -- The Discs tab of the options page: pick a disc, rename it, give it a key on this character, and
 -- add, sort, rename or remove its slots. Slots come from the cursor (drag and drop), from a search
--- by name or ID, or from the special ones (hearthstone, professions, macro text, another disc).
+-- by name or ID, or from the special ones (hearthstone, professions, macro text, equipment sets,
+-- another disc).
 
 ---@type string, EternityUIDiscsNamespace
 local _, ns = ...
@@ -385,8 +386,10 @@ local function buildAddCard(view)
                 view.textRow:Show()
                 view:Relayout()
                 view.text:SetFocus()
-            elseif value == "hearthstone" or value == "professions" then
+            elseif value == "hearthstone" or value == "professions" or value == "equipmentsets" then
                 addSlot(view, { kind = value })
+            elseif type(value) == "string" and value:sub(1, 4) == "set:" then
+                addSlot(view, { kind = "equipmentset", set = value:sub(5) })
             elseif type(value) == "number" then
                 addSlot(view, { kind = "disc", disc = value })
             end
@@ -501,7 +504,12 @@ function Editor.Build(parent, setHeight)
             { value = "hearthstone", text = L.HEARTHSTONE },
             { value = "professions", text = L.PROFESSIONS },
             { value = "text", text = L.MACROTEXT },
+            { value = "equipmentsets", text = L.EQUIPMENT_SETS },
         }
+        -- Each set of Blizzard's equipment manager (Eternity Gear saves its sets there too).
+        for _, slot in ipairs(Resolve.EquipmentSets()) do
+            special[#special + 1] = { value = "set:" .. slot.set, text = L.KIND_equipmentset .. ": " .. slot.set }
+        end
         for _, d in ipairs(discs) do
             if not Store:Reaches(d.id, disc.id) then
                 special[#special + 1] = { value = d.id, text = L.KIND_disc .. ": " .. d.name }
