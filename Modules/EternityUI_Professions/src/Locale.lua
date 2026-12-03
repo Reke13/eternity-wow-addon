@@ -9,6 +9,7 @@
 ---@field Queue table the crafting queue (Queue.lua)
 ---@field Window EternityUIProfessionsWindow the professions window (Ui.lua)
 ---@field QueueWindow EternityUIProfessionsQueueWindow the queue window (QueueUi.lua)
+---@field ModifiedClick fun(...: string?): boolean a modified click on links, as Blizzard's (Ui.lua)
 ---@field Module table
 ---@field DIFFICULTY_COLORS table<string, number[]>
 ---@field ClassName fun(classID: integer): string

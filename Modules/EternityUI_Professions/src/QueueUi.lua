@@ -202,6 +202,13 @@ function QueueWindow:Row(index)
     row:SetScript("OnLeave", function()
         GameTooltip:Hide()
     end)
+    row:SetScript("OnMouseUp", function(frame, mouse)
+        -- Shift+click: the recipe's link, as in the recipe list.
+        local recipe = mouse == "LeftButton" and frame.entry and Data:Recipe(frame.entry.recipe)
+        if recipe then
+            ns.ModifiedClick(Data.RecipeLink(recipe), Data.ItemLink(recipe.item))
+        end
+    end)
     self.rows[index] = row
     return row
 end
@@ -239,6 +246,12 @@ function QueueWindow:ShoppingRow(index)
     end)
     row:SetScript("OnLeave", function()
         GameTooltip:Hide()
+    end)
+    row:SetScript("OnClick", function(frame)
+        -- Shift+click: the reagent's link (in chat, or searched at the auction house).
+        if frame.item then
+            ns.ModifiedClick(Data.ItemLink(frame.item))
+        end
     end)
     self.shoppingRows[index] = row
     return row

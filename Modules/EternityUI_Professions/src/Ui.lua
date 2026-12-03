@@ -97,6 +97,25 @@ local function showItemBeside(itemID)
     end
 end
 
+--- A modified click on a link does what it does in Blizzard's windows (HandleModifiedItemClick):
+--- Shift puts it in the open chat or macro box, or searches it at the auction house (and in what
+--- other addons hook there); Ctrl previews it. Whether something took it.
+---@param ... string? the links to try, in order: the first one taken wins
+---@return boolean
+local function modifiedClick(...)
+    if not IsModifiedClick() or not HandleModifiedItemClick then
+        return false
+    end
+    for index = 1, select("#", ...) do
+        local link = select(index, ...)
+        if link and HandleModifiedItemClick(link) then
+            return true
+        end
+    end
+    return false
+end
+ns.ModifiedClick = modifiedClick
+
 ---@class EternityUIProfessionsWindow
 ---@field module table
 ---@field frame table
@@ -599,18 +618,34 @@ function Window:OnRowClick(row, mouse)
         }, 220)
         return
     end
-    if IsShiftKeyDown() and ChatEdit_InsertLink then
-        local link = recipe.link
-        if recipe.item then
-            local _, itemLink = (_G.GetItemInfo or C_Item.GetItemInfo)(recipe.item)
-            link = itemLink or link
-        end
-        if link and ChatEdit_InsertLink(link) then
-            return
-        end
+    -- As Blizzard's recipe list: the recipe's link (in chat), else the item it makes, which is
+    -- what the auction house searches and Ctrl previews. Then Shift tracks the recipe.
+    if modifiedClick(Data.RecipeLink(recipe), Data.ItemLink(recipe.item)) then
+        return
+    end
+    if IsModifiedClick("RECIPEWATCHTOGGLE") and self:ToggleTracked(recipe) then
+        return
     end
     self.selected = recipe.id
     self:Refresh()
+end
+
+--- Tracks a recipe of the open profession in the objective tracker, or stops tracking it, as a
+--- Shift+click in Blizzard's recipe list does. Whether it could.
+---@param recipe EternityUIProfessionsRecipe
+---@return boolean
+function Window:ToggleTracked(recipe)
+    local TS = Data.TS
+    if not (TS.IsRecipeTracked and TS.SetRecipeTracked) or not self.module:IsRecipeOpen(recipe.id) then
+        return false
+    end
+    local recrafting = false
+    local tracked = TS.IsRecipeTracked(recipe.id, recrafting)
+    if issecretvalue and issecretvalue(tracked) then
+        return false
+    end
+    TS.SetRecipeTracked(recipe.id, not tracked, recrafting)
+    return true
 end
 
 function Window:BuildDetail(body)
@@ -635,6 +670,13 @@ function Window:BuildDetail(body)
         end
     end)
     icon:SetScript("OnLeave", hideTooltip)
+    icon:SetScript("OnClick", function()
+        -- As Blizzard's output icon: the made item's link.
+        local recipe = self:SelectedRecipe()
+        if recipe then
+            modifiedClick(Data.OutputLink(recipe, self.module:IsRecipeOpen(recipe.id)))
+        end
+    end)
     self.outputIcon = icon
 
     self.title = Widgets.Text(pane, 16, "text")
@@ -776,16 +818,17 @@ function Window:ReagentRow(index)
     end)
     row:SetScript("OnLeave", hideTooltip)
     row:SetScript("OnClick", function(button)
-        -- A click on a reagent looks for the recipes that use it.
-        local name = button.item and Data.ItemName(button.item)
-        if name and not IsShiftKeyDown() then
+        if not button.item or modifiedClick(Data.ItemLink(button.item)) then
+            return
+        end
+        -- A click on a reagent looks for the recipes that use it (Blizzard's does on a Shift+click
+        -- that nothing took).
+        local name = Data.ItemName(button.item)
+        if name then
             local filters = self.module:FilterState()
             filters.search, filters.searchReagents = name, true
             self.search:SetText(name)
             self:Refresh()
-        elseif name and ChatEdit_InsertLink then
-            local _, link = (_G.GetItemInfo or C_Item.GetItemInfo)(button.item)
-            ChatEdit_InsertLink(link)
         end
     end)
     self.reagentRows[index] = row

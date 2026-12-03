@@ -1,0 +1,237 @@
+-- Shift+click on recipes, the made item and reagents does what it does in Blizzard's profession
+-- window: the link goes to the open chat box, or the item is searched at the auction house; with
+-- nothing to take it, a recipe is tracked and a reagent searched in the list. Also in combat.
+import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
+
+local NAME = "EternityUI_Professions"
+local RECIPE_LINK = "|cffffd000|Henchant:2663|h[Blacksmithing: Copper Bracers]|h|r"
+
+local function module(): any
+    return EternityUI:GetModule(NAME)
+end
+
+local tracked: any = {}
+
+-- A stand-in C_TradeSkillUI with one profession and one recipe; returns a function that puts the
+-- client's functions back.
+local function openBlacksmithing(recipeLink: any)
+    mock.defineItem(2853, { name = "Copper Bracers", quality = 1 })
+    mock.defineItem(2840, { name = "Copper Bar", quality = 1 })
+    local TS = module().Data.TS
+    local saved = {}
+    local function set(key: string, fn: any)
+        saved[key] = TS[key] or false
+        TS[key] = fn
+    end
+    set("IsTradeSkillReady", function() return true end)
+    set("IsTradeSkillLinked", function() return false end)
+    set("IsTradeSkillGuild", function() return false end)
+    set("IsNPCCrafting", function() return false end)
+    set("GetBaseProfessionInfo", function()
+        return { professionID = 164, professionName = "Blacksmithing", skillLevel = 75, maxSkillLevel = 150 }
+    end)
+    set("GetChildProfessionInfo", function() return { professionID = 0, skillLevel = 0, maxSkillLevel = 0 } end)
+    set("GetAllRecipeIDs", function() return { 2663 } end)
+    set("GetRecipeInfo", function(id)
+        return { recipeID = id, name = "Copper Bracers", categoryID = 2, relativeDifficulty = 0, learned = true, icon = 134400 }
+    end)
+    set("GetRecipeSchematic", function(id)
+        local slot = { reagents = { { itemID = 2840 } }, quantityRequired = 2, required = true, reagentType = Enum.CraftingReagentType and Enum.CraftingReagentType.Basic }
+        return { recipeID = id, outputItemID = 2853, quantityMin = 1, quantityMax = 1, reagentSlotSchematics = { slot } }
+    end)
+    set("GetCategoryInfo", function() return { name = "Armor", uiOrder = 1 } end)
+    set("GetRecipeRequirements", function() return {} end)
+    set("GetRecipeCooldown", function() return nil end)
+    set("GetCraftableCount", function() return 0 end)
+    set("GetRecipeLink", function() return recipeLink end)
+    set("GetRecipeOutputItemData", function() return { icon = 134400, itemID = 2853 } end)
+    tracked = {}
+    set("IsRecipeTracked", function(id) return tracked[id] == true end)
+    set("SetRecipeTracked", function(id, on) tracked[id] = on end)
+    module():OnTradeSkillShow()
+    local window = module().window
+    window.selected = 2663
+    window:Refresh()
+    return function()
+        module():OnTradeSkillClose()
+        for key, fn in pairs(saved) do
+            TS[key] = fn or nil
+        end
+    end
+end
+
+local function recipeRow(window: any): any
+    for _, row in ipairs(window.rows) do
+        if row:IsShown() and row.data and row.data.kind == "recipe" then
+            return row
+        end
+    end
+    return nil
+end
+
+-- frame:Click, not mock.click: the emulator's click takes the focus from the chat box (and so
+-- closes it), which a click on a button doesn't do in the client.
+local function shiftClick(frame: any)
+    mock.setModifiers({ shift = true })
+    frame:Click("LeftButton")
+    mock.setModifiers({})
+end
+
+local function plainClick(frame: any)
+    mock.setModifiers({})
+    frame:Click("LeftButton")
+end
+
+local function chatBox(): any
+    ChatFrameUtil.OpenChat("")
+    local box = ChatFrameUtil.GetActiveWindow()
+    box:SetText("")
+    return box
+end
+
+local function closeChat(box: any)
+    box:SetText("")
+    ChatFrameUtil.DeactivateChat(box)
+end
+
+-- Blizzard's ChatFrameUtil.InsertLink searches at the auction house while its frame is shown; the
+-- emulator hasn't opened one, so a stand-in records the search.
+local function auctionHouse(): any
+    local house: any = { searched = nil }
+    function house:IsVisible()
+        return true
+    end
+    function house:SetSearchText(text)
+        house.searched = text
+        return true
+    end
+    local saved = _G.AuctionHouseFrame
+    _G.AuctionHouseFrame = house
+    house.restore = function()
+        _G.AuctionHouseFrame = saved
+    end
+    return house
+end
+
+@test("Shift+click with the chat box open links the recipe, the made item and the reagent")
+local function chat()
+    local restore = openBlacksmithing(RECIPE_LINK)
+    local window = module().window
+    local box = chatBox()
+    shiftClick(recipeRow(window))
+    expect(box:GetText()).toBe(RECIPE_LINK)
+    box:SetText("")
+    shiftClick(window.outputIcon)
+    expect(box:GetText():find("Copper Bracers", 1, true) ~= nil).toBe(true)
+    expect(box:GetText():find("item:2853", 1, true) ~= nil).toBe(true)
+    box:SetText("")
+    shiftClick(window.reagentRows[1])
+    expect(box:GetText():find("item:2840", 1, true) ~= nil).toBe(true)
+    -- A plain click doesn't link: it selects, and a reagent searches the recipes using it.
+    box:SetText("")
+    plainClick(window.reagentRows[1])
+    expect(box:GetText()).toBe("")
+    expect(module():FilterState().search).toBe("Copper Bar")
+    module():FilterState().search, module():FilterState().searchReagents = nil, nil
+    window.search:SetText("")
+    closeChat(box)
+    expect(tracked[2663] == nil).toBe(true)
+    restore()
+end
+
+@test("Shift+click at the auction house searches the item, of a recipe too")
+local function auction()
+    local restore = openBlacksmithing(RECIPE_LINK)
+    local window = module().window
+    local house = auctionHouse()
+    -- The recipe's link isn't an item: the item it makes is searched instead.
+    shiftClick(recipeRow(window))
+    expect(house.searched).toBe("Copper Bracers")
+    house.searched = nil
+    shiftClick(window.outputIcon)
+    expect(house.searched).toBe("Copper Bracers")
+    shiftClick(window.reagentRows[1])
+    expect(house.searched).toBe("Copper Bar")
+    -- The queue: its entries and its shopping list.
+    module():ClearQueue()
+    module():Enqueue(module().Data:Recipe(2663), 1)
+    local queue = module().queueWindow
+    queue:Refresh()
+    house.searched = nil
+    mock.setModifiers({ shift = true })
+    queue.rows[1]:GetScript("OnMouseUp")(queue.rows[1], "LeftButton")
+    mock.setModifiers({})
+    expect(house.searched).toBe("Copper Bracers")
+    queue.showShopping = true
+    queue:Refresh()
+    local shopping: any = nil
+    for _, row in ipairs(queue.shoppingRows) do
+        if row:IsShown() and row.item == 2840 then
+            shopping = row
+        end
+    end
+    expect(shopping ~= nil).toBe(true)
+    house.searched = nil
+    shiftClick(shopping)
+    expect(house.searched).toBe("Copper Bar")
+    queue.showShopping = false
+    module():ClearQueue()
+    house.restore()
+    restore()
+end
+
+@test("with nothing to take the link, Shift+click tracks the recipe, as Blizzard's list")
+local function track()
+    local restore = openBlacksmithing(RECIPE_LINK)
+    local window = module().window
+    window.selected = nil
+    shiftClick(recipeRow(window))
+    expect(tracked[2663]).toBe(true)
+    expect(window.selected == nil).toBe(true)
+    shiftClick(recipeRow(window))
+    expect(tracked[2663]).toBe(false)
+    -- A reagent searches the recipes that use it.
+    shiftClick(window.reagentRows[1])
+    expect(module():FilterState().search).toBe("Copper Bar")
+    module():FilterState().search, module():FilterState().searchReagents = nil, nil
+    window.search:SetText("")
+    restore()
+end
+
+@test("in combat, Shift+click still links and searches, with nothing refused")
+local function combat()
+    local restore = openBlacksmithing(RECIPE_LINK)
+    local window = module().window
+    mock.player:enterCombat()
+    local box = chatBox()
+    shiftClick(recipeRow(window))
+    expect(box:GetText()).toBe(RECIPE_LINK)
+    box:SetText("")
+    shiftClick(window.reagentRows[1])
+    expect(box:GetText():find("item:2840", 1, true) ~= nil).toBe(true)
+    closeChat(box)
+    local house = auctionHouse()
+    shiftClick(window.outputIcon)
+    expect(house.searched).toBe("Copper Bracers")
+    house.restore()
+    mock.player:leaveCombat()
+    expect(#mock.refusals()).toBe(0)
+    expect(#mock.errors()).toBe(0)
+    restore()
+end
+
+@test("a secret recipe link is never passed on: the made item's link goes instead")
+local function secretLink()
+    local restore = openBlacksmithing(mock.secret(RECIPE_LINK))
+    local window = module().window
+    local recipe = module().Data:Recipe(2663)
+    expect(module().Data.RecipeLink(recipe) == nil or not issecretvalue(module().Data.RecipeLink(recipe))).toBe(true)
+    local box = chatBox()
+    shiftClick(recipeRow(window))
+    expect(issecretvalue(box:GetText())).toBe(false)
+    expect(box:GetText():find("item:2853", 1, true) ~= nil or box:GetText():find("Copper Bracers", 1, true) ~= nil).toBe(true)
+    closeChat(box)
+    expect(#mock.errors()).toBe(0)
+    restore()
+end

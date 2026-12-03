@@ -730,6 +730,59 @@ function Data.ItemName(itemID)
     return entry and entry.name
 end
 
+-- Links --------------------------------------------------------------------------------------
+-- What a Shift+click hands to Blizzard's HandleModifiedItemClick, as its profession window does.
+
+--- A link we can pass on: a plain, non-empty string (never a secret one).
+local function plainLink(value)
+    if type(value) == "string" and not secret(value) and value ~= "" then
+        return value
+    end
+    return nil
+end
+
+--- An item's link, as Blizzard's ItemUtil.GetItemHyperlink reads it; nil until the client has it.
+---@param itemID integer?
+---@return string?
+function Data.ItemLink(itemID)
+    if not itemID then
+        return nil
+    end
+    local getInfo = (C_Item and C_Item.GetItemInfo) or _G.GetItemInfo
+    if not getInfo then
+        return nil
+    end
+    local _, link = getInfo(itemID)
+    return plainLink(link)
+end
+
+--- The recipe's own link, the one Blizzard's recipe list puts in chat (C_TradeSkillUI.GetRecipeLink).
+---@param recipe EternityUIProfessionsRecipe
+---@return string?
+function Data.RecipeLink(recipe)
+    local link = TS.GetRecipeLink and plainLink(TS.GetRecipeLink(recipe.id))
+    if not link and C_Spell and C_Spell.GetSpellLink then
+        link = plainLink(C_Spell.GetSpellLink(recipe.id))
+    end
+    return link or plainLink(recipe.link)
+end
+
+--- The link of what a recipe makes, as Blizzard's output icon gives it: the client's while its
+--- profession is open (live), else the made item's; a recipe that makes no item gives its own.
+---@param recipe EternityUIProfessionsRecipe
+---@param live boolean? the recipe's profession is the open one
+---@return string?
+function Data.OutputLink(recipe, live)
+    if live and TS.GetRecipeOutputItemData then
+        local output = TS.GetRecipeOutputItemData(recipe.id)
+        local link = output and plainLink(output.hyperlink)
+        if link then
+            return link
+        end
+    end
+    return Data.ItemLink(recipe.item) or (not recipe.item and Data.RecipeLink(recipe)) or nil
+end
+
 --- Forgets the session's item details (tests).
 function Data.ResetItems()
     details, asked = {}, {}
