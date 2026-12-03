@@ -202,14 +202,16 @@ end
 -- Countdown --------------------------------------------------------------------------------------
 
 --- The text of a countdown: seconds under a minute, minutes and seconds over it ("" once over).
+--- With `secondsOnly`, whole seconds all the way up ("90", "125").
 ---@param left number seconds
+---@param secondsOnly boolean?
 ---@return string
-function Display.FormatLeft(left)
+function Display.FormatLeft(left, secondsOnly)
     if left <= 0 then
         return ""
     end
     local seconds = math.ceil(left)
-    if seconds >= 60 then
+    if seconds >= 60 and not secondsOnly then
         return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
     end
     return tostring(seconds)
@@ -241,10 +243,11 @@ end
 
 local function updateCountdowns()
     local now = GetTime()
+    local secondsOnly = opt("countdown.secondsOnly") and true or false
     local running = false
     for _, icon in ipairs(Display.icons) do
         if icon:IsShown() and icon.ends then
-            local text = Display.FormatLeft(icon.ends - now)
+            local text = Display.FormatLeft(icon.ends - now, secondsOnly)
             setCountdown(icon, text)
             running = running or text ~= ""
         else

@@ -9,6 +9,7 @@ What changed in each release of the Eternity suite, newest first. Every addon sh
 ### Fixed
 - Unit frames: entering a battleground (Alterac Valley...) still failed with "calling 'SetSize' on bad self" on the raid frames. The game locks the aura icons to addons while auras are secret without marking them forbidden; Eternity now leaves them alone until auras can be read again and gives them its look then (the dispel highlight too).
 - Bugs: the chat notice names the addon each error came from, and errors that come close together are said in one line counted by addon ("3 errors from WeakAuras, 1 from EternityUI_Bags") instead of being left out.
+- Alerts: the countdown inside an icon reads in plain seconds by default (90, 125) instead of 1:30 or 2:05. The option "Always in seconds" under the countdown brings minutes back.
 
 ## 0.11.0 (2026-11-30)
 

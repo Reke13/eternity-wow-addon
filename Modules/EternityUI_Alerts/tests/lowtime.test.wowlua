@@ -1,5 +1,6 @@
 -- Buff rules with "seconds left": a buff about to run out counts as missing.
 import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
 
 local NAME = "EternityUI_Alerts"
 
@@ -193,6 +194,18 @@ local function format()
     expect(left(600)).toBe("10:00")
 end
 
+@test("always in seconds (the default): 60, 90 and 125 instead of minutes")
+local function secondsOnly()
+    local left = module().Display.FormatLeft
+    expect(left(60, true)).toBe("60")
+    expect(left(90, true)).toBe("90")
+    expect(left(125, true)).toBe("125")
+    expect(left(59.5, true)).toBe("60")
+    expect(left(4.2, true)).toBe("5")
+    expect(left(0, true)).toBe("")
+    expect(EternityUI.store:Get(NAME, "countdown.secondsOnly")).toBe(true)
+end
+
 @test("the icon of a buff running low counts down inside it, and stops after")
 local function countdown()
     local mod = module()
@@ -221,6 +234,42 @@ local function countdown()
     for _, icon in ipairs(Display.icons) do
         expect(icon.countdown:GetText() or "").toBe("")
     end
+    Rules.Remove(rule)
+    mod:Evaluate()
+end
+
+@test("in combat the countdown keeps counting and follows the option at once")
+local function countdownCombat()
+    local mod = module()
+    local Display, Rules = mod.Display, mod.Rules
+    local expires = GetTime() + 125
+    local known = mod.Checks.known
+    local rule = Rules.Add("buff", { spells = "Thorns", lowTime = true, lowTimeSeconds = 200, combat = "any" })
+    -- The buff stays on for the whole test (combat re-evaluates the rules).
+    withAuras({ { name = "Thorns", spellId = 467, expirationTime = expires, duration = 600 } }, function()
+        mod:Evaluate()
+        local shown
+        for _, icon in ipairs(Display.icons) do
+            if icon:IsShown() and icon.ends == expires then
+                shown = icon
+            end
+        end
+        expect(shown ~= nil).toBe(true)
+        expect(shown.countdown:GetText()).toBe("125")
+        -- In combat the rules run on the estimate of when each buff ends.
+        mod.Checks.known = { thorns = expires }
+        mock.player:enterCombat()
+        EternityUI.store:Set(NAME, "countdown.secondsOnly", false)
+        mock.advanceTime(0.25)
+        expect(shown.countdown:GetText()).toBe("2:05")
+        EternityUI.store:Set(NAME, "countdown.secondsOnly", true)
+        mock.advanceTime(35.2)
+        expect(shown.countdown:GetText()).toBe("90")
+        mock.player:leaveCombat()
+    end)
+    mod.Checks.known = known
+    expect(#mock.refusals()).toBe(0)
+    expect(#mock.errors()).toBe(0)
     Rules.Remove(rule)
     mod:Evaluate()
 end
