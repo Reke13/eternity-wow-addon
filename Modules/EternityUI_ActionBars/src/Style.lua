@@ -148,6 +148,8 @@ function Style.ButtonConfig(bar, index)
         keyBoundTarget = bar.binding and (bar.binding .. index) or false,
         keyBoundClickButton = "Keybind",
         flyoutDirection = opt("general.flyout"),
+        -- false: our numbers take the place of Blizzard's; nil: the game option decides.
+        cooldownCount = (not bar.kind and ns.Cooldown.HidesBlizzard(bar.id)) and false or nil,
         text = {
             hotkey = textConfig("hotkey", opt("text.hotkeyColor")),
             count = textConfig("count", opt("text.countColor")),
