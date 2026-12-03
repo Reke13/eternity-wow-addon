@@ -56,6 +56,12 @@ local commands = {
     move = function()
         EternityUI:ToggleMover()
     end,
+    version = function()
+        ns.Version.Command()
+    end,
+    ver = function()
+        ns.Version.Command()
+    end,
     help = function()
         ns.Print(L.HELP)
     end,

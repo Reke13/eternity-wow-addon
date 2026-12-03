@@ -156,6 +156,22 @@ function Window.Refresh()
         page.Refresh()
     end
     Window.chrome.profile:SetText(L.PROFILE_LINE:format(E.store:GetProfileName()))
+    Window.RefreshVersion()
+end
+
+--- Shows the newer version beside ours once the group or guild has told of one.
+function Window.RefreshVersion()
+    local chrome = Window.chrome
+    if not chrome or not chrome.newer then
+        return
+    end
+    local newer = E.NewerVersion and E.NewerVersion()
+    chrome.newer:SetText(newer and L.NEW_VERSION:format(newer) or "")
+    chrome.newerHover:SetShown(newer ~= nil)
+end
+
+if E.NEWER_VERSION then
+    E.Events.Listen(E.NEWER_VERSION, Window, Window.RefreshVersion)
 end
 
 local function buildSidebar(frame)
@@ -166,10 +182,28 @@ local function buildSidebar(frame)
     local version = Widgets.Text(frame, 12, "muted")
     version:SetPoint("BOTTOMLEFT", logo, "BOTTOMRIGHT", 8, 3)
     version:SetText(E.version)
+    chrome.version = version
+
+    -- A newer version heard from the group or guild (core's Version.lua), in orange beside ours,
+    -- with a tooltip that says where to get it.
+    chrome.newer = Widgets.Text(frame, 12, { 1, 0.6, 0.2, 1 })
+    chrome.newer:SetPoint("BOTTOMLEFT", version, "BOTTOMRIGHT", 6, 0)
+    local hover = CreateFrame("Frame", nil, frame)
+    hover:SetAllPoints(chrome.newer)
+    hover:EnableMouse(true)
+    Widgets.AttachTooltip(hover, function(tip)
+        local newer = E.NewerVersion and E.NewerVersion()
+        if newer then
+            tip:SetTitle(L.NEW_VERSION_TITLE)
+            tip:AddLine(L.NEW_VERSION_LINE:format(newer, E.version))
+            tip:AddHint(E.RELEASES_URL)
+        end
+    end, "BOTTOM")
+    chrome.newerHover = hover
 
     -- The active profile, on the logo's line and flush right; cut with "..." if it's long.
     chrome.profile = Widgets.Text(frame, 13, "muted")
-    chrome.profile:SetPoint("BOTTOMLEFT", version, "BOTTOMRIGHT", 8, 0)
+    chrome.profile:SetPoint("BOTTOMLEFT", chrome.newer, "BOTTOMRIGHT", 8, 0)
     chrome.profile:SetPoint("RIGHT", frame, "LEFT", SIDEBAR - 16, 0)
     chrome.profile:SetJustifyH("RIGHT")
     chrome.profile:SetWordWrap(false)
@@ -324,6 +358,7 @@ local function build()
     ns.ModulePage.AddAll()
     buildHeader(frame)
     buildSidebar(frame)
+    Window.RefreshVersion()
     Window.Show(Window.pages[1])
 end
 

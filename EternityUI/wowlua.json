@@ -33,6 +33,7 @@
       "src/Core/Modules.lua",
       "src/Core/Boot.lua",
       "src/Core/Diagnostics.lua",
+      "src/Core/Version.lua",
       "src/Mover/Geometry.lua",
       "src/Mover/Snap.lua",
       "src/Mover/Mover.lua",
