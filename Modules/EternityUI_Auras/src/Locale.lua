@@ -8,6 +8,7 @@
 ---@field opt fun(path: string): any
 ---@field KINDS EternityUIAurasKind[]
 ---@field Filters EternityUIAurasFilters
+---@field Time EternityUIAurasTime
 ---@field Spells EternityUIAurasSpells
 ---@field SpellsTab EternityUIAurasSpellsTab
 ---@field Frame table the frame class (Frame.lua)
@@ -70,6 +71,10 @@ local strings = {
         MODE_MINE = "Only mine",
         UNKNOWN_SPELL = "Unknown spell",
         SPELL_ID_N = "ID %d",
+        SECONDS_AUTO = "auto",
+        SECONDS_TITLE = "Warning seconds",
+        SECONDS_TIP = "Its own seconds for the warning before it ends (General > Warning before it ends). Empty: the frame's, %s s.",
+        SECONDS_BAD = "Type a number of seconds, or leave it empty for the frame's.",
     },
     esES = {
         TITLE = "Auras",
@@ -118,6 +123,10 @@ local strings = {
         MODE_MINE = "Solo míos",
         UNKNOWN_SPELL = "Hechizo desconocido",
         SPELL_ID_N = "Número %d",
+        SECONDS_AUTO = "auto",
+        SECONDS_TITLE = "Segundos del aviso",
+        SECONDS_TIP = "Sus propios segundos para el aviso antes de que acabe (General > Aviso antes de que acabe). Vacío: los del marco, %s s.",
+        SECONDS_BAD = "Escribe un número de segundos, o déjalo vacío para usar los del marco.",
     },
 }
 local L = EternityUI.NewLocale(strings.enUS, strings.esES)

@@ -2,15 +2,15 @@
 -- placed with the Mover (Frame.lua). Both are built the same way, on Blizzard's aura container,
 -- so they keep working in combat; each one has its own filters, list of spells, frame and icon
 -- options, and can be switched off on its own.
--- Options page: "General" (Target / Character picked on top, then what to show, the frame and
--- the icons of that frame) and "Spells" (the list of each frame, picked the same way,
+-- Options page: "General" (Target / Character picked on top, then what to show, the frame, the
+-- icons, the time left and the warning before it ends of that frame) and "Spells" (the list of each frame, picked the same way,
 -- SpellsTab.lua). Picking a frame in one tab picks it in the other.
 
 ---@type string, EternityUIAurasNamespace
 local addonName, ns = ...
 local E = EternityUI
 local Theme = E.Theme
-local L, Filters, Spells, SpellsTab, Frame = ns.L, ns.Filters, ns.Spells, ns.SpellsTab, ns.Frame
+local L, Filters, Spells, SpellsTab, Frame, Time = ns.L, ns.Filters, ns.Spells, ns.SpellsTab, ns.Frame, ns.Time
 
 -- "General": one view per frame, with its three groups.
 local VIEWS = {}
@@ -18,7 +18,13 @@ for _, kind in ipairs(ns.KINDS) do
     VIEWS[#VIEWS + 1] = {
         id = kind.key,
         text = kind.label,
-        sections = { { group = kind.key }, { group = kind.key .. "Frame" }, { group = kind.key .. "Look" } },
+        sections = {
+            { group = kind.key },
+            { group = kind.key .. "Frame" },
+            { group = kind.key .. "Look" },
+            { group = kind.key .. "Time" },
+            { group = kind.key .. "Mark" },
+        },
     }
 end
 local TABS = {
@@ -36,6 +42,8 @@ local Module = {
     Filters = Filters,
     Spells = Spells,
     SpellsTab = SpellsTab,
+    Time = Time,
+    Frame = Frame,
     frames = {},
 }
 
