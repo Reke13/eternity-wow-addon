@@ -19,6 +19,7 @@ What changed in each release of the Eternity suite, newest first. Every addon sh
 - Bugs: the chat notice names the addon each error came from, and errors that come close together are said in one line counted by addon ("3 errors from WeakAuras, 1 from EternityUI_Bags") instead of being left out.
 - Startup report: opening `/et startup` while a load is still being measured says how many seconds are left, above the previous report, instead of showing that one as if it were this load's.
 - Professions: Create and Create all no longer stay disabled under "Crafting..." after a batch ends without the game announcing it.
+- Bags: after closing the bags window with its close button (or with B while the bank kept them open), using or selling an item from the bags at the next vendor no longer fails with "EternityUI_Bags was forbidden to call UNKNOWN()".
 
 ## 0.11.0 (2026-11-30)
 
