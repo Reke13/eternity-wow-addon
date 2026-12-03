@@ -17,6 +17,7 @@ local _, ns = ...
 ---@field searching boolean? (name) still going through the spell list
 ---@field enabled boolean
 ---@field mine boolean? only when the player (or their pet) cast it
+---@field seconds number? its own "warning before it ends" seconds (nil: the frame's)
 
 ---@class EternityUIAurasSpells
 ---@field lists table<string, EternityUIAurasSpellList>
@@ -333,6 +334,20 @@ function List:SetMine(id, mine)
     end
 end
 
+--- Its own "warning before it ends" seconds; nil (or 0) goes back to the frame's.
+function List:SetSeconds(id, seconds)
+    local spell = self:Find(id)
+    if spell then
+        seconds = tonumber(seconds)
+        if seconds and seconds > 0 then
+            spell.seconds = math.min(math.floor(seconds * 10 + 0.5) / 10, 600)
+        else
+            spell.seconds = nil
+        end
+        self:changed()
+    end
+end
+
 function List:Clear()
     for _, spell in ipairs(self:List()) do
         dropSearches(spell)
@@ -341,23 +356,28 @@ function List:Clear()
     self:changed()
 end
 
---- The switched-on spells: the ones shown whoever cast them and the ones shown only when mine.
+--- The switched-on spells: the ones shown whoever cast them, the ones shown only when mine, and
+--- the warning's seconds of the ones that have their own.
 ---@return table<integer, boolean> always
 ---@return table<integer, boolean> mine
+---@return table<integer, number> seconds
 function List:Sets()
-    local always, mine = {}, {}
+    local always, mine, seconds = {}, {}, {}
     for _, spell in ipairs(self:List()) do
         if spell.enabled then
             local set = spell.mine and mine or always
+            local own = tonumber(spell.seconds)
             if spell.id then
                 set[spell.id] = true
+                seconds[spell.id] = own and own > 0 and own or nil
             end
             for _, id in ipairs(spell.ids or {}) do
                 set[id] = true
+                seconds[id] = own and own > 0 and own or nil
             end
         end
     end
-    return always, mine
+    return always, mine, seconds
 end
 
 for _, kind in ipairs(ns.KINDS) do

@@ -20,7 +20,7 @@
     "camelot": {}
   },
   "build": {
-    "load-order": ["src/Generated/Options.lua", "src/Locale.lua", "src/Filters.lua", "src/Spells.lua", "src/SpellsTab.lua", "src/Frame.lua", "src/Auras.lua"]
+    "load-order": ["src/Generated/Options.lua", "src/Locale.lua", "src/Filters.lua", "src/Time.lua", "src/Spells.lua", "src/SpellsTab.lua", "src/Frame.lua", "src/Auras.lua"]
   },
   "test": {
     "blizzard-ui": true,
