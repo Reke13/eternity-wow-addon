@@ -2,6 +2,11 @@
 
 What changed in each release of the Eternity suite, newest first. Every addon shares the release's version.
 
+## Unreleased
+
+### Added
+- Bags: with Eternity's sort, a small icon beside Sort (bags and bank) sorts the Blizzard way in one click; it moves locked items too and, like Sort, does nothing in combat.
+
 ## 0.12.0 (2026-12-04)
 
 ### Added
