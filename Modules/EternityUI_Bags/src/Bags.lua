@@ -1473,8 +1473,12 @@ end
 --- opening writes afterwards is tainted too (MerchantFrame.selectedTab). A right click on an item
 --- reads that before C_Container.UseContainerItem, and the client forbids the use ("EternityUI_Bags
 --- was forbidden to call UNKNOWN()"). Inside our hidden parent the frames run no OnHide, so no
---- Blizzard code runs here; the record stays Blizzard's own.
+--- Blizzard code runs here; the record stays Blizzard's own. Outside it (bags not replaced) they're
+--- visible, Hide would run their OnHide under our taint, so they're left alone.
 function Module:CloseBlizzardBags()
+    if not self:BagsReplaced() then
+        return
+    end
     for _, frame in ipairs(blizzardBagFrames()) do
         if frame:IsShown() then
             frame:Hide()
@@ -1499,6 +1503,7 @@ function Module:ApplyBags()
     elseif not want and self.bagsHidden then
         local hidden = self.bagsHidden
         self.bagsHidden = nil
+        self.bankBags = false
         for frame, parent in pairs(hidden) do
             frame:SetParent(parent)
         end
@@ -1607,9 +1612,9 @@ end
 -- Blizzard's bag frames, because BankFrame (hidden inside our parent) never runs the OnShow that
 -- opens them, and the guild bank doesn't open them at all. Nothing of Blizzard's is called.
 
---- A bank opened: the bags open with it.
+--- A bank opened: the bags open with it (our window: with Blizzard's bags, Blizzard decides).
 function Module:OnBankOpened()
-    if self.running and opt("windows.bagsWithBank") then
+    if self.running and self:BagsReplaced() and opt("windows.bagsWithBank") then
         self.bankBags = true
         self:SyncBags()
     end
