@@ -8,8 +8,7 @@
 -- are plain frames that can re-flow at any time (Arrange).
 
 ---@type string, EternityUIActionBarsNamespace
-local addonName, ns = ...
-local E = EternityUI
+local _, ns = ...
 local Style, Paging, Icons = ns.Style, ns.Paging, ns.Icons
 local LAB = LibStub("LibActionButton-1.0")
 
@@ -72,7 +71,7 @@ hidden:Hide()
 Bars.hidden = hidden
 
 local function opt(path)
-    return E.store:Get(addonName, path)
+    return ns.Settings.Get(path)
 end
 
 --- Page driver of bar 1, from its options (Paging.Driver).
@@ -419,9 +418,7 @@ function Bars:LayoutBar(bar)
     RegisterStateDriver(frame, "visibility", Bars.VisibilityDriver(bar))
 end
 
---- Creates what's missing and applies every option. In combat it waits (Bars.pending).
----@return boolean applied false if it was left for after combat
-function Bars:Build()
+local function build(self)
     if InCombatLockdown() then
         self.pending = true
         return false
@@ -446,6 +443,13 @@ function Bars:Build()
     end
     self:UpdateFader()
     return true
+end
+
+--- Creates what's missing and applies every option, reading each option once. In combat it
+--- waits (Bars.pending).
+---@return boolean applied false if it was left for after combat
+function Bars:Build()
+    return ns.Settings.Pass(build, self)
 end
 
 --- Hides every bar and gives Blizzard's frames back (out of combat).

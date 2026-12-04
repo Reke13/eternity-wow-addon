@@ -25,6 +25,7 @@
       "src/libs/LibActionButton-1.0/LibActionButton-1.0.lua",
       "src/Generated/Options.lua",
       "src/Locale.lua",
+      "src/Settings.lua",
       "src/Style.lua",
       "src/Paging.lua",
       "src/Icons.lua",

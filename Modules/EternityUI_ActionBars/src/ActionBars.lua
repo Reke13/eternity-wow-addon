@@ -87,6 +87,12 @@ function Module:Apply(quiet)
     if not self.running then
         return
     end
+    ns.Settings.Pass(self.ApplyNow, self, quiet)
+end
+
+--- Apply's work, in one options pass (Settings.Pass).
+---@param quiet boolean?
+function Module:ApplyNow(quiet)
     if Bars:Build() then
         Blizzard:Apply(true)
         Blizzard:ApplyBindings(true)
@@ -221,6 +227,7 @@ function Module:Release()
 end
 
 function Module:OnConfigChanged()
+    ns.Settings.Forget()
     self:Schedule()
 end
 

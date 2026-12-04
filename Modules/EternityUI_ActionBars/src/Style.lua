@@ -6,7 +6,7 @@
 -- borrowed button back as it was.
 
 ---@type string, EternityUIActionBarsNamespace
-local addonName, ns = ...
+local _, ns = ...
 local E = EternityUI
 local Theme = E.Theme
 
@@ -60,12 +60,12 @@ local POINTS = {
 Style.POINTS = POINTS
 
 local function opt(path)
-    return E.store:Get(addonName, path)
+    return ns.Settings.Get(path)
 end
 
 --- Color option ("#RRGGBB[AA]" or a theme color like "@accent") to r, g, b, a.
 function Style.Color(hex)
-    return Theme.Color(hex)
+    return ns.Settings.Color(hex)
 end
 
 local function rgb(hex)
@@ -203,7 +203,8 @@ local function refreshIcon(button)
     if not skin.active then
         return
     end
-    local mode = opt("icons.desaturate")
+    -- Read when the button was skinned: the hooks run on every icon update.
+    local mode = skin.desaturate
     if mode ~= "none" then
         skin.refreshing = true
         icon:SetDesaturated(mode == "always" or skin.unusable)
@@ -280,7 +281,7 @@ end
 
 -- Recolors the button's highlight, pressed and checked textures (saving them the first time).
 local function applyStates(button, skin, inset, path)
-    local cr, cg, cb = Theme.Color("accent")
+    local cr, cg, cb = Style.Color("accent")
     local colors = {
         highlight = { Style.Color(opt("buttons.highlightColor")) },
         pushed = { Style.Color(opt("buttons.pushedColor")) },
@@ -374,7 +375,7 @@ local function applyIcon(button, skin, inset, size, path)
         setMask(overlay, skin.innerMask, path)
     end
 
-    if opt("icons.desaturate") == "none" then
+    if skin.desaturate == "none" then
         skin.refreshing = true
         icon:SetDesaturated(false)
         skin.refreshing = false
@@ -388,6 +389,7 @@ end
 function Style:Apply(button, size)
     local skin = prepare(button)
     skin.active = true
+    skin.desaturate = opt("icons.desaturate")
     button:SetSize(size, size)
 
     local shape = opt("buttons.shape")
