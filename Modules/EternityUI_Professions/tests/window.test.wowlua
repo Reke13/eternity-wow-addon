@@ -1,6 +1,7 @@
 -- The module with a profession open: a stand-in C_TradeSkillUI (the emulator has no trade
 -- skills), the window, crafting from it and from the queue.
 import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
 
 local NAME = "EternityUI_Professions"
 
@@ -9,6 +10,7 @@ local function module(): any
 end
 
 local calls: any = {}
+local remaining = 0 -- C_TradeSkillUI.GetRemainingRecasts
 
 local RECIPES: any = {
     [2662] = { name = "Copper Chain Pants", cat = 2, diff = 0, item = 2852, reagents = { { 2840, 4 } } },
@@ -55,6 +57,7 @@ local function openBlacksmithing()
     set("CraftRecipe", function(id, count)
         calls[#calls + 1] = "craft " .. id .. " x" .. count
     end)
+    set("GetRemainingRecasts", function() return remaining end)
     set("OpenTradeSkill", function(id)
         calls[#calls + 1] = "open " .. id
     end)
@@ -208,9 +211,9 @@ local function filters()
     -- A recipe's tooltip shows how to make it, and the made item's tooltip beside it.
     m.window:RecipeTooltip(m.window.rows[1], m.Data:Recipe(2663))
     expect(GameTooltip:IsShown()).toBe(true)
-    expect(_G.EternityUIProfessionsItemTooltip:IsShown()).toBe(true)
+    expect(_G.NotGameTooltipEternityUIProfessions:IsShown()).toBe(true)
     m.window.rows[1]:GetScript("OnLeave")(m.window.rows[1])
-    expect(_G.EternityUIProfessionsItemTooltip:IsShown()).toBe(false)
+    expect(_G.NotGameTooltipEternityUIProfessions:IsShown()).toBe(false)
     -- The slots it makes as icons, head to feet (wrist before legs); a click keeps only that slot.
     local slots = m.window.slotButtons
     expect(slots[1]:IsShown() and slots[2]:IsShown()).toBe(true)
@@ -265,5 +268,105 @@ local function parked()
     if made then
         m.hooked = nil
     end
+    restore()
+end
+
+@test("a batch that ends with no stop event frees the Create buttons, in combat too")
+local function unannounced()
+    local restore = openBlacksmithing()
+    local m = module()
+    calls = {}
+    m:OnTradeSkillShow()
+    local window = m.window
+    window.selected = 2663
+    local crafting = window.status:GetText()
+    for _, combat in ipairs({ false, true }) do
+        if combat then
+            mock.player:enterCombat()
+        end
+        m:Craft(m.Data:Recipe(2663), 3)
+        expect(m.crafting).toBe(true)
+        expect(window.create:IsEnabled()).toBe(false)
+        crafting = window.status:GetText()
+        -- Recasts left: still crafting, however long it takes.
+        remaining = 2
+        mock.advanceTime(3)
+        expect(m.crafting).toBe(true)
+        -- The last craft ends with no UPDATE_TRADESKILL_CAST_STOPPED: the watch frees it.
+        remaining = 0
+        mock.advanceTime(0.5)
+        expect(m.crafting).toBe(true)
+        mock.advanceTime(1)
+        expect(m.crafting).toBe(false)
+        expect(window.create:IsEnabled()).toBe(true)
+        expect(window.status:GetText() ~= crafting).toBe(true)
+        if combat then
+            mock.player:leaveCombat()
+        end
+    end
+    -- A craft started elsewhere (Blizzard's window) is followed and freed the same way, also
+    -- with a secret recipe in combat.
+    mock.fireEvent("TRADE_SKILL_CRAFT_BEGIN", 2663)
+    expect(m.crafting).toBe(true)
+    expect(m.craftingRecipe).toBe(2663)
+    mock.advanceTime(1.5)
+    expect(m.crafting).toBe(false)
+    mock.player:enterCombat()
+    mock.fireEvent("TRADE_SKILL_CRAFT_BEGIN", mock.secret(2663))
+    expect(m.crafting).toBe(true)
+    expect(m.craftingRecipe).toBe(nil)
+    mock.advanceTime(1.5)
+    expect(m.crafting).toBe(false)
+    mock.player:leaveCombat()
+    expect(#calls).toBe(2)
+    expect(#mock.refusals()).toBe(0)
+    expect(#mock.errors()).toBe(0)
+    m:OnTradeSkillClose()
+    restore()
+end
+
+@test("with an auction addon, the recipe shows its cost, value and profit, and the tooltips its prices")
+local function auctionPrices()
+    local restore = openBlacksmithing()
+    local m = module()
+    local P = m.Prices
+    P.override = {
+        name = "Auctionator",
+        auction = function(id)
+            return id == 2853 and 10000 or nil
+        end,
+        vendor = function(id)
+            return id == 2840 and 50 or nil
+        end,
+    }
+    m:OnTradeSkillShow()
+    local window = m.window
+    window.selected = 2663
+    window:Refresh()
+    expect(window.prices:IsShown()).toBe(true)
+    local text = window.prices:GetText()
+    expect(string.find(text, "Auctionator", 1, true) ~= nil).toBe(true)
+    -- The recipe's tooltip lists them too.
+    window:RecipeTooltip(window.rows[1], m.Data:Recipe(2663))
+    local found = false
+    for i = 1, GameTooltip:NumLines() do
+        local line = _G["GameTooltipTextLeft" .. i]
+        if line and string.find(line:GetText() or "", "Auctionator", 1, true) then
+            found = true
+        end
+    end
+    expect(found).toBe(true)
+    -- The made item's tooltip has a name auction addons add their lines to.
+    expect(_G.NotGameTooltipEternityUIProfessions:IsShown()).toBe(true)
+    window.rows[1]:GetScript("OnLeave")(window.rows[1])
+    -- The option off, or no addon: nothing.
+    EternityUI.store:Set("EternityUI_Professions", "prices.show", false)
+    window:Refresh()
+    expect(window.prices:IsShown()).toBe(false)
+    EternityUI.store:Set("EternityUI_Professions", "prices.show", true)
+    P.override = nil
+    window:Refresh()
+    expect(window.prices:IsShown()).toBe(false)
+    m:OnTradeSkillClose()
     restore()
 end

@@ -17,6 +17,9 @@
 --     button does: it needs the player's click, and only works for the open profession.
 --   * Switching professions (C_TradeSkillUI.OpenTradeSkill) never happens while a batch is
 --     being crafted: the other profession is shown from its snapshot instead.
+--   * The end of a batch isn't always announced (a batch can finish with no
+--     UPDATE_TRADESKILL_CAST_STOPPED, a refused craft fires nothing), so while one is being
+--     crafted the client is asked every so often: no cast and no recasts left means it's over.
 -- Disabling the module gives ProfessionsFrame back, live.
 
 ---@type string, EternityUIProfessionsNamespace
@@ -27,6 +30,8 @@ local Data, Filters, Queue = ns.Data, ns.Filters, ns.Queue
 
 local TS = Data.TS
 local SWITCH_GRACE = 3 -- seconds a TRADE_SKILL_CLOSE is taken as part of a switch we asked for
+local WATCH_INTERVAL = 0.5 -- seconds between checks that a batch is still being crafted
+local WATCH_IDLE = 2 -- checks in a row with nothing being crafted before the batch is taken as over
 
 ---@class EternityUIProfessionsModule: EternityUIModuleDefinition
 ---@field running boolean?
@@ -35,11 +40,13 @@ local SWITCH_GRACE = 3 -- seconds a TRADE_SKILL_CLOSE is taken as part of a swit
 ---@field viewed integer? skill line shown in the window
 ---@field crafting boolean? a batch is being crafted
 ---@field craftingRecipe integer?
+---@field craftIdle integer? checks in a row that found nothing being crafted
+---@field craftWatch boolean? the batch is being watched
 ---@field blizzardVisit boolean? this visit uses Blizzard's window
 ---@field switchingUntil number? GetTime() until which a close is part of a switch
 ---@field closePending boolean? close the profession when the batch ends
 ---@field bookShown boolean? ProfessionsFrame is showing the professions book
-local Module = { schema = ns.OptionsSchema, Data = Data, Filters = Filters, Queue = Queue }
+local Module = { schema = ns.OptionsSchema, Data = Data, Filters = Filters, Queue = Queue, Prices = ns.Prices }
 ns.Module = Module
 
 local function opt(path)
@@ -48,6 +55,15 @@ end
 
 local function secret(value)
     return issecretvalue ~= nil and issecretvalue(value)
+end
+
+--- Whether the player is casting right now (a secret answer counts as yes).
+local function casting()
+    if not UnitCastingInfo then
+        return false
+    end
+    local ok, name = pcall(UnitCastingInfo, "player")
+    return ok and (secret(name) or name ~= nil)
 end
 
 -- State the window reads --------------------------------------------------------------------
@@ -275,7 +291,45 @@ function Module:Craft(recipe, count)
     end
     self.crafting, self.craftingRecipe = true, recipe.id
     TS.CraftRecipe(recipe.id, count, {}, nil)
+    self:WatchCraft()
     self:RefreshAll()
+end
+
+--- Watches the batch being crafted until it ends (see the header).
+function Module:WatchCraft()
+    self.craftIdle = 0
+    if self.craftWatch then
+        return
+    end
+    self.craftWatch = true
+    local function tick()
+        if self.running and self.crafting then
+            self:CheckCraftEnded()
+        end
+        if self.running and self.crafting then
+            C_Timer.After(WATCH_INTERVAL, tick)
+        else
+            self.craftWatch = nil
+        end
+    end
+    C_Timer.After(WATCH_INTERVAL, tick)
+end
+
+--- One check of the batch: it's over once nothing is cast and nothing is left, twice in a row
+--- (a craft takes a moment to start after the click).
+function Module:CheckCraftEnded()
+    if not self.crafting then
+        return
+    end
+    local left = TS.GetRemainingRecasts and TS.GetRemainingRecasts() or 0
+    if secret(left) or left > 0 or casting() then
+        self.craftIdle = 0
+        return
+    end
+    self.craftIdle = (self.craftIdle or 0) + 1
+    if self.craftIdle >= WATCH_IDLE then
+        self:OnCraftStopped()
+    end
 end
 
 --- The batch ended (finished, interrupted or failed).
@@ -283,7 +337,7 @@ function Module:OnCraftStopped()
     if not self.crafting then
         return
     end
-    self.crafting, self.craftingRecipe = false, nil
+    self.crafting, self.craftingRecipe, self.craftIdle = false, nil, 0
     if self.closePending then
         self.closePending = nil
         if TS.CloseTradeSkill and not (self.window and self.window.frame:IsShown()) then
@@ -603,8 +657,13 @@ function Module:OnEnable()
         GET_ITEM_INFO_RECEIVED = function()
             self:RefreshSoon(false)
         end,
-        TRADE_SKILL_CRAFT_BEGIN = function()
+        TRADE_SKILL_CRAFT_BEGIN = function(_, recipeID)
+            -- Also a craft started elsewhere (Blizzard's window, a macro).
             self.crafting = true
+            if recipeID ~= nil and not secret(recipeID) then
+                self.craftingRecipe = recipeID
+            end
+            self:WatchCraft()
             self:RefreshSoon(false)
         end,
         UPDATE_TRADESKILL_CAST_STOPPED = function()

@@ -150,6 +150,7 @@ local function createActionButtons(bar)
         local button = LAB:CreateButton(i, name, bar.frame, Style.ButtonConfig(bar, i))
         Style.ShortenHotkeys(button)
         Icons.Hook(button)
+        ns.Cooldown.Attach(button, bar)
         button.eternityCommand = bar.binding .. i
         if bar.paged then
             for page = 1, PAGES do
@@ -445,6 +446,7 @@ function Bars:Build()
         self:LayoutBar(bar)
     end
     self:UpdateFader()
+    ns.Cooldown:Refresh()
     return true
 end
 

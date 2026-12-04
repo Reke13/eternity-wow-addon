@@ -1,0 +1,149 @@
+-- Saved sets, ItemRack's sets brought over, automatic rules and where a missing item is.
+import test, expect from "wowlua:test"
+
+local function M(): any
+    return EternityUI:GetModule("EternityUI_Gear")
+end
+
+local function fresh(): any
+    local Data = M().Data
+    _G.EternityUIGearDB = nil
+    Data:Reset()
+    Data:Bind()
+    return Data
+end
+
+-- As ItemRack Universal 4.60 saves a character (trimmed from a real file).
+local ITEMRACK_USER: any = {
+    Sets = {
+        ["~BaseGear"] = { equip = {}, old = {} },
+        ["~CombatQueue"] = { equip = {} },
+        ["~EventFrame:568"] = { equip = { [14] = "17774::::::::53:1491::11:::::::" } },
+        TANK = {
+            icon = 134950,
+            equip = {
+                [1] = "20521::::::::59:1491::11:::::::",
+                [5] = "10775::::::::59:1491::1::1:28:5245:::::",
+                [0] = "2512::::::::59:1491:::::::::",
+            },
+        },
+        Montura = { icon = 134010, equip = { [14] = "11122::::::::50:1491::11:::::::" } },
+        BRUISER = { icon = 134950, equip = { [16] = 0 } },
+    },
+    Events = { Enabled = { Mounted = true }, Set = { Mounted = "Montura", PVP = "TANK" } },
+}
+local ITEMRACK_EVENTS: any = {
+    Mounted = { Type = "Buff", Anymount = 1, Unequip = 1 },
+    PVP = { Type = "Zone", Zones = { ["Warsong Gulch"] = 1, ["Arathi Basin"] = 1 } },
+}
+
+@test("sets save, keep their order, rename and delete")
+local function sets()
+    local Data = fresh()
+    Data:Save("B", { [1] = "1001" })
+    Data:Save("A", { [13] = "3001", [14] = 0 })
+    local list = Data:List()
+    expect(#list).toBe(2)
+    expect(list[1].name).toBe("B")
+    expect(Data:Get("A").equip[14]).toBe(0)
+    Data:Move("A", -1)
+    expect(Data:List()[1].name).toBe("A")
+    expect(Data:Rename("A", "B")).toBe(false)
+    expect(Data:Rename("A", "  Arena  ")).toBe(true)
+    expect(Data:Get("Arena") ~= nil).toBe(true)
+    expect(Data:Get("A")).toBe(nil)
+    Data:Delete("Arena")
+    expect(#Data:List()).toBe(1)
+    -- ItemRack's own names (~) and blank names aren't set names.
+    expect(Data.CleanName("~Unequip")).toBe("Unequip")
+    expect(Data.CleanName("   ")).toBe(nil)
+end
+
+@test("ItemRack's sets and events come over, its own ~ sets don't, existing sets stay")
+local function import()
+    local Data = fresh()
+    Data:Save("TANK", { [1] = "1" })
+    local sets, rules = Data:Import(ITEMRACK_USER, ITEMRACK_EVENTS)
+    expect(sets).toBe(2)
+    expect(Data:Get("TANK").equip[1]).toBe("1")
+    expect(Data:Get("Montura").equip[14]).toBe("11122::::::::50:1491::11:::::::")
+    expect(Data:Get("Montura").icon).toBe(134010)
+    expect(Data:Get("BRUISER").equip[16]).toBe(0)
+    expect(Data:Get("~CombatQueue")).toBe(nil)
+    expect(Data:Get("CombatQueue")).toBe(nil)
+    expect(rules).toBe(2)
+    local events = Data:Char().events
+    local byType: any = {}
+    for _, rule in ipairs(events) do
+        byType[rule.type] = rule
+    end
+    expect(byType.mounted.set).toBe("Montura")
+    expect(byType.mounted.on).toBe(true)
+    expect(byType.zone.zones["Warsong Gulch"]).toBe(true)
+    expect(byType.zone.on).toBe(false)
+    -- A second import brings nothing twice.
+    local again, againRules = Data:Import(ITEMRACK_USER, ITEMRACK_EVENTS)
+    expect(again).toBe(0)
+    expect(againRules).toBe(0)
+end
+
+@test("nothing to import without ItemRack's saved table")
+local function noItemRack()
+    local Data = fresh()
+    local sets, rules = Data:Import(nil, nil)
+    expect(sets).toBe(0)
+    expect(rules).toBe(0)
+end
+
+@test("the first rule that applies wins; can't-tell keeps the active one")
+local function pick()
+    local Data = fresh()
+    local Auto = M().Auto
+    Data:Save("Mount", { [14] = "11122" })
+    Data:Save("PvP", { [1] = "1001" })
+    local mounted = { type = "mounted", set = "Mount", on = true }
+    local zone = { type = "zone", set = "PvP", on = true, zones = { X = true } }
+    local off = { type = "swim", set = "PvP", on = false }
+    local rules = { off, mounted, zone }
+    local answers: any = { [mounted] = false, [zone] = true, [off] = true }
+    local function applies(rule)
+        return answers[rule]
+    end
+    expect(Auto.Pick(rules, applies, nil)).toBe(zone)
+    answers[mounted] = true
+    expect(Auto.Pick(rules, applies, nil)).toBe(mounted)
+    answers[mounted] = nil
+    expect(Auto.Pick(rules, applies, mounted)).toBe(mounted)
+    -- A rule whose set is gone does nothing.
+    Data:Delete("PvP")
+    answers[mounted] = false
+    expect(Auto.Pick(rules, applies, nil)).toBe(nil)
+end
+
+@test("a rule's target is the gear from before with its set over it")
+local function compose()
+    local Auto = M().Auto
+    local target = Auto.Compose({ [1] = "1001", [14] = "3002" }, { [14] = "11122" })
+    expect(target[1]).toBe("1001")
+    expect(target[14]).toBe("11122")
+end
+
+@test("a missing item is found in the bank or on another character that Bags remembers")
+local function where()
+    local Notify = M().Notify
+    local db = {
+        realms = {
+            Realm = {
+                Me = { bags = { [100] = 1 }, bank = { [200] = 1 } },
+                Alt = { bags = { [300] = 1 }, mail = { [200] = 1 } },
+            },
+        },
+    }
+    expect(#Notify.Where(db, 100, "Realm", "Me")).toBe(0)
+    local bank = Notify.Where(db, 200, "Realm", "Me")
+    expect(#bank).toBe(2)
+    local alt = Notify.Where(db, 300, "Realm", "Me")
+    expect(#alt).toBe(1)
+    expect(alt[1]:find("Alt", 1, true) ~= nil).toBe(true)
+    expect(#Notify.Where(nil, 300, "Realm", "Me")).toBe(0)
+end

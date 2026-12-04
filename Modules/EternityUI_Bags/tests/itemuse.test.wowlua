@@ -1,0 +1,89 @@
+-- Closing our bags window must not run Blizzard's CloseAllBags from our code: it would write
+-- Blizzard's record of which frame opened the bags under our taint, the next vendor (mailbox,
+-- bank...) that opens the bags would read it, and a right click on an item there would be
+-- forbidden ("EternityUI_Bags was forbidden to call UNKNOWN()", C_Container.UseContainerItem).
+import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
+
+local NAME = "EternityUI_Bags"
+
+local function module()
+    return EternityUI:GetModule(NAME)
+end
+
+-- The client's refusals of protected actions since `from`, as "action (addon)".
+local function refusedSince(from)
+    local list = {}
+    local all = mock.refusals()
+    for i = from + 1, #all do
+        list[#list + 1] = tostring(all[i].action) .. " (" .. tostring(all[i].addon) .. ")"
+    end
+    return table.concat(list, ", ")
+end
+
+-- Opens the bags as the player does (B), so Blizzard's code opens them, not ours.
+local function pressB()
+    mock.pressBinding("OPENALLBAGS")
+    mock.advanceTime(0.3)
+end
+
+-- Talks to a new vendor, right clicks the first bag item and leaves. Returns the refusals.
+local function sellAtVendor(name)
+    local player = mock.unitAt(0)
+    local vendor = mock.spawnUnit({ name = name, level = 30 })
+    mock.defineVendor(vendor, { name = name, items = {} })
+    player:interact(vendor)
+    mock.advanceTime(1)
+    local grid = module().bags
+    expect(grid ~= nil and grid.frame:IsShown()).toBe(true)
+    local before = #mock.refusals()
+    mock.click(grid.buttons[0][1], "RightButton")
+    local refused = refusedSince(before)
+    mock.closeMerchant()
+    mock.advanceTime(1)
+    return refused
+end
+
+@test("closing the bags window leaves the next vendor's item clicks allowed")
+local function closeButton()
+    pressB()
+    local grid = module().bags
+    expect(grid.frame:IsShown()).toBe(true)
+    -- The player closes our window (its close button hides it).
+    grid.frame:Hide()
+    mock.advanceTime(0.3)
+    expect(module():AnyBlizzardBagOpen()).toBe(false)
+    expect(sellAtVendor("Vendor A")).toBe("")
+    -- B still opens and closes the bags afterwards.
+    pressB()
+    expect(grid.frame:IsShown()).toBe(true)
+    pressB()
+    expect(grid.frame:IsShown()).toBe(false)
+end
+
+@test("a refreshed item keeps no count of ours, which a vendor's right click reads")
+local function count()
+    pressB()
+    local grid = module().bags
+    grid:Refresh()
+    local b = grid.buttons[0][1]
+    expect((issecurevariable(b, "count"))).toBe(true)
+    pressB()
+end
+
+@test("B closing the bags the bank opened leaves the next vendor's item clicks allowed")
+local function bankToggle()
+    local player = mock.unitAt(0)
+    local banker = mock.spawnUnit({ name = "Banker", level = 30 })
+    mock.defineBank(banker, { tabs = { { name = "Tab", slots = 28, items = {} } } })
+    player:interact(banker)
+    mock.advanceTime(1)
+    local m = module()
+    expect(m.bankBags).toBe(true)
+    -- B while the bank holds the bags open: they close (and the bank with them).
+    pressB()
+    expect(m.bankBags).toBe(false)
+    expect(m:AnyBlizzardBagOpen()).toBe(false)
+    mock.advanceTime(1)
+    expect(sellAtVendor("Vendor B")).toBe("")
+end

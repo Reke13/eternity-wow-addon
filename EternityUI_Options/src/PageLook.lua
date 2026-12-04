@@ -101,6 +101,22 @@ local function buildGeneral(tab)
     )
     addRow(tab, "general.minimapEntry", L.MINIMAP_ENTRY, Widgets.Toggle(tab, setter("general.minimapEntry")))
     addRow(tab, "general.loadMessage", L.LOAD_MESSAGE, Widgets.Toggle(tab, setter("general.loadMessage")))
+    -- Version check (core's Version.lua): the channels and the notice only matter while it's on.
+    local function versionOn()
+        return E.store:Get(CORE, "version.enabled")
+    end
+    addRow(
+        tab,
+        "version.enabled",
+        L.VERSION_ENABLED,
+        Widgets.Toggle(tab, function(value)
+            E.store:Set(CORE, "version.enabled", value)
+            ns.Window.Refresh()
+        end)
+    )
+    addRow(tab, "version.group", L.VERSION_GROUP, Widgets.Toggle(tab, setter("version.group")), versionOn)
+    addRow(tab, "version.guild", L.VERSION_GUILD, Widgets.Toggle(tab, setter("version.guild")), versionOn)
+    addRow(tab, "version.notice", L.VERSION_NOTICE, Widgets.Toggle(tab, setter("version.notice")), versionOn)
     local note = Widgets.Input(tab, setter("general.profileNote"))
     note:SetWidth(240)
     note:SetMaxBytes(80)

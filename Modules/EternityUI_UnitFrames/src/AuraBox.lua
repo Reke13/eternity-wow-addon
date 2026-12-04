@@ -195,30 +195,61 @@ end
 
 -- Buttons ---------------------------------------------------------------------------------------
 
--- In a battleground or arena the game can make the container's buttons forbidden (their auras
--- are secret there): addon code can't touch them, so they're styled once they're free again.
-local forbidden = {}
+-- The container locks its buttons to addon code while auras are secret (battlegrounds, arenas,
+-- combat): Enum.ScriptObjectAccessRestriction.DenyTaintedAccessWhenAurasAreSecret, which
+-- IsForbidden() doesn't tell. A button's methods then fail ("Attempt to access forbidden object
+-- from code tainted by an AddOn"), so buttons are styled once they're free again.
+local waitingButtons = {} -- button -> function that styles it
 local retry
 
-local function styleButton(f, button)
+--- True while addon code can't touch a container's button: forbidden, or locked because auras
+--- are secret. A button still in the container's initializeFrame isn't locked yet (the container
+--- restricts it after that callback): fresh.
+---@param button table
+---@param fresh boolean?
+---@return boolean
+function AuraBox.Locked(button, fresh)
     if button:IsForbidden() then
-        forbidden[button] = f
-        if not retry then
-            retry = CreateFrame("Frame")
-            retry:SetScript("OnEvent", function()
-                for waitingButton, owner in pairs(forbidden) do
-                    if not waitingButton:IsForbidden() then
-                        forbidden[waitingButton] = nil
-                        styleButton(owner, waitingButton)
-                    end
-                end
-            end)
-            retry:RegisterEvent("PLAYER_ENTERING_WORLD")
-            retry:RegisterEvent("PLAYER_REGEN_ENABLED")
+        return true
+    end
+    return not fresh and E.Secret.AurasRestricted()
+end
+
+local function retryWaiting()
+    local list = {}
+    for button, restyle in pairs(waitingButtons) do
+        list[button] = restyle
+    end
+    for button, restyle in pairs(list) do
+        if not AuraBox.Locked(button) then
+            waitingButtons[button] = nil
+            restyle(button)
         end
+    end
+end
+
+--- Runs restyle(button) now if the button can be touched, else once it can (out of the
+--- battleground or the combat). A later call replaces the waiting one.
+---@param button table
+---@param fresh boolean? the button is in its initializeFrame
+---@param restyle fun(button: table)
+function AuraBox.WhenFree(button, fresh, restyle)
+    if not AuraBox.Locked(button, fresh) then
+        waitingButtons[button] = nil
+        restyle(button)
         return
     end
-    forbidden[button] = nil
+    waitingButtons[button] = restyle
+    if not retry then
+        retry = CreateFrame("Frame")
+        retry:SetScript("OnEvent", retryWaiting)
+        retry:RegisterEvent("PLAYER_ENTERING_WORLD")
+        retry:RegisterEvent("PLAYER_REGEN_ENABLED")
+        retry:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+    end
+end
+
+local function paintButton(f, button)
     local key = f.uf.key
     local size = U(key, "Auras", "size")
     button:SetSize(size, size)
@@ -255,6 +286,12 @@ local function styleButton(f, button)
     end)
 end
 
+local function styleButton(f, button, fresh)
+    AuraBox.WhenFree(button, fresh, function()
+        paintButton(f, button)
+    end)
+end
+
 local function initializeButton(f, button, kind)
     button.etKind = kind
     button.etBack = Shape.New(button, "BACKGROUND", -8)
@@ -282,7 +319,7 @@ local function initializeButton(f, button, kind)
     button:SetDurationCooldown(button.etCooldown)
     button:SetApplicationCount(button.etCount)
     f.auraButtons[#f.auraButtons + 1] = button
-    styleButton(f, button)
+    styleButton(f, button, true)
 end
 
 -- Containers --------------------------------------------------------------------------------------

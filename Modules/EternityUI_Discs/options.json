@@ -3,8 +3,8 @@
   "module": "EternityUI_Discs",
   "title": { "enUS": "Discs", "esES": "Discos" },
   "description": {
-    "enUS": "Radial discs of spells, items, toys and macros opened with a key; a disc can hold other discs. Build them in the Discs tab.",
-    "esES": "Discos radiales de hechizos, objetos, juguetes y macros con una tecla; un disco puede contener otros. Se hacen en la pestaña Discos."
+    "enUS": "Radial discs of spells, items, toys, macros and equipment sets opened with a key; a disc can hold other discs. Build them in the Discs tab.",
+    "esES": "Discos radiales de hechizos, objetos, juguetes, macros y sets de equipo con una tecla; un disco puede contener otros. Se hacen en la pestaña Discos."
   },
   "groups": [
     {

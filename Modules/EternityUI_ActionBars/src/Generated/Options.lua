@@ -870,6 +870,357 @@ ns.OptionsSchema = {
             },
         },
         {
+            id = "cooldown",
+            tab = "appearance",
+            label = {
+                enUS = "Cooldown numbers",
+                esES = "Números de enfriamiento",
+            },
+            options = {
+                {
+                    id = "enabled",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Show cooldown numbers",
+                        esES = "Mostrar los números de enfriamiento",
+                    },
+                    description = {
+                        enUS = "The time left on each button while its spell or item cools down. Each bar can turn them off.",
+                        esES = "El tiempo que le queda a cada botón mientras su hechizo u objeto se enfría. Cada barra puede apagarlos.",
+                    },
+                },
+                {
+                    id = "hideBlizzard",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Hide Blizzard's numbers",
+                        esES = "Ocultar los números de Blizzard",
+                    },
+                    description = {
+                        enUS = "So two numbers never overlap. When the game keeps the time secret (often in combat), Blizzard's number shows in their place.",
+                        esES = "Así nunca se ven dos números. Si el juego mantiene el tiempo en secreto (a menudo en combate), se ve el de Blizzard en su lugar.",
+                    },
+                },
+                {
+                    id = "minDuration",
+                    type = "range",
+                    default = 2,
+                    min = 0,
+                    max = 30,
+                    step = 0.5,
+                    label = {
+                        enUS = "Minimum cooldown (s)",
+                        esES = "Enfriamiento mínimo (s)",
+                    },
+                    description = {
+                        enUS = "Shorter cooldowns, like the global cooldown, show no number.",
+                        esES = "Los enfriamientos más cortos, como el global, no muestran número.",
+                    },
+                },
+                {
+                    id = "decimals",
+                    type = "range",
+                    default = 3,
+                    min = 0,
+                    max = 10,
+                    step = 1,
+                    label = {
+                        enUS = "Decimals below (s)",
+                        esES = "Decimales por debajo de (s)",
+                    },
+                    description = {
+                        enUS = "0 never shows decimals.",
+                        esES = "Con 0 nunca se ven decimales.",
+                    },
+                },
+                {
+                    id = "secondsOnly",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Always in seconds",
+                        esES = "Siempre en segundos",
+                    },
+                    description = {
+                        enUS = "Shows 90 instead of 2m, and 125 instead of 3m. Off: minutes from a minute, then hours.",
+                        esES = "Muestra 90 en vez de 2m, y 125 en vez de 3m. Desactivado: minutos desde un minuto, luego horas.",
+                    },
+                },
+                {
+                    id = "size",
+                    type = "range",
+                    default = 16,
+                    min = 8,
+                    max = 32,
+                    step = 1,
+                    label = {
+                        enUS = "Text size",
+                        esES = "Tamaño del texto",
+                    },
+                },
+                {
+                    id = "scale",
+                    advanced = true,
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Scale with the button",
+                        esES = "Escalar con el botón",
+                    },
+                    description = {
+                        enUS = "The size is for a 36 px button; bigger and smaller buttons scale it.",
+                        esES = "El tamaño es para un botón de 36 px; los botones más grandes o pequeños lo escalan.",
+                    },
+                },
+                {
+                    id = "font",
+                    advanced = true,
+                    type = "select",
+                    default = "theme",
+                    label = {
+                        enUS = "Font",
+                        esES = "Fuente",
+                    },
+                    values = {
+                        {
+                            value = "theme",
+                            label = {
+                                enUS = "Like the theme",
+                                esES = "Como el tema",
+                            },
+                        },
+                        {
+                            value = "arialn",
+                            label = {
+                                enUS = "Arial Narrow",
+                                esES = "Arial Narrow",
+                            },
+                        },
+                        {
+                            value = "friz",
+                            label = {
+                                enUS = "Friz Quadrata",
+                                esES = "Friz Quadrata",
+                            },
+                        },
+                        {
+                            value = "morpheus",
+                            label = {
+                                enUS = "Morpheus",
+                                esES = "Morpheus",
+                            },
+                        },
+                        {
+                            value = "skurri",
+                            label = {
+                                enUS = "Skurri",
+                                esES = "Skurri",
+                            },
+                        },
+                        {
+                            value = "roboto",
+                            label = {
+                                enUS = "Roboto",
+                                esES = "Roboto",
+                            },
+                        },
+                        {
+                            value = "opensans",
+                            label = {
+                                enUS = "Open Sans",
+                                esES = "Open Sans",
+                            },
+                        },
+                        {
+                            value = "quicksand",
+                            label = {
+                                enUS = "Quicksand",
+                                esES = "Quicksand",
+                            },
+                        },
+                        {
+                            value = "orbitron",
+                            label = {
+                                enUS = "Orbitron",
+                                esES = "Orbitron",
+                            },
+                        },
+                        {
+                            value = "cormorant",
+                            label = {
+                                enUS = "Cormorant",
+                                esES = "Cormorant",
+                            },
+                        },
+                    },
+                },
+                {
+                    id = "outline",
+                    advanced = true,
+                    type = "select",
+                    default = "OUTLINE",
+                    label = {
+                        enUS = "Text outline",
+                        esES = "Contorno del texto",
+                    },
+                    values = {
+                        {
+                            value = "NONE",
+                            label = {
+                                enUS = "None",
+                                esES = "Ninguno",
+                            },
+                        },
+                        {
+                            value = "OUTLINE",
+                            label = {
+                                enUS = "Outline",
+                                esES = "Contorno",
+                            },
+                        },
+                        {
+                            value = "THICKOUTLINE",
+                            label = {
+                                enUS = "Thick outline",
+                                esES = "Contorno grueso",
+                            },
+                        },
+                    },
+                },
+                {
+                    id = "position",
+                    type = "select",
+                    default = "center",
+                    label = {
+                        enUS = "Position",
+                        esES = "Posición",
+                    },
+                    values = {
+                        {
+                            value = "center",
+                            label = {
+                                enUS = "Center",
+                                esES = "Centro",
+                            },
+                        },
+                        {
+                            value = "top",
+                            label = {
+                                enUS = "Top",
+                                esES = "Arriba",
+                            },
+                        },
+                        {
+                            value = "bottom",
+                            label = {
+                                enUS = "Bottom",
+                                esES = "Abajo",
+                            },
+                        },
+                        {
+                            value = "topleft",
+                            label = {
+                                enUS = "Top left",
+                                esES = "Arriba a la izquierda",
+                            },
+                        },
+                        {
+                            value = "topright",
+                            label = {
+                                enUS = "Top right",
+                                esES = "Arriba a la derecha",
+                            },
+                        },
+                        {
+                            value = "bottomleft",
+                            label = {
+                                enUS = "Bottom left",
+                                esES = "Abajo a la izquierda",
+                            },
+                        },
+                        {
+                            value = "bottomright",
+                            label = {
+                                enUS = "Bottom right",
+                                esES = "Abajo a la derecha",
+                            },
+                        },
+                    },
+                },
+                {
+                    id = "offsetX",
+                    advanced = true,
+                    type = "range",
+                    default = 0,
+                    min = -20,
+                    max = 20,
+                    step = 1,
+                    label = {
+                        enUS = "Horizontal offset",
+                        esES = "Desplazamiento horizontal",
+                    },
+                },
+                {
+                    id = "offsetY",
+                    advanced = true,
+                    type = "range",
+                    default = 0,
+                    min = -20,
+                    max = 20,
+                    step = 1,
+                    label = {
+                        enUS = "Vertical offset",
+                        esES = "Desplazamiento vertical",
+                    },
+                },
+                {
+                    id = "colorMinutes",
+                    type = "color",
+                    default = "#FFFFFF",
+                    label = {
+                        enUS = "Color over a minute",
+                        esES = "Color de más de un minuto",
+                    },
+                },
+                {
+                    id = "colorSeconds",
+                    type = "color",
+                    default = "#FFE14D",
+                    label = {
+                        enUS = "Color under a minute",
+                        esES = "Color de menos de un minuto",
+                    },
+                },
+                {
+                    id = "colorExpiring",
+                    type = "color",
+                    default = "#FF4D4D",
+                    label = {
+                        enUS = "Color when about to end",
+                        esES = "Color al terminar",
+                    },
+                },
+                {
+                    id = "expiring",
+                    type = "range",
+                    default = 5,
+                    min = 0,
+                    max = 30,
+                    step = 1,
+                    label = {
+                        enUS = "About to end below (s)",
+                        esES = "Al terminar por debajo de (s)",
+                    },
+                    description = {
+                        enUS = "0 never uses that color.",
+                        esES = "Con 0 nunca se usa ese color.",
+                    },
+                },
+            },
+        },
+        {
             id = "all",
             label = {
                 enUS = "All bars",
@@ -1018,6 +1369,19 @@ ns.OptionsSchema = {
                     label = {
                         enUS = "Show empty slots",
                         esES = "Mostrar las ranuras vacías",
+                    },
+                },
+                {
+                    id = "cooldownText",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Cooldown numbers",
+                        esES = "Números de enfriamiento",
+                    },
+                    description = {
+                        enUS = "Look and colors under Appearance > Cooldown numbers.",
+                        esES = "Aspecto y colores en Apariencia > Números de enfriamiento.",
                     },
                 },
             },
@@ -1356,6 +1720,16 @@ ns.OptionsSchema = {
                         esES = "Mostrar las ranuras vacías",
                     },
                 },
+                {
+                    id = "cooldownText",
+                    inherit = "all.cooldownText",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Cooldown numbers",
+                        esES = "Números de enfriamiento",
+                    },
+                },
             },
         },
         {
@@ -1608,6 +1982,16 @@ ns.OptionsSchema = {
                     label = {
                         enUS = "Show empty slots",
                         esES = "Mostrar las ranuras vacías",
+                    },
+                },
+                {
+                    id = "cooldownText",
+                    inherit = "all.cooldownText",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Cooldown numbers",
+                        esES = "Números de enfriamiento",
                     },
                 },
             },
@@ -1864,6 +2248,16 @@ ns.OptionsSchema = {
                         esES = "Mostrar las ranuras vacías",
                     },
                 },
+                {
+                    id = "cooldownText",
+                    inherit = "all.cooldownText",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Cooldown numbers",
+                        esES = "Números de enfriamiento",
+                    },
+                },
             },
         },
         {
@@ -2116,6 +2510,16 @@ ns.OptionsSchema = {
                     label = {
                         enUS = "Show empty slots",
                         esES = "Mostrar las ranuras vacías",
+                    },
+                },
+                {
+                    id = "cooldownText",
+                    inherit = "all.cooldownText",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Cooldown numbers",
+                        esES = "Números de enfriamiento",
                     },
                 },
             },
@@ -2372,6 +2776,16 @@ ns.OptionsSchema = {
                         esES = "Mostrar las ranuras vacías",
                     },
                 },
+                {
+                    id = "cooldownText",
+                    inherit = "all.cooldownText",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Cooldown numbers",
+                        esES = "Números de enfriamiento",
+                    },
+                },
             },
         },
         {
@@ -2624,6 +3038,16 @@ ns.OptionsSchema = {
                     label = {
                         enUS = "Show empty slots",
                         esES = "Mostrar las ranuras vacías",
+                    },
+                },
+                {
+                    id = "cooldownText",
+                    inherit = "all.cooldownText",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Cooldown numbers",
+                        esES = "Números de enfriamiento",
                     },
                 },
             },
@@ -2880,6 +3304,16 @@ ns.OptionsSchema = {
                         esES = "Mostrar las ranuras vacías",
                     },
                 },
+                {
+                    id = "cooldownText",
+                    inherit = "all.cooldownText",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Cooldown numbers",
+                        esES = "Números de enfriamiento",
+                    },
+                },
             },
         },
         {
@@ -3132,6 +3566,16 @@ ns.OptionsSchema = {
                     label = {
                         enUS = "Show empty slots",
                         esES = "Mostrar las ranuras vacías",
+                    },
+                },
+                {
+                    id = "cooldownText",
+                    inherit = "all.cooldownText",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Cooldown numbers",
+                        esES = "Números de enfriamiento",
                     },
                 },
             },

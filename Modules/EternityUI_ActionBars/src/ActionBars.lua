@@ -67,6 +67,7 @@ Module.actions = {
 -- Internals reachable from the tests.
 Module.Bars, Module.Blizzard, Module.Mover, Module.Style = Bars, Blizzard, Mover, Style
 Module.Paging, Module.Icons, Module.Sources, Module.Keybind = ns.Paging, ns.Icons, ns.Sources, Keybind
+Module.Cooldown = ns.Cooldown
 
 local EVENTS = {
     "PLAYER_ENTERING_WORLD",
@@ -200,6 +201,8 @@ function Module:OnDisable()
     Keybind:Stop(false)
     Bars.running = false
     Bars.unlocked = false
+    -- The numbers stop at once, in combat too (only our frames and the countdown settings).
+    ns.Cooldown:Refresh()
     Mover:Sync()
     -- PLAYER_REGEN_ENABLED stays registered to finish a Stop left for after combat.
     for _, event in ipairs(EVENTS) do
@@ -220,7 +223,13 @@ function Module:Release()
     end
 end
 
-function Module:OnConfigChanged()
+function Module:OnConfigChanged(path)
+    if ns.Cooldown.Owns(path) then
+        -- The numbers apply at once, in combat too, without rebuilding the bars: Refresh sets
+        -- Blizzard's numbers itself (LibActionButton's config follows on the next build).
+        ns.Cooldown:Refresh()
+        return
+    end
     self:Schedule()
 end
 

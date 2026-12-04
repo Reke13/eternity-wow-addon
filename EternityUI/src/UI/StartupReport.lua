@@ -19,10 +19,13 @@ local window
 local function currentText()
     local reports = Startup.Reports()
     local report = reports[StartupReport.shown]
+    -- This load is still being measured: the report below is an earlier one.
+    local left = Startup.SecondsLeft()
+    local note = left and L.STARTUP_MEASURING:format(math.ceil(left)) .. "\n\n" or ""
     if not report then
-        return L.STARTUP_EMPTY:format(Startup.WINDOW)
+        return note .. L.STARTUP_EMPTY:format(Startup.WINDOW)
     end
-    return Startup.Text(report)
+    return note .. Startup.Text(report)
 end
 
 -- Fits the text box to its text, so the scroll covers all of it.

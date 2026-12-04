@@ -2,10 +2,9 @@
 -- decides who goes in each button and shows or hides them, also in combat; we only style the
 -- buttons. A new button is sized by the header's initialConfigFunction (restricted code) and
 -- then calls back into Lua (CallMethod) to get its inside. All of a header's buttons are made
--- ahead of time, out of combat (startingIndex below 1), so none has to be made in combat. All
--- 85 at once at login took over a second and more than 100 MB, and one per frame still made
--- five seconds of slow frames (about 20 ms each). So the ones in use now (your group, the raid
--- when you're in one) are made one per frame, and the rest one every SLOW_GAP seconds.
+-- ahead of time, out of combat (startingIndex below 1), so none has to be made in combat: all
+-- at once when the header is applied (prebuild). Only when that happens in combat are they made
+-- after it, the ones in use first (one per frame) and the rest one every SLOW_GAP seconds.
 -- Every attribute of a header is protected: they change only out of combat.
 
 ---@type string, EternityUIUnitFramesNamespace
@@ -269,9 +268,31 @@ local function step()
     end
 end
 
--- Queues a header's buttons to be made over the next frames.
+-- Makes all of a header's buttons in one go (out of combat, with the header shown).
+local function buildAll(holder)
+    local header = holder.header
+    local max = MAX[header.def.key]
+    holder.made = max
+    header:SetAttribute("startingIndex", -max + 1)
+    header:SetAttribute("startingIndex", 1)
+    holder.built = true
+end
+
+-- Makes a header's buttons. Out of combat, all at once: an empty button is cheap (its auras and
+-- 3D portrait come when they're used), and one go hands the group's members out once. Making
+-- them a few per frame moved every member to another button at each step, about 20 ms each
+-- time in a group. In combat they're queued and made over the frames after it.
 local function prebuild(holder)
     if holder.built or holder.queued then
+        return
+    end
+    if not InCombatLockdown() then
+        local startup = EternityUI.Startup
+        if startup and startup.Measure then
+            startup.Measure(addonName, "group buttons", buildAll, holder)
+        else
+            buildAll(holder)
+        end
         return
     end
     holder.queued = true

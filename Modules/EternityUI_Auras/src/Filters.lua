@@ -4,6 +4,9 @@
 --   * "main": the rest, narrowed by the game's filter string (who cast it, crowd control,
 --     dispellable) and the candidate filters (duration), without any spell of the list: a
 --     "mine" one cast by someone else doesn't show at all.
+--   * "tracked_<s>" / "mine_<s>": listed spells with their own warning seconds (Spells tab), one
+--     pair of groups per number of seconds, so their buttons get that warning (Frame.lua): a
+--     button can't tell which aura it shows, its group can.
 -- Every filter is evaluated by Blizzard's aura container, not here: the filter string by the
 -- game, and the spell ID lists by the container's own code, which matches spell IDs of debuffs
 -- on enemies and of the player's own buffs even while they're secret to addons. That's why it
@@ -103,9 +106,26 @@ local function listGroup(ids, filter)
     }
 end
 
---- The three groups from the options and the list of spells.
----@param o table { filter, onlyList, origin, crowdControl, dispellable, duration, maxMinutes, max, always = set, mine = set }
----@return table groups { tracked, mine, main = { enabled, filter, candidate, max } }
+local function sortedKeys(set)
+    local keys = {}
+    for key in pairs(set) do
+        keys[#keys + 1] = key
+    end
+    table.sort(keys)
+    return keys
+end
+
+--- The group key of listed spells with their own warning seconds.
+---@param prefix string "tracked" or "mine"
+---@param seconds number
+---@return string
+function Filters.SecondsKey(prefix, seconds)
+    return prefix .. "_" .. tostring(seconds)
+end
+
+--- The groups from the options and the list of spells, and the order they're laid out in.
+---@param o table { filter, onlyList, origin, crowdControl, dispellable, duration, maxMinutes, max, always = set, mine = set, seconds = { [id] = seconds }? }
+---@return table groups { [key] = { enabled, filter, candidate, max, seconds? } }, with groups.order = keys in order
 function Filters.Groups(o)
     local always, mine = {}, {}
     for id in pairs(o.always or {}) do
@@ -127,7 +147,18 @@ function Filters.Groups(o)
     if maxDuration then
         candidate.maxDuration, any = maxDuration, true
     end
-    return {
+    -- Spells with their own seconds leave "tracked" / "mine" for a group of those seconds.
+    local own = { tracked = {}, mine = {} }
+    for id, seconds in pairs(o.seconds or {}) do
+        local from = always[id] and always or mine[id] and mine or nil
+        if from and type(seconds) == "number" and seconds > 0 then
+            from[id] = nil
+            local name = from == always and "tracked" or "mine"
+            own[name][seconds] = own[name][seconds] or {}
+            own[name][seconds][id] = true
+        end
+    end
+    local groups = {
         tracked = listGroup(always, base(o)),
         mine = listGroup(mine, base(o) .. "|PLAYER"),
         main = {
@@ -138,4 +169,18 @@ function Filters.Groups(o)
             max = o.max,
         },
     }
+    local order = {}
+    for _, name in ipairs({ "tracked", "mine" }) do
+        for _, seconds in ipairs(sortedKeys(own[name])) do
+            local key = Filters.SecondsKey(name, seconds)
+            local group = listGroup(own[name][seconds], name == "tracked" and base(o) or base(o) .. "|PLAYER")
+            group.seconds = seconds
+            groups[key] = group
+            order[#order + 1] = key
+        end
+        order[#order + 1] = name
+    end
+    order[#order + 1] = "main"
+    groups.order = order
+    return groups
 end

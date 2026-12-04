@@ -1,0 +1,151 @@
+-- The smaller things: forms, the sets in an item's tooltip, hidden sets, helm and cloak.
+import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
+
+local NAME = "EternityUI_Gear"
+
+local function M(): any
+    return EternityUI:GetModule(NAME)
+end
+
+local function fresh(): any
+    if InCombatLockdown() then
+        mock.player:leaveCombat()
+    end
+    local Data = M().Data
+    _G.EternityUIGearDB = nil
+    Data:Reset()
+    Data:Bind()
+    M().Swap.job, M().Swap.queued = nil, nil
+    return Data
+end
+
+@test("a form rule matches by index, or by the form's name")
+local function forms()
+    local Auto = M().Auto
+    expect(Auto.StanceMatches(2, 2, nil)).toBe(true)
+    expect(Auto.StanceMatches(0, 1, "Bear Form")).toBe(false)
+    expect(Auto.StanceMatches("Moonkin Form", 5, "Moonkin Form")).toBe(true)
+    expect(Auto.StanceMatches("Moonkin Form", 5, nil)).toBe(false)
+    expect(Auto.Describe({ type = "stance", set = "x", on = true, stance = 0 })).toBe("Form: no form")
+    expect(Auto.Describe({ type = "stance", set = "x", on = true, stance = 1, stanceName = "Bear Form" })).toBe(
+        "Form: Bear Form"
+    )
+end
+
+@test("ItemRack's form events, helm and cloak switches and hidden sets come over")
+local function import()
+    local Data = fresh()
+    local user = {
+        Sets = {
+            Bear = { icon = 1, equip = { [1] = "1001" }, ShowHelm = 0, ShowCloak = 1 },
+            Old = { icon = 1, equip = { [1] = "1002" } },
+        },
+        Hidden = { 12345, "Old" },
+        Events = { Enabled = { ["Druid Bear"] = true }, Set = { ["Druid Bear"] = "Bear" } },
+    }
+    local events = { ["Druid Bear"] = { Class = "DRUID", Type = "Stance", Stance = 1 } }
+    local sets, rules = Data:Import(user, events)
+    expect(sets).toBe(2)
+    expect(rules).toBe(1)
+    expect(Data:Get("Bear").helm).toBe(false)
+    expect(Data:Get("Bear").cloak).toBe(true)
+    expect(Data:Get("Old").hidden).toBe(true)
+    expect(Data:Get("Bear").hidden == true).toBe(false)
+    local rule = Data:Char().events[1]
+    expect(rule.type).toBe("stance")
+    expect(rule.stance).toBe(1)
+    expect(rule.on).toBe(true)
+end
+
+@test("an item's tooltip lists its sets: this copy, or any copy when it can't tell")
+local function tooltip()
+    local Data = fresh()
+    Data:Save("Tank", { [1] = "1001:100" })
+    Data:Save("Dps", { [1] = "1001:200", [5] = "1005" })
+    local T = M().Tooltip
+    expect(T.Line("1001:100", true)).toBe("Gear sets: Tank")
+    expect(T.Line(1001, false)).toBe("Gear sets: Tank, Dps")
+    expect(T.Line(9999, false)).toBe(nil)
+    -- In the client's own tooltip.
+    mock.defineItem(1005, { name = "Chest", equipLoc = "INVTYPE_CHEST", quality = 3 })
+    local lines = mock.showTooltip("item", { id = 1005 })
+    local found = false
+    for _, line in ipairs(lines) do
+        if line == "Gear sets: Dps" then
+            found = true
+        end
+    end
+    expect(found).toBe(true)
+    EternityUI.store:Set(NAME, "tooltip.sets", false)
+    lines = mock.showTooltip("item", { id = 1005 })
+    for _, line in ipairs(lines) do
+        expect(line == "Gear sets: Dps").toBe(false)
+    end
+    EternityUI.store:Set(NAME, "tooltip.sets", true)
+    GameTooltip:Hide()
+end
+
+@test("hidden sets stay out of the bar and the minimap menu, not out of the window")
+local function hidden()
+    local Data = fresh()
+    Data:Save("Shown", { [1] = "1001" })
+    Data:Save("Secret", { [1] = "1002" }).hidden = true
+    expect(#Data:Shown()).toBe(1)
+    expect(#Data:List()).toBe(2)
+    EternityUI.store:Set(NAME, "bar.show", true)
+    local bar = _G.EternityUIGearBar
+    expect(bar.buttons[1].setName).toBe("Shown")
+    expect(bar.buttons[2] == nil or not bar.buttons[2]:IsShown()).toBe(true)
+    EternityUI.store:Set(NAME, "bar.show", false)
+    EternityUI.store:Set(NAME, "minimap.show", true)
+    local picked = M().MinimapButton:ShowMenu()
+    M().MinimapButton.menu:Hide()
+    EternityUI.store:Set(NAME, "minimap.show", false)
+    expect(picked[1].text).toBe("Shown")
+    expect(picked[2].text ~= "Secret").toBe(true)
+end
+
+@test("a set's helm and cloak switches apply when it goes on")
+local function looks()
+    local Data = fresh()
+    mock.defineItem(1001, { name = "Helm", equipLoc = "INVTYPE_HEAD", quality = 2 })
+    mock.player:equip(1, 1001)
+    local set = Data:Save("Look", { [1] = M().Items.FromLink(GetInventoryItemLink("player", 1)) })
+    set.helm, set.cloak = false, true
+    local calls: any = {}
+    local realHelm, realCloak = _G.ShowHelm, _G.ShowCloak
+    _G.ShowHelm = function(v)
+        calls.helm = v
+    end
+    _G.ShowCloak = function(v)
+        calls.cloak = v
+    end
+    M():Equip("Look")
+    for _ = 1, 10 do
+        mock.advanceTime(0.25)
+    end
+    _G.ShowHelm, _G.ShowCloak = realHelm, realCloak
+    expect(calls.helm).toBe(false)
+    expect(calls.cloak).toBe(true)
+end
+
+@test("the window's trinket tab draws both slots and lists a queue")
+local function queueTab()
+    local Data = fresh()
+    Data:Save("Any", { [1] = "1001" })
+    local q = M().Queue.Data()
+    q[13].items = { { item = "3001" }, { item = "3002", priority = true } }
+    M():OpenSet("Any")
+    local w = M().window
+    w.view = "queue"
+    w:Refresh()
+    expect(w.queue:IsShown()).toBe(true)
+    expect(w.editor:IsShown()).toBe(false)
+    expect(w.queueRows[13][2]:IsShown()).toBe(true)
+    expect(w.queueRows[13][2].priority.value).toBe(true)
+    w:MoveQueueItem(13, 2, -1)
+    expect(q[13].items[1].item).toBe("3002")
+    w.frame:Hide()
+    q[13].items = {}
+end

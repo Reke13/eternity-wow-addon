@@ -10,7 +10,7 @@
 local addonName, ns = ...
 local E = EternityUI
 local L = ns.L
-local Data, Filters = ns.Data, ns.Filters
+local Data, Filters, Prices = ns.Data, ns.Filters, ns.Prices
 local Theme, Widgets, Shape = E.Theme, E.Widgets, E.Shape
 
 local KEY = addonName .. ".window"
@@ -37,6 +37,22 @@ end
 
 local function setColor(text, color)
     text:SetTextColor(color[1], color[2], color[3], color[4] or 1)
+end
+
+--- Text in one of the theme's colors.
+local function colored(text, color)
+    color = color or Theme.colors.text
+    return ("|cff%02x%02x%02x%s|r"):format(
+        math.floor(color[1] * 255 + 0.5),
+        math.floor(color[2] * 255 + 0.5),
+        math.floor(color[3] * 255 + 0.5),
+        text
+    )
+end
+
+--- One craft's auction prices, when the option is on and an auction addon is loaded.
+local function recipePrices(recipe)
+    return opt("prices.show") and Prices.Recipe(recipe) or nil
 end
 
 local function setEnabled(button, enabled)
@@ -68,6 +84,8 @@ local function itemTooltip(owner, itemID, link)
 end
 
 -- The made item's tooltip, beside the recipe's (a GameTooltip of our own, so both show at once).
+-- Its name starts with "NotGameTooltip": the convention Auctionator (and others) follow to add
+-- their lines to an addon's own item tooltip.
 local itemTip
 
 local function hideTooltip()
@@ -83,7 +101,7 @@ local function showItemBeside(itemID)
         return
     end
     if not itemTip then
-        itemTip = CreateFrame("GameTooltip", "EternityUIProfessionsItemTooltip", UIParent, "GameTooltipTemplate")
+        itemTip = CreateFrame("GameTooltip", "NotGameTooltipEternityUIProfessions", UIParent, "GameTooltipTemplate")
     end
     itemTip:SetOwner(GameTooltip, "ANCHOR_NONE")
     itemTip:ClearAllPoints()
@@ -96,6 +114,25 @@ local function showItemBeside(itemID)
         itemTip:SetPoint("TOPRIGHT", GameTooltip, "TOPLEFT", -4, 0)
     end
 end
+
+--- A modified click on a link does what it does in Blizzard's windows (HandleModifiedItemClick):
+--- Shift puts it in the open chat or macro box, or searches it at the auction house (and in what
+--- other addons hook there); Ctrl previews it. Whether something took it.
+---@param ... string? the links to try, in order: the first one taken wins
+---@return boolean
+local function modifiedClick(...)
+    if not IsModifiedClick() or not HandleModifiedItemClick then
+        return false
+    end
+    for index = 1, select("#", ...) do
+        local link = select(index, ...)
+        if link and HandleModifiedItemClick(link) then
+            return true
+        end
+    end
+    return false
+end
+ns.ModifiedClick = modifiedClick
 
 ---@class EternityUIProfessionsWindow
 ---@field module table
@@ -218,6 +255,25 @@ function Window:TimeText(recipe, count)
         return L.CRAFT_TIME_ALL:format(one, Data.FormatTime(seconds * count, L), count)
     end
     return L.CRAFT_TIME:format(one)
+end
+
+--- The selected recipe's auction prices, under its reagents (hidden without an auction addon).
+---@param recipe EternityUIProfessionsRecipe
+function Window:DrawPrices(recipe)
+    local prices = recipePrices(recipe)
+    if not prices then
+        self.prices:Hide()
+        return
+    end
+    local text = { colored(L.PRICES_TITLE:format(prices.source), Theme.colors.textMuted) }
+    for _, line in ipairs(Prices.Lines(prices, L)) do
+        text[#text + 1] = colored(line.text, Theme.colors[line.color])
+    end
+    self.prices:ClearAllPoints()
+    self.prices:SetPoint("TOPLEFT", self.reagentTitle, "BOTTOMLEFT", 0, -12 - #recipe.reagents * 30)
+    self.prices:SetPoint("RIGHT", self.prices:GetParent(), "RIGHT", -10, 0)
+    self.prices:SetText(table.concat(text, "\n"))
+    self.prices:Show()
 end
 
 --- Sizes the skill bar's fill for its width (known once the header is laid out).
@@ -460,6 +516,15 @@ function Window:RecipeTooltip(owner, recipe)
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine(L.TIP_CAN_MAKE:format(n >= 999 and "∞" or n), 0.8, 0.8, 0.8)
     end
+    local prices = recipePrices(recipe)
+    if prices then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(L.PRICES_TITLE:format(prices.source), 1, 0.82, 0)
+        for _, line in ipairs(Prices.Lines(prices, L)) do
+            local pc = Theme.colors[line.color] or Theme.colors.text
+            GameTooltip:AddLine(line.text, pc[1], pc[2], pc[3])
+        end
+    end
     GameTooltip:AddLine(L.TIP_HINT, 0.5, 0.5, 0.5, true)
     GameTooltip:Show()
     showItemBeside(recipe.item)
@@ -599,18 +664,34 @@ function Window:OnRowClick(row, mouse)
         }, 220)
         return
     end
-    if IsShiftKeyDown() and ChatEdit_InsertLink then
-        local link = recipe.link
-        if recipe.item then
-            local _, itemLink = (_G.GetItemInfo or C_Item.GetItemInfo)(recipe.item)
-            link = itemLink or link
-        end
-        if link and ChatEdit_InsertLink(link) then
-            return
-        end
+    -- As Blizzard's recipe list: the recipe's link (in chat), else the item it makes, which is
+    -- what the auction house searches and Ctrl previews. Then Shift tracks the recipe.
+    if modifiedClick(Data.RecipeLink(recipe), Data.ItemLink(recipe.item)) then
+        return
+    end
+    if IsModifiedClick("RECIPEWATCHTOGGLE") and self:ToggleTracked(recipe) then
+        return
     end
     self.selected = recipe.id
     self:Refresh()
+end
+
+--- Tracks a recipe of the open profession in the objective tracker, or stops tracking it, as a
+--- Shift+click in Blizzard's recipe list does. Whether it could.
+---@param recipe EternityUIProfessionsRecipe
+---@return boolean
+function Window:ToggleTracked(recipe)
+    local TS = Data.TS
+    if not (TS.IsRecipeTracked and TS.SetRecipeTracked) or not self.module:IsRecipeOpen(recipe.id) then
+        return false
+    end
+    local recrafting = false
+    local tracked = TS.IsRecipeTracked(recipe.id, recrafting)
+    if issecretvalue and issecretvalue(tracked) then
+        return false
+    end
+    TS.SetRecipeTracked(recipe.id, not tracked, recrafting)
+    return true
 end
 
 function Window:BuildDetail(body)
@@ -635,6 +716,13 @@ function Window:BuildDetail(body)
         end
     end)
     icon:SetScript("OnLeave", hideTooltip)
+    icon:SetScript("OnClick", function()
+        -- As Blizzard's output icon: the made item's link.
+        local recipe = self:SelectedRecipe()
+        if recipe then
+            modifiedClick(Data.OutputLink(recipe, self.module:IsRecipeOpen(recipe.id)))
+        end
+    end)
     self.outputIcon = icon
 
     self.title = Widgets.Text(pane, 16, "text")
@@ -673,6 +761,12 @@ function Window:BuildDetail(body)
     self.reagentTitle:SetPoint("TOPLEFT", self.notes, "BOTTOMLEFT", 0, -12)
     self.reagentTitle:SetText(L.REAGENTS)
     self.reagentRows = {}
+
+    -- Auction prices (from Auctionator or TSM), under the reagents.
+    self.prices = Widgets.Text(pane, 13, "text")
+    self.prices:SetJustifyH("LEFT")
+    self.prices:SetSpacing(3)
+    self.prices:Hide()
 
     -- The craft controls, at the bottom.
     local controls = CreateFrame("Frame", nil, pane)
@@ -776,16 +870,17 @@ function Window:ReagentRow(index)
     end)
     row:SetScript("OnLeave", hideTooltip)
     row:SetScript("OnClick", function(button)
-        -- A click on a reagent looks for the recipes that use it.
-        local name = button.item and Data.ItemName(button.item)
-        if name and not IsShiftKeyDown() then
+        if not button.item or modifiedClick(Data.ItemLink(button.item)) then
+            return
+        end
+        -- A click on a reagent looks for the recipes that use it (Blizzard's does on a Shift+click
+        -- that nothing took).
+        local name = Data.ItemName(button.item)
+        if name then
             local filters = self.module:FilterState()
             filters.search, filters.searchReagents = name, true
             self.search:SetText(name)
             self:Refresh()
-        elseif name and ChatEdit_InsertLink then
-            local _, link = (_G.GetItemInfo or C_Item.GetItemInfo)(button.item)
-            ChatEdit_InsertLink(link)
         end
     end)
     self.reagentRows[index] = row
@@ -1294,6 +1389,7 @@ function Window:DrawDetail(recipe, ctx, live)
     for _, piece in ipairs({ self.outputIcon, self.title, self.subtitle, self.star, self.notes, self.reagentTitle }) do
         piece:SetShown(shown)
     end
+    self.prices:Hide()
     if not recipe then
         for _, row in ipairs(self.reagentRows) do
             row:Hide()
@@ -1354,6 +1450,7 @@ function Window:DrawDetail(recipe, ctx, live)
     for index = #recipe.reagents + 1, #self.reagentRows do
         self.reagentRows[index]:Hide()
     end
+    self:DrawPrices(recipe)
 
     -- Craft controls: only for the open profession; a saved one offers to open it.
     local open = live and not module.crafting

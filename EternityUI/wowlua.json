@@ -2,7 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/DomenikIrrgang/wowlua/main/schema/wowlua-0.1.json",
   "package": {
     "name": "eternity-ui",
-    "version": "0.11.0",
+    "version": "0.12.0",
     "authors": ["Jaime"],
     "license": "MIT",
     "wowlua": "^0.13"
@@ -33,6 +33,7 @@
       "src/Core/Modules.lua",
       "src/Core/Boot.lua",
       "src/Core/Diagnostics.lua",
+      "src/Core/Version.lua",
       "src/Mover/Geometry.lua",
       "src/Mover/Snap.lua",
       "src/Mover/Mover.lua",

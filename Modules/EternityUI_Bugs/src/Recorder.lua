@@ -23,6 +23,7 @@ end
 ---@field time integer last time it happened
 ---@field first integer first time it happened
 ---@field session integer session it last happened in
+---@field addon string? addon folder it came from, "Blizzard", or nil when it can't be told
 
 ---@class EternityUIBugsRecorder
 ---@field db table? EternityUIBugsDB
@@ -45,6 +46,65 @@ local function readable(value)
         return L.SECRET
     end
     return tostring(value)
+end
+
+-- Who an error belongs to ----------------------------------------------------------------
+-- Like BugGrabber: the folder under Interface/AddOns in the error's text names the addon. The
+-- game writes it as a path or as a chunk name ([string "@Interface/AddOns/X/File.lua"]:12:),
+-- with either slash. When the text only names Blizzard's code (an addon passed it a bad
+-- argument), the first addon in the stack is the one that called it.
+
+local ADDON_PATH = '[Ii]nterface[/\\][Aa][Dd][Dd][Oo][Nn][Ss][/\\]([^/\\"%]:]+)[/\\]'
+local BLIZZARD_PATH = "[Ii]nterface[/\\]%a+[Xx][Mm][Ll][/\\]" -- FrameXML, SharedXML, GlueXML
+
+local function isBlizzard(folder)
+    return folder:find("^Blizzard_") ~= nil
+end
+
+--- The first addon a text names, skipping Blizzard's, and whether Blizzard's code showed up.
+---@param text string
+---@return string? addon
+---@return boolean blizzard
+local function scan(text)
+    local blizzard = text:find(BLIZZARD_PATH) ~= nil
+    for folder in text:gmatch(ADDON_PATH) do
+        if isBlizzard(folder) then
+            blizzard = true
+        else
+            return folder, blizzard
+        end
+    end
+    return nil, blizzard
+end
+
+--- The addon an error came from: its folder name, "Blizzard" for the game's own code, or nil
+--- when neither the message nor the stack tells.
+---@param message string?
+---@param stack string?
+---@return string?
+function Recorder.AddonOf(message, stack)
+    local addon, blizzard = scan(message or "")
+    if addon then
+        return addon
+    end
+    local inStack, blizzardInStack = scan(stack or "")
+    if inStack then
+        return inStack
+    end
+    if blizzard or blizzardInStack then
+        return "Blizzard"
+    end
+    return nil
+end
+
+--- Who an entry belongs to; entries saved before this was kept work it out from their text.
+---@param entry EternityUIBugsEntry
+---@return string?
+function Recorder.Origin(entry)
+    if entry.addon == nil and entry.kind ~= "blocked" then
+        entry.addon = Recorder.AddonOf(entry.message, entry.stack)
+    end
+    return entry.addon
 end
 
 local function keyOf(entry)
@@ -104,8 +164,9 @@ end
 ---@param stack any
 ---@param locals any
 ---@param when integer?
+---@param addon string? who it came from, when the game says so (blocked actions)
 ---@return EternityUIBugsEntry?
-function Recorder.Add(kind, message, stack, locals, when)
+function Recorder.Add(kind, message, stack, locals, when, addon)
     if busy then
         return nil
     end
@@ -120,6 +181,7 @@ function Recorder.Add(kind, message, stack, locals, when)
             stack = readable(stack) or "",
             locals = opt("capture.locals") and readable(locals) or nil,
         }
+        fresh.addon = addon or (kind ~= "blocked" and Recorder.AddonOf(fresh.message, fresh.stack) or nil)
         local key = keyOf(fresh)
         local found = byKey[key]
         if found then
@@ -130,6 +192,7 @@ function Recorder.Add(kind, message, stack, locals, when)
             if fresh.locals then
                 found.locals = fresh.locals
             end
+            found.addon = fresh.addon
             for i, item in ipairs(db.errors) do
                 if item == found then
                     table.remove(db.errors, i)
@@ -249,11 +312,12 @@ function Recorder.OnBlocked(event, addon, fn)
         addon, fn = "Macro", addon
     end
     local who = readable(addon)
-    if who == nil or who == "" then
-        who = L.UNKNOWN_ADDON
+    local origin = who
+    if who == nil or who == "" or who == L.SECRET then
+        who, origin = L.UNKNOWN_ADDON, nil
     end
     local format = event:find("FORBIDDEN") and L.BLOCKED_FORBIDDEN or L.BLOCKED
-    Recorder.Add("blocked", format:format(who, readable(fn) or "?"), "", nil)
+    Recorder.Add("blocked", format:format(who, readable(fn) or "?"), "", nil, nil, origin)
 end
 
 Recorder.EVENTS = { "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN", "MACRO_ACTION_BLOCKED", "MACRO_ACTION_FORBIDDEN" }

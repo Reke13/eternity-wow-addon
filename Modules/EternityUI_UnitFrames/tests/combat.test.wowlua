@@ -1,6 +1,7 @@
 -- Nothing of ours runs inside Blizzard's secure code (group headers setting units, the unit watch
 -- showing a button), and nothing protected is touched in combat: it waits for the end of it.
 import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
 
 local NAME = "EternityUI_UnitFrames"
 
@@ -145,4 +146,22 @@ local function noSecureFields()
         expect(SecureButton_GetUnit(f.targetButton)).toBe(f:GetAttribute("unit") .. "target")
     end
     set("partyTargets.enabled", false)
+end
+
+@test("group frames applied in combat touch nothing protected; after it every button is there")
+local function groupsInCombat()
+    local m = module()
+    mock.player:enterCombat()
+    m:ApplyAll()
+    expect(m.pending).toBe(true)
+    expect(m.Groups.Pending()).toBe(0)
+    mock.player:leaveCombat()
+    EternityUI.Combat.Flush()
+    expect(m.pending).toBe(false)
+    for key, count in pairs({ party = 5, raid = 40, grouppets = 40 }) do
+        expect(m.holders[key].header:GetAttribute("child" .. count) ~= nil).toBe(true)
+    end
+    expect(m.Groups.Pending()).toBe(0)
+    expect(#mock.refusals()).toBe(0)
+    expect(#mock.errors()).toBe(0)
 end

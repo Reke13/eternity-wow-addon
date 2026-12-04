@@ -361,18 +361,6 @@ ns.OptionsSchema = {
                     },
                 },
                 {
-                    id = "textSize",
-                    type = "range",
-                    default = 11,
-                    min = 8,
-                    max = 20,
-                    step = 1,
-                    label = {
-                        enUS = "Time text size",
-                        esES = "Tamaño del texto del tiempo",
-                    },
-                },
-                {
                     id = "countSize",
                     type = "range",
                     default = 12,
@@ -382,6 +370,451 @@ ns.OptionsSchema = {
                     label = {
                         enUS = "Stacks text size",
                         esES = "Tamaño del texto de las cargas",
+                    },
+                },
+            },
+        },
+        {
+            id = "targetTime",
+            label = {
+                enUS = "Time left",
+                esES = "Tiempo restante",
+            },
+            options = {
+                {
+                    id = "position",
+                    type = "select",
+                    default = "center",
+                    label = {
+                        enUS = "Position",
+                        esES = "Posición",
+                    },
+                    values = {
+                        {
+                            value = "center",
+                            label = {
+                                enUS = "Center",
+                                esES = "Centro",
+                            },
+                        },
+                        {
+                            value = "top",
+                            label = {
+                                enUS = "Top",
+                                esES = "Arriba",
+                            },
+                        },
+                        {
+                            value = "bottom",
+                            label = {
+                                enUS = "Bottom",
+                                esES = "Abajo",
+                            },
+                        },
+                        {
+                            value = "topleft",
+                            label = {
+                                enUS = "Top left",
+                                esES = "Arriba a la izquierda",
+                            },
+                        },
+                        {
+                            value = "topright",
+                            label = {
+                                enUS = "Top right",
+                                esES = "Arriba a la derecha",
+                            },
+                        },
+                        {
+                            value = "bottomleft",
+                            label = {
+                                enUS = "Bottom left",
+                                esES = "Abajo a la izquierda",
+                            },
+                        },
+                        {
+                            value = "bottomright",
+                            label = {
+                                enUS = "Bottom right",
+                                esES = "Abajo a la derecha",
+                            },
+                        },
+                        {
+                            value = "below",
+                            label = {
+                                enUS = "Below the icon",
+                                esES = "Debajo del icono",
+                            },
+                        },
+                        {
+                            value = "above",
+                            label = {
+                                enUS = "Above the icon",
+                                esES = "Encima del icono",
+                            },
+                        },
+                    },
+                    description = {
+                        enUS = "Where the number goes: inside the icon or just outside it. Shown with \"Time left as text\" (Frame).",
+                        esES = "Dónde va el número: dentro del icono o justo fuera. Se ve con «Tiempo restante como texto» (Marco).",
+                    },
+                },
+                {
+                    id = "offsetX",
+                    type = "range",
+                    default = 0,
+                    min = -20,
+                    max = 20,
+                    step = 1,
+                    advanced = true,
+                    label = {
+                        enUS = "Move sideways",
+                        esES = "Mover a los lados",
+                    },
+                },
+                {
+                    id = "offsetY",
+                    type = "range",
+                    default = 0,
+                    min = -20,
+                    max = 20,
+                    step = 1,
+                    advanced = true,
+                    label = {
+                        enUS = "Move up or down",
+                        esES = "Mover arriba o abajo",
+                    },
+                },
+                {
+                    id = "size",
+                    type = "range",
+                    default = 40,
+                    min = 20,
+                    max = 80,
+                    step = 1,
+                    label = {
+                        enUS = "Size (% of the icon)",
+                        esES = "Tamaño (% del icono)",
+                    },
+                    description = {
+                        enUS = "The number grows and shrinks with the icon.",
+                        esES = "El número crece y mengua con el icono.",
+                    },
+                },
+                {
+                    id = "font",
+                    type = "select",
+                    default = "theme",
+                    label = {
+                        enUS = "Font",
+                        esES = "Fuente",
+                    },
+                    values = {
+                        {
+                            value = "theme",
+                            label = {
+                                enUS = "The theme's",
+                                esES = "La del tema",
+                            },
+                        },
+                        {
+                            value = "blizzard",
+                            label = {
+                                enUS = "Blizzard's",
+                                esES = "La de Blizzard",
+                            },
+                        },
+                    },
+                },
+                {
+                    id = "outline",
+                    type = "select",
+                    default = "OUTLINE",
+                    label = {
+                        enUS = "Outline",
+                        esES = "Contorno",
+                    },
+                    values = {
+                        {
+                            value = "NONE",
+                            label = {
+                                enUS = "None",
+                                esES = "Ninguno",
+                            },
+                        },
+                        {
+                            value = "OUTLINE",
+                            label = {
+                                enUS = "Thin",
+                                esES = "Fino",
+                            },
+                        },
+                        {
+                            value = "THICKOUTLINE",
+                            label = {
+                                enUS = "Thick",
+                                esES = "Grueso",
+                            },
+                        },
+                    },
+                },
+                {
+                    id = "color",
+                    type = "color",
+                    default = "#FFFFFF",
+                    label = {
+                        enUS = "Color",
+                        esES = "Color",
+                    },
+                },
+                {
+                    id = "colorByTime",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Change color as it runs out",
+                        esES = "Cambiar de color según se acaba",
+                    },
+                },
+                {
+                    id = "soonSeconds",
+                    type = "range",
+                    default = 10,
+                    min = 1,
+                    max = 120,
+                    step = 1,
+                    label = {
+                        enUS = "Running out: under (seconds)",
+                        esES = "Acabándose: menos de (segundos)",
+                    },
+                    visibleWhen = {
+                        ["targetTime.colorByTime"] = true,
+                    },
+                },
+                {
+                    id = "soonColor",
+                    type = "color",
+                    default = "#FFD24A",
+                    label = {
+                        enUS = "Running out color",
+                        esES = "Color al acabarse",
+                    },
+                    visibleWhen = {
+                        ["targetTime.colorByTime"] = true,
+                    },
+                },
+                {
+                    id = "decimals",
+                    type = "range",
+                    default = 3,
+                    min = 0,
+                    max = 10,
+                    step = 1,
+                    label = {
+                        enUS = "Tenths under (seconds)",
+                        esES = "Décimas por debajo de (segundos)",
+                    },
+                    description = {
+                        enUS = "Shows 2.4 instead of 3 when less than this is left. 0: never.",
+                        esES = "Muestra 2,4 en vez de 3 cuando queda menos de esto. 0: nunca.",
+                    },
+                },
+                {
+                    id = "secondsOnly",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Always in seconds",
+                        esES = "Siempre en segundos",
+                    },
+                    description = {
+                        enUS = "Shows 90 instead of 2m, and 125 instead of 3m. Off: minutes from 90 seconds, then hours.",
+                        esES = "Muestra 90 en vez de 2m, y 125 en vez de 3m. Desactivado: minutos desde 90 segundos, luego horas.",
+                    },
+                },
+            },
+        },
+        {
+            id = "targetMark",
+            label = {
+                enUS = "Warning before it ends",
+                esES = "Aviso antes de que acabe",
+            },
+            options = {
+                {
+                    id = "enabled",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Warn when little time is left",
+                        esES = "Avisar cuando quede poco",
+                    },
+                    description = {
+                        enUS = "To see when to refresh a debuff or a buff. Each spell of the Spells tab can have its own seconds.",
+                        esES = "Para ver cuándo renovar un perjuicio o un bufo. Cada hechizo de la pestaña Hechizos puede tener sus propios segundos.",
+                    },
+                },
+                {
+                    id = "seconds",
+                    type = "range",
+                    default = 5,
+                    min = 1,
+                    max = 60,
+                    step = 1,
+                    label = {
+                        enUS = "When less than (seconds) is left",
+                        esES = "Cuando queden menos de (segundos)",
+                    },
+                    visibleWhen = {
+                        ["targetMark.enabled"] = true,
+                    },
+                },
+                {
+                    id = "textColor",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "The number changes color",
+                        esES = "El número cambia de color",
+                    },
+                    visibleWhen = {
+                        ["targetMark.enabled"] = true,
+                    },
+                },
+                {
+                    id = "color",
+                    type = "color",
+                    default = "#FF4545",
+                    label = {
+                        enUS = "Warning color",
+                        esES = "Color del aviso",
+                    },
+                    visibleWhen = {
+                        ["targetMark.enabled"] = true,
+                    },
+                },
+                {
+                    id = "border",
+                    type = "select",
+                    default = "border",
+                    label = {
+                        enUS = "Around the icon",
+                        esES = "Alrededor del icono",
+                    },
+                    values = {
+                        {
+                            value = "none",
+                            label = {
+                                enUS = "Nothing",
+                                esES = "Nada",
+                            },
+                        },
+                        {
+                            value = "border",
+                            label = {
+                                enUS = "A border",
+                                esES = "Un borde",
+                            },
+                        },
+                        {
+                            value = "glow",
+                            label = {
+                                enUS = "A glow",
+                                esES = "Un brillo",
+                            },
+                        },
+                    },
+                    visibleWhen = {
+                        ["targetMark.enabled"] = true,
+                    },
+                },
+                {
+                    id = "borderSize",
+                    type = "range",
+                    default = 2,
+                    min = 1,
+                    max = 4,
+                    step = 1,
+                    label = {
+                        enUS = "Border size",
+                        esES = "Grosor del borde",
+                    },
+                    visibleWhen = {
+                        ["targetMark.enabled"] = true,
+                        ["targetMark.border"] = "border",
+                    },
+                },
+                {
+                    id = "pulse",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Pulse",
+                        esES = "Latido",
+                    },
+                    description = {
+                        enUS = "The border or glow fades in and out.",
+                        esES = "El borde o el brillo se enciende y se apaga.",
+                    },
+                    visibleWhen = {
+                        ["targetMark.enabled"] = true,
+                        ["targetMark.border"] = {
+                            "border",
+                            "glow",
+                        },
+                    },
+                },
+                {
+                    id = "sound",
+                    type = "select",
+                    default = "none",
+                    label = {
+                        enUS = "Sound",
+                        esES = "Sonido",
+                    },
+                    values = {
+                        {
+                            value = "none",
+                            label = {
+                                enUS = "None",
+                                esES = "Ninguno",
+                            },
+                        },
+                        {
+                            value = "ready",
+                            label = {
+                                enUS = "Ready check",
+                                esES = "Comprobación de listos",
+                            },
+                        },
+                        {
+                            value = "raid",
+                            label = {
+                                enUS = "Raid warning",
+                                esES = "Aviso de banda",
+                            },
+                        },
+                        {
+                            value = "tell",
+                            label = {
+                                enUS = "Whisper",
+                                esES = "Susurro",
+                            },
+                        },
+                        {
+                            value = "ping",
+                            label = {
+                                enUS = "Map ping",
+                                esES = "Señal del mapa",
+                            },
+                        },
+                    },
+                    description = {
+                        enUS = "Only out of combat: in combat the game hides how long auras have left, so it can't be known when one crosses the mark. The number and the border still work in combat.",
+                        esES = "Solo fuera de combate: en combate el juego oculta cuánto les queda a las auras, así que no se sabe cuándo una cruza la marca. El número y el borde sí funcionan en combate.",
+                    },
+                    visibleWhen = {
+                        ["targetMark.enabled"] = true,
                     },
                 },
             },
@@ -740,18 +1173,6 @@ ns.OptionsSchema = {
                     },
                 },
                 {
-                    id = "textSize",
-                    type = "range",
-                    default = 11,
-                    min = 8,
-                    max = 20,
-                    step = 1,
-                    label = {
-                        enUS = "Time text size",
-                        esES = "Tamaño del texto del tiempo",
-                    },
-                },
-                {
                     id = "countSize",
                     type = "range",
                     default = 12,
@@ -761,6 +1182,451 @@ ns.OptionsSchema = {
                     label = {
                         enUS = "Stacks text size",
                         esES = "Tamaño del texto de las cargas",
+                    },
+                },
+            },
+        },
+        {
+            id = "playerTime",
+            label = {
+                enUS = "Time left",
+                esES = "Tiempo restante",
+            },
+            options = {
+                {
+                    id = "position",
+                    type = "select",
+                    default = "center",
+                    label = {
+                        enUS = "Position",
+                        esES = "Posición",
+                    },
+                    values = {
+                        {
+                            value = "center",
+                            label = {
+                                enUS = "Center",
+                                esES = "Centro",
+                            },
+                        },
+                        {
+                            value = "top",
+                            label = {
+                                enUS = "Top",
+                                esES = "Arriba",
+                            },
+                        },
+                        {
+                            value = "bottom",
+                            label = {
+                                enUS = "Bottom",
+                                esES = "Abajo",
+                            },
+                        },
+                        {
+                            value = "topleft",
+                            label = {
+                                enUS = "Top left",
+                                esES = "Arriba a la izquierda",
+                            },
+                        },
+                        {
+                            value = "topright",
+                            label = {
+                                enUS = "Top right",
+                                esES = "Arriba a la derecha",
+                            },
+                        },
+                        {
+                            value = "bottomleft",
+                            label = {
+                                enUS = "Bottom left",
+                                esES = "Abajo a la izquierda",
+                            },
+                        },
+                        {
+                            value = "bottomright",
+                            label = {
+                                enUS = "Bottom right",
+                                esES = "Abajo a la derecha",
+                            },
+                        },
+                        {
+                            value = "below",
+                            label = {
+                                enUS = "Below the icon",
+                                esES = "Debajo del icono",
+                            },
+                        },
+                        {
+                            value = "above",
+                            label = {
+                                enUS = "Above the icon",
+                                esES = "Encima del icono",
+                            },
+                        },
+                    },
+                    description = {
+                        enUS = "Where the number goes: inside the icon or just outside it. Shown with \"Time left as text\" (Frame).",
+                        esES = "Dónde va el número: dentro del icono o justo fuera. Se ve con «Tiempo restante como texto» (Marco).",
+                    },
+                },
+                {
+                    id = "offsetX",
+                    type = "range",
+                    default = 0,
+                    min = -20,
+                    max = 20,
+                    step = 1,
+                    advanced = true,
+                    label = {
+                        enUS = "Move sideways",
+                        esES = "Mover a los lados",
+                    },
+                },
+                {
+                    id = "offsetY",
+                    type = "range",
+                    default = 0,
+                    min = -20,
+                    max = 20,
+                    step = 1,
+                    advanced = true,
+                    label = {
+                        enUS = "Move up or down",
+                        esES = "Mover arriba o abajo",
+                    },
+                },
+                {
+                    id = "size",
+                    type = "range",
+                    default = 40,
+                    min = 20,
+                    max = 80,
+                    step = 1,
+                    label = {
+                        enUS = "Size (% of the icon)",
+                        esES = "Tamaño (% del icono)",
+                    },
+                    description = {
+                        enUS = "The number grows and shrinks with the icon.",
+                        esES = "El número crece y mengua con el icono.",
+                    },
+                },
+                {
+                    id = "font",
+                    type = "select",
+                    default = "theme",
+                    label = {
+                        enUS = "Font",
+                        esES = "Fuente",
+                    },
+                    values = {
+                        {
+                            value = "theme",
+                            label = {
+                                enUS = "The theme's",
+                                esES = "La del tema",
+                            },
+                        },
+                        {
+                            value = "blizzard",
+                            label = {
+                                enUS = "Blizzard's",
+                                esES = "La de Blizzard",
+                            },
+                        },
+                    },
+                },
+                {
+                    id = "outline",
+                    type = "select",
+                    default = "OUTLINE",
+                    label = {
+                        enUS = "Outline",
+                        esES = "Contorno",
+                    },
+                    values = {
+                        {
+                            value = "NONE",
+                            label = {
+                                enUS = "None",
+                                esES = "Ninguno",
+                            },
+                        },
+                        {
+                            value = "OUTLINE",
+                            label = {
+                                enUS = "Thin",
+                                esES = "Fino",
+                            },
+                        },
+                        {
+                            value = "THICKOUTLINE",
+                            label = {
+                                enUS = "Thick",
+                                esES = "Grueso",
+                            },
+                        },
+                    },
+                },
+                {
+                    id = "color",
+                    type = "color",
+                    default = "#FFFFFF",
+                    label = {
+                        enUS = "Color",
+                        esES = "Color",
+                    },
+                },
+                {
+                    id = "colorByTime",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Change color as it runs out",
+                        esES = "Cambiar de color según se acaba",
+                    },
+                },
+                {
+                    id = "soonSeconds",
+                    type = "range",
+                    default = 10,
+                    min = 1,
+                    max = 120,
+                    step = 1,
+                    label = {
+                        enUS = "Running out: under (seconds)",
+                        esES = "Acabándose: menos de (segundos)",
+                    },
+                    visibleWhen = {
+                        ["playerTime.colorByTime"] = true,
+                    },
+                },
+                {
+                    id = "soonColor",
+                    type = "color",
+                    default = "#FFD24A",
+                    label = {
+                        enUS = "Running out color",
+                        esES = "Color al acabarse",
+                    },
+                    visibleWhen = {
+                        ["playerTime.colorByTime"] = true,
+                    },
+                },
+                {
+                    id = "decimals",
+                    type = "range",
+                    default = 3,
+                    min = 0,
+                    max = 10,
+                    step = 1,
+                    label = {
+                        enUS = "Tenths under (seconds)",
+                        esES = "Décimas por debajo de (segundos)",
+                    },
+                    description = {
+                        enUS = "Shows 2.4 instead of 3 when less than this is left. 0: never.",
+                        esES = "Muestra 2,4 en vez de 3 cuando queda menos de esto. 0: nunca.",
+                    },
+                },
+                {
+                    id = "secondsOnly",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Always in seconds",
+                        esES = "Siempre en segundos",
+                    },
+                    description = {
+                        enUS = "Shows 90 instead of 2m, and 125 instead of 3m. Off: minutes from 90 seconds, then hours.",
+                        esES = "Muestra 90 en vez de 2m, y 125 en vez de 3m. Desactivado: minutos desde 90 segundos, luego horas.",
+                    },
+                },
+            },
+        },
+        {
+            id = "playerMark",
+            label = {
+                enUS = "Warning before it ends",
+                esES = "Aviso antes de que acabe",
+            },
+            options = {
+                {
+                    id = "enabled",
+                    type = "toggle",
+                    default = false,
+                    label = {
+                        enUS = "Warn when little time is left",
+                        esES = "Avisar cuando quede poco",
+                    },
+                    description = {
+                        enUS = "To see when to refresh a debuff or a buff. Each spell of the Spells tab can have its own seconds.",
+                        esES = "Para ver cuándo renovar un perjuicio o un bufo. Cada hechizo de la pestaña Hechizos puede tener sus propios segundos.",
+                    },
+                },
+                {
+                    id = "seconds",
+                    type = "range",
+                    default = 5,
+                    min = 1,
+                    max = 60,
+                    step = 1,
+                    label = {
+                        enUS = "When less than (seconds) is left",
+                        esES = "Cuando queden menos de (segundos)",
+                    },
+                    visibleWhen = {
+                        ["playerMark.enabled"] = true,
+                    },
+                },
+                {
+                    id = "textColor",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "The number changes color",
+                        esES = "El número cambia de color",
+                    },
+                    visibleWhen = {
+                        ["playerMark.enabled"] = true,
+                    },
+                },
+                {
+                    id = "color",
+                    type = "color",
+                    default = "#FF4545",
+                    label = {
+                        enUS = "Warning color",
+                        esES = "Color del aviso",
+                    },
+                    visibleWhen = {
+                        ["playerMark.enabled"] = true,
+                    },
+                },
+                {
+                    id = "border",
+                    type = "select",
+                    default = "border",
+                    label = {
+                        enUS = "Around the icon",
+                        esES = "Alrededor del icono",
+                    },
+                    values = {
+                        {
+                            value = "none",
+                            label = {
+                                enUS = "Nothing",
+                                esES = "Nada",
+                            },
+                        },
+                        {
+                            value = "border",
+                            label = {
+                                enUS = "A border",
+                                esES = "Un borde",
+                            },
+                        },
+                        {
+                            value = "glow",
+                            label = {
+                                enUS = "A glow",
+                                esES = "Un brillo",
+                            },
+                        },
+                    },
+                    visibleWhen = {
+                        ["playerMark.enabled"] = true,
+                    },
+                },
+                {
+                    id = "borderSize",
+                    type = "range",
+                    default = 2,
+                    min = 1,
+                    max = 4,
+                    step = 1,
+                    label = {
+                        enUS = "Border size",
+                        esES = "Grosor del borde",
+                    },
+                    visibleWhen = {
+                        ["playerMark.enabled"] = true,
+                        ["playerMark.border"] = "border",
+                    },
+                },
+                {
+                    id = "pulse",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Pulse",
+                        esES = "Latido",
+                    },
+                    description = {
+                        enUS = "The border or glow fades in and out.",
+                        esES = "El borde o el brillo se enciende y se apaga.",
+                    },
+                    visibleWhen = {
+                        ["playerMark.enabled"] = true,
+                        ["playerMark.border"] = {
+                            "border",
+                            "glow",
+                        },
+                    },
+                },
+                {
+                    id = "sound",
+                    type = "select",
+                    default = "none",
+                    label = {
+                        enUS = "Sound",
+                        esES = "Sonido",
+                    },
+                    values = {
+                        {
+                            value = "none",
+                            label = {
+                                enUS = "None",
+                                esES = "Ninguno",
+                            },
+                        },
+                        {
+                            value = "ready",
+                            label = {
+                                enUS = "Ready check",
+                                esES = "Comprobación de listos",
+                            },
+                        },
+                        {
+                            value = "raid",
+                            label = {
+                                enUS = "Raid warning",
+                                esES = "Aviso de banda",
+                            },
+                        },
+                        {
+                            value = "tell",
+                            label = {
+                                enUS = "Whisper",
+                                esES = "Susurro",
+                            },
+                        },
+                        {
+                            value = "ping",
+                            label = {
+                                enUS = "Map ping",
+                                esES = "Señal del mapa",
+                            },
+                        },
+                    },
+                    description = {
+                        enUS = "Only out of combat: in combat the game hides how long auras have left, so it can't be known when one crosses the mark. The number and the border still work in combat.",
+                        esES = "Solo fuera de combate: en combate el juego oculta cuánto les queda a las auras, así que no se sabe cuándo una cruza la marca. El número y el borde sí funcionan en combate.",
+                    },
+                    visibleWhen = {
+                        ["playerMark.enabled"] = true,
                     },
                 },
             },

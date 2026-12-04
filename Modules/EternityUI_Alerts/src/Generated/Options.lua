@@ -306,6 +306,19 @@ ns.OptionsSchema = {
                     },
                 },
                 {
+                    id = "secondsOnly",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Always in seconds",
+                        esES = "Siempre en segundos",
+                    },
+                    description = {
+                        enUS = "Shows 90 instead of 1:30, and 125 instead of 2:05.",
+                        esES = "Muestra 90 en vez de 1:30, y 125 en vez de 2:05.",
+                    },
+                },
+                {
                     id = "outline",
                     type = "toggle",
                     default = false,

@@ -23,7 +23,7 @@ Type `/et` to open the options. `EternityUI` and `EternityUI_Options` are requir
 | `EternityUI_Buffs` | Blizzard's buff and debuff frames in the Mover |
 | `EternityUI_CastBars` | Cast bars, plus GCD and mirror timers |
 | `EternityUI_Chat` | Chat look and tools |
-| `EternityUI_Discs` | Radial discs of spells, items, toys and macros, opened with a key (`/etdiscs`) |
+| `EternityUI_Discs` | Radial discs of spells, items, toys, macros and equipment sets, opened with a key (`/etdiscs`) |
 | `EternityUI_Experience` | Experience bar |
 | `EternityUI_InfoBar` | Information bar |
 | `EternityUI_Loot` | Loot window that can open at the mouse, searchable loot history (`/etloot`) and a Mover spot for group rolls |
@@ -32,6 +32,7 @@ Type `/et` to open the options. `EternityUI` and `EternityUI_Options` are requir
 | `EternityUI_Minimap` | Minimap and button collector |
 | `EternityUI_Objectives` | Quest tracker |
 | `EternityUI_Professions` | Resizable professions window with more recipe filters and a crafting queue across professions (`/etprof`) |
+| `EternityUI_Gear` | Equipment sets: save what you wear, put a set on with a click, a key, `/gear` or by itself (mounted, swimming, a zone, a buff, a specialization), in combat too; it says what's missing and where, moves a set to or from the bank, swaps trinkets by their cooldowns and imports ItemRack's sets. Based on ItemRack |
 | `EternityUI_Stats` | Detailed stats panel |
 | `EternityUI_SwingTimer` | Bars for your main hand, off hand and ranged auto attacks, one stack or each on its own |
 | `EternityUI_Resources` | Power bar that follows the druid's forms, combo point pips and the druid's mana while shapeshifted |
@@ -58,4 +59,4 @@ Other sizes work too: the image is cropped to the place's shape as if it had tha
 
 ## License
 
-[MIT](LICENSE). `EternityUI_ActionBars/src/libs` holds third-party libraries under their own licenses: see the [list](Modules/EternityUI_ActionBars/src/libs/README.md).
+[MIT](LICENSE). `EternityUI_Gear` is based on ItemRack (public domain) by Gello, Rottenbeer, Roadblock and Bl4ut0: see its [README](Modules/EternityUI_Gear/README.md). `EternityUI_ActionBars/src/libs` holds third-party libraries under their own licenses: see the [list](Modules/EternityUI_ActionBars/src/libs/README.md).

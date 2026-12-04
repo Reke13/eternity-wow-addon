@@ -4,7 +4,8 @@
 -- separated by commas), a name is typed (all its ranks are looked for), picked from the frame's
 -- unit's auras, or put in the box by shift-clicking a spell anywhere (spellbook, action bar, a
 -- link in the chat) while it has the cursor: the game hands that click to
--- ChatFrameUtil.InsertLink, which we only follow.
+-- ChatFrameUtil.InsertLink, which we only follow. Each spell can also have its own seconds for
+-- the frame's "warning before it ends" (empty: the frame's).
 
 ---@type string, EternityUIAurasNamespace
 local addonName, ns = ...
@@ -18,6 +19,7 @@ local ICON = 28
 local GAP = 10
 local BAR = 30
 local UNKNOWN_ICON = 134400
+local SECONDS_BOX = 56
 
 ---@class EternityUIAurasSpellsTab
 ---@field frame table? the tab's view, once the options built it
@@ -35,6 +37,41 @@ local function say(text)
     local v = Tab.frame
     if v then
         v.status:SetText(text or "")
+    end
+end
+
+--- The frame's own warning seconds (the default of its spells).
+---@return number
+function Tab.FrameSeconds()
+    return opt(Tab.kind.key .. "Mark.seconds") or 5
+end
+
+--- "5", "2.5": seconds as typed back in the box.
+---@param seconds number
+---@return string
+function Tab.SecondsText(seconds)
+    if seconds == math.floor(seconds) then
+        return tostring(math.floor(seconds))
+    end
+    return (string.format("%.1f", seconds))
+end
+
+--- Sets a spell's own warning seconds from the box's text ("" or "0": the frame's). Says when the
+--- text isn't a number.
+---@param spell EternityUIAurasSpell
+---@param text string?
+function Tab.SetSeconds(spell, text)
+    text = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", ""):gsub(",", ".")
+    local seconds = tonumber(text)
+    if text ~= "" and not seconds then
+        say(L.SECONDS_BAD)
+        Tab.Refresh()
+        return
+    end
+    local current = spell.seconds
+    local wanted = seconds and seconds > 0 and seconds or nil
+    if current ~= wanted then
+        Tab.List():SetSeconds(spell, wanted)
     end
 end
 
@@ -210,7 +247,27 @@ local function newRow(parent)
         Tab.List():SetEnabled(row.spell, value)
         Tab.Refresh()
     end)
-    row.toggle:SetPoint("RIGHT", row.mode, "LEFT", -12, 0)
+    -- Its own warning seconds: typed, Enter or leaving the box keeps them; empty is the frame's.
+    row.seconds = Widgets.Input(row, function(text)
+        Tab.SetSeconds(row.spell, text)
+    end, L.SECONDS_AUTO)
+    row.seconds:SetSize(SECONDS_BOX, 26)
+    row.seconds:SetPoint("RIGHT", row.mode, "LEFT", -10, 0)
+    row.seconds:SetScript("OnEditFocusLost", function(box)
+        if row.spell then
+            Tab.SetSeconds(row.spell, box:GetText())
+        end
+    end)
+    row.seconds:SetScript("OnEnter", function(box)
+        GameTooltip:SetOwner(box, "ANCHOR_TOP")
+        GameTooltip:SetText(L.SECONDS_TITLE, 1, 1, 1)
+        GameTooltip:AddLine(L.SECONDS_TIP:format(Tab.FrameSeconds()), nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    row.seconds:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+    end)
+    row.toggle:SetPoint("RIGHT", row.seconds, "LEFT", -12, 0)
     row.name:SetPoint("RIGHT", row.toggle, "LEFT", -10, 0)
     local line = Widgets.Rect(row, Theme.colors.line)
     line:SetPoint("BOTTOMLEFT")
@@ -260,6 +317,9 @@ local function fillRow(row, spell)
     row.mode:ClearAllPoints()
     row.mode:SetPoint("RIGHT", row.again:IsShown() and row.again or row.remove, "LEFT", -10, 0)
     row.toggle:SetValue(spell.enabled)
+    if not row.seconds:HasFocus() then
+        row.seconds:SetText(spell.seconds and Tab.SecondsText(spell.seconds) or "")
+    end
     row.mode:SetValue(spell.mine and "mine" or "always")
     row.mode:Paint()
     row:SetAlpha(spell.enabled and 1 or 0.55)
