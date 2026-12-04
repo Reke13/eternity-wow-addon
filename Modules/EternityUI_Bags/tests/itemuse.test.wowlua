@@ -87,3 +87,51 @@ local function bankToggle()
     mock.advanceTime(1)
     expect(sellAtVendor("Vendor B")).toBe("")
 end
+
+@test("with Blizzard's bags, B after walking away from the bank opens them and runs nothing of theirs")
+local function blizzardBagsAfterBank()
+    local m = module()
+    mock.defineItem(118, { name = "Minor Healing Potion" })
+    mock.setBag(0, { slots = 16, items = { [1] = 118 } })
+    EternityUI.store:Set(NAME, "windows.replaceBags", false)
+    m:OnConfigChanged()
+    -- Blizzard's bag frames must never close from our code: their OnHide would run tainted, and
+    -- what it writes (the bag settings' record of which bags are shown) would be ours.
+    local function untainted()
+        return (issecurevariable(ContainerFrameSettingsManager, "bagsShown"))
+    end
+    local player = mock.unitAt(0)
+    local banker = mock.spawnUnit({ name = "Banker C", level = 30 })
+    mock.defineBank(banker, { tabs = { { name = "Tab", slots = 28, items = {} } } })
+    player:interact(banker)
+    mock.advanceTime(1)
+    -- The player walks away: the game closes the bank, nobody pressed anything.
+    C_Bank.CloseBankFrame()
+    mock.advanceTime(2)
+    expect(m:AnyBlizzardBagOpen()).toBe(false)
+    -- In a fight, B opens Blizzard's bags (and they stay open) and a potion from them is drunk.
+    mock.player:enterCombat()
+    pressB()
+    expect(untainted()).toBe(true)
+    expect(m:AnyBlizzardBagOpen()).toBe(true)
+    local before = #mock.refusals()
+    local used
+    for _, frame in ipairs({ _G.ContainerFrameCombinedBags, unpack(ContainerFrameContainer.ContainerFrames) }) do
+        if frame:IsShown() then
+            for _, b in frame:EnumerateValidItems() do
+                if not used and b:GetBagID() == 0 and b:GetID() == 1 then
+                    used = b
+                end
+            end
+        end
+    end
+    expect(used ~= nil).toBe(true)
+    mock.click(used, "RightButton")
+    expect(refusedSince(before)).toBe("")
+    pressB()
+    expect(m:AnyBlizzardBagOpen()).toBe(false)
+    expect(untainted()).toBe(true)
+    mock.player:leaveCombat()
+    EternityUI.store:Set(NAME, "windows.replaceBags", true)
+    m:OnConfigChanged()
+end
