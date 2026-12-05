@@ -34,13 +34,15 @@ local FORM_MARGIN = 12 -- the form inside the tab, on each side
 local PLACE_BUTTON = 80 -- "Add" and "Remove" of a place list
 local MENU_WIDTH = 260
 local MENU_PAGE = 14 -- a longer menu shows this many and "More..."
+local CHIP_HEIGHT = 26 -- a chosen place, under its list
+local CHIP_GAP = 6
 
 ---@class EternityUIAlertsEditor
 ---@field view table? the tab's frame while it exists
 local Editor = {}
 ns.Editor = Editor
 
-local function summary(rule)
+local function kindSummary(rule)
     if rule.kind == "buff" then
         if rule.spells == "" then
             return L.SUMMARY_buff_EMPTY
@@ -55,6 +57,18 @@ local function summary(rule)
         return L.SUMMARY_slots:format(rule.threshold)
     end
     return rule.item ~= "" and L.SUMMARY_item:format(rule.item, rule.threshold) or L.SUMMARY_item_EMPTY
+end
+
+-- What the rule checks, and where it shows when only in some places.
+local function summary(rule)
+    local text = kindSummary(rule)
+    local only = rule.where == "only" and rule.onlyIn or {}
+    if #only == 1 then
+        return text .. L.SUMMARY_ONE_PLACE:format(Places.Name(only[1]))
+    elseif #only > 1 then
+        return text .. L.SUMMARY_ONLY_IN:format(#only)
+    end
+    return text
 end
 Editor.Summary = summary
 
@@ -459,12 +473,25 @@ local function buildForm(view)
             Rules.Changed()
             view:Refresh()
         end
-        local function addPlace(place)
+        -- Adds places to the list (those not in it yet).
+        local function addPlaces(places)
             local rule = Editor.current
-            if rule and not Places.Has(rule[key], place) then
-                rule[key][#rule[key] + 1] = { kind = place.kind, id = place.id, name = place.name }
+            if not rule then
+                return
+            end
+            local added = false
+            for _, place in ipairs(places) do
+                if not Places.Has(rule[key], place) then
+                    rule[key][#rule[key] + 1] = { kind = place.kind, id = place.id, name = place.name }
+                    added = true
+                end
+            end
+            if added then
                 changed()
             end
+        end
+        local function addPlace(place)
+            addPlaces({ place })
         end
         local function removePlace(place)
             local list = Editor.current and Editor.current[key] or {}
@@ -476,30 +503,54 @@ local function buildForm(view)
                 end
             end
         end
-        -- The places of a list not picked yet.
-        local function choicesOf(places)
+        -- The places of a list not picked yet, a page from first on: "Add all", then each one.
+        -- Picking one opens the menu again, so several are added in a row.
+        local function picker(places, first)
             local list = Editor.current and Editor.current[key] or {}
-            local entries = {}
+            local left = {}
             for _, place in ipairs(places) do
                 if not Places.Has(list, place) then
-                    entries[#entries + 1] = {
-                        text = place.name,
-                        onClick = function()
-                            addPlace(place)
-                        end,
-                    }
+                    left[#left + 1] = place
                 end
+            end
+            first = math.max(1, math.min(first or 1, #left))
+            local entries = {}
+            if #left > 1 then
+                entries[1] = {
+                    text = L.PLACE_ADD_ALL:format(#left),
+                    onClick = function()
+                        addPlaces(left)
+                    end,
+                }
+            end
+            for i = first, math.min(#left, first + MENU_PAGE - 1) do
+                local place = left[i]
+                entries[#entries + 1] = {
+                    text = place.name,
+                    onClick = function()
+                        addPlace(place)
+                        picker(places, first)
+                    end,
+                }
+            end
+            if #left >= first + MENU_PAGE then
+                entries[#entries + 1] = {
+                    text = L.PLACE_MORE,
+                    onClick = function()
+                        picker(places, first + MENU_PAGE)
+                    end,
+                }
             end
             if #entries == 0 then
                 entries[1] = { text = L.NO_PLACES, onClick = function() end }
             end
-            return entries
+            Widgets.Menu(addButton, entries, MENU_WIDTH)
         end
         local function submenu(text, places)
             return {
                 text = text,
                 onClick = function()
-                    pagedMenu(addButton, choicesOf(places()))
+                    picker(places())
                 end,
             }
         end
@@ -565,17 +616,14 @@ local function buildForm(view)
         names:SetPoint("RIGHT", addButton, "LEFT", -8, 0)
 
         local row = Widgets.Row(form, label, strip)
-        row.names, row.add, row.remove = names, addButton, removeButton
+        row.names, row.add, row.remove, row.addPlaces, row.picker = names, addButton, removeButton, addPlaces, picker
         add(
             row,
             nil,
             function(rule)
-                local list = {}
-                for i, place in ipairs(rule[key]) do
-                    list[i] = Places.Name(place)
-                end
-                names:SetText(#list > 0 and table.concat(list, ", ") or L.NO_PLACES)
-                removeButton:SetEnabled(#list > 0)
+                local count = #rule[key]
+                names:SetText(count == 0 and L.NO_PLACES or count == 1 and L.ONE_PLACE or L.PLACES_COUNT:format(count))
+                removeButton:SetEnabled(count > 0)
             end,
             when,
             "inline",
@@ -586,6 +634,43 @@ local function buildForm(view)
                 )
             end
         )
+
+        -- Under the row, the whole line: each place as a chip; its "×" takes it out.
+        local chips = CreateFrame("Frame", nil, form)
+        chips:SetHeight(1)
+        chips.buttons = {}
+        row.chips = chips
+        add(chips, nil, function(rule)
+            local width = (form.laidWidth or FALLBACK_WIDTH) - FIELD_X
+            local x, y = FIELD_X, 0
+            for i, place in ipairs(rule[key]) do
+                local chip = chips.buttons[i]
+                if not chip then
+                    chip = Widgets.Button(chips, "", "ghost", function(self)
+                        removePlace(self.place)
+                    end)
+                    chip:SetHeight(CHIP_HEIGHT)
+                    chips.buttons[i] = chip
+                end
+                chip.place = place
+                chip.label:SetText(Places.Name(place) .. "  ×")
+                local chipWidth = math.min(width - FIELD_X, chip.label:GetStringWidth() + 24)
+                chip:SetWidth(chipWidth)
+                if x > FIELD_X and x + chipWidth > width then
+                    x, y = FIELD_X, y + CHIP_HEIGHT + CHIP_GAP
+                end
+                chip:ClearAllPoints()
+                chip:SetPoint("TOPLEFT", x, -y - CHIP_GAP)
+                chip:Show()
+                x = x + chipWidth + CHIP_GAP
+            end
+            for i = #rule[key] + 1, #chips.buttons do
+                chips.buttons[i]:Hide()
+            end
+            chips:SetHeight(y + CHIP_HEIGHT + CHIP_GAP * 2)
+        end, function(rule)
+            return (not when or when(rule)) and #rule[key] > 0
+        end)
         return row
     end
 

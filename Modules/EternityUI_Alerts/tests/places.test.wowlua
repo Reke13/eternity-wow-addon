@@ -316,15 +316,92 @@ local function form()
         expect(fields.whereRow:IsShown()).toBe(true)
         expect(fields.onlyInRow:IsShown()).toBe(false)
         expect(fields.notInRow:IsShown()).toBe(true)
-        expect(fields.notInRow.names:GetText()).toBe("The Deadmines")
+        expect(fields.notInRow.names:GetText()).toBe(mod.L.ONE_PLACE)
+        -- The chosen place as a chip under its row.
+        expect(fields.notInRow.chips:IsShown()).toBe(true)
+        expect(fields.notInRow.chips.buttons[1].label:GetText()).toBe("The Deadmines  ×")
         rule.where = "only"
         Editor.Select(rule)
         expect(fields.onlyInRow:IsShown()).toBe(true)
         expect(fields.onlyInRow.names:GetText()).toBe(mod.L.NO_PLACES)
-        -- "Add", then "Where I am".
+        expect(fields.onlyInRow.chips:IsShown()).toBe(false)
+        -- "Add" opens without errors; the menu adds nothing by itself.
         where = { map = 1436 }
         fields.onlyInRow.add:Click()
         expect(#rule.onlyIn).toBe(0)
+    end)
+    Editor.Delete(rule)
+    expect(#mock.errors()).toBe(0)
+end
+
+@test("one rule covers several zones, dungeons and raids at once")
+local function several()
+    local mod = module()
+    local rule = alert({
+        where = "only",
+        onlyIn = { zone(1436), zone(1411), instance(36), instance(409) },
+        notIn = { zone(5001) },
+    })
+    inWorld(function()
+        for _, place in ipairs({
+            { map = 1436 },
+            { map = 1411 },
+            { instance = 36, map = 291 },
+            { instance = 409, map = 232 },
+        }) do
+            go(place)
+            expect(showing(rule)).toBe(true)
+        end
+        go({ map = 1429 })
+        expect(showing(rule)).toBe(false)
+        -- Elwynn added too, but its inn stays excluded.
+        rule.onlyIn[#rule.onlyIn + 1] = zone(1429)
+        go({ map = 1429 })
+        expect(showing(rule)).toBe(true)
+        go({ map = 5001 })
+        expect(showing(rule)).toBe(false)
+    end)
+    expect(mod.Editor.Summary(rule)).toContain(mod.L.SUMMARY_ONLY_IN:format(5))
+    mod.Rules.Remove(rule)
+end
+
+@test("the picker adds several places in a row, or a whole list at once")
+local function pickSeveral()
+    local mod = module()
+    local Editor, Places = mod.Editor, mod.Places
+    local area = CreateFrame("ScrollFrame", nil, UIParent)
+    area:SetSize(800, 900)
+    local child = CreateFrame("Frame", nil, area)
+    child:SetSize(780, 1)
+    local view = Editor.Build(child, function() end)
+    local rule = alert({ where = "only" })
+    inWorld(function()
+        Editor.Select(rule)
+        local row = view.form.onlyInRow
+        -- All raids, then two dungeons and a zone, mixed in one list; repeats are skipped.
+        row.addPlaces(Places.Instances(Places.RAIDS))
+        expect(#rule.onlyIn).toBe(#Places.RAIDS)
+        local dungeons = Places.Instances(Places.DUNGEONS)
+        row.addPlaces({ dungeons[1], dungeons[2], zone(1436), dungeons[1] })
+        expect(#rule.onlyIn).toBe(#Places.RAIDS + 3)
+        expect(row.names:GetText()).toBe(mod.L.PLACES_COUNT:format(#Places.RAIDS + 3))
+        -- One chip each, wrapped over lines inside the form.
+        local chips = row.chips
+        local shown = 0
+        for _, chip in ipairs(chips.buttons) do
+            if chip:IsShown() then
+                shown = shown + 1
+            end
+        end
+        expect(shown).toBe(#rule.onlyIn)
+        expect(chips:GetHeight() > 26 * 2).toBe(true)
+        -- The picker menu opens on a long list without errors.
+        row.picker(dungeons)
+        -- A chip's × takes its place out.
+        local first = rule.onlyIn[1]
+        chips.buttons[1]:Click()
+        expect(Places.Has(rule.onlyIn, first)).toBe(false)
+        expect(#rule.onlyIn).toBe(#Places.RAIDS + 2)
     end)
     Editor.Delete(rule)
     expect(#mock.errors()).toBe(0)
