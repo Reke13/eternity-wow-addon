@@ -28,6 +28,7 @@
       "src/Conditions.lua",
       "src/Checks.lua",
       "src/Display.lua",
+      "src/PlacePicker.lua",
       "src/Editor.lua",
       "src/Alerts.lua"
     ]

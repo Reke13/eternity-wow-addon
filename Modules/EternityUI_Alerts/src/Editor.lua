@@ -31,11 +31,6 @@ local SLIDER_READOUT = 50
 local DROPDOWN = 240
 local FALLBACK_WIDTH = 756 -- the form before it has a size
 local FORM_MARGIN = 12 -- the form inside the tab, on each side
-local PLACE_BUTTON = 80 -- "Add" and "Remove" of a place list
-local MENU_WIDTH = 260
-local MENU_PAGE = 14 -- a longer menu shows this many and "More..."
-local CHIP_HEIGHT = 26 -- a chosen place, under its list
-local CHIP_GAP = 6
 
 ---@class EternityUIAlertsEditor
 ---@field view table? the tab's frame while it exists
@@ -350,6 +345,7 @@ local function buildForm(view)
         return row
     end
 
+    heading(L.RULE)
     textField(L.FIELD_NAME, "name")
 
     -- The buff list, with a button that picks from what's on the player now.
@@ -436,241 +432,28 @@ local function buildForm(view)
     slider(L.FIELD_SLOTS, "threshold", 1, 40, tostring, { slots = true })
     slider(L.FIELD_COUNT, "threshold", 1, 200, tostring, { item = true })
 
-    -- A menu that shows a long list a page at a time.
-    local function pagedMenu(owner, entries)
-        if #entries <= MENU_PAGE + 1 then
-            Widgets.Menu(owner, entries, MENU_WIDTH)
-            return
-        end
-        local page, rest = {}, {}
-        for i, entry in ipairs(entries) do
-            if i <= MENU_PAGE then
-                page[i] = entry
-            else
-                rest[#rest + 1] = entry
-            end
-        end
-        page[#page + 1] = {
-            text = L.PLACE_MORE,
-            onClick = function()
-                pagedMenu(owner, rest)
-            end,
-        }
-        Widgets.Menu(owner, page, MENU_WIDTH)
-    end
-
-    -- A list of places (a rule's onlyIn or notIn): their names, "Add" (where I am, a dungeon, a
-    -- raid or a zone of each continent) and "Remove".
+    -- A list of places (a rule's onlyIn or notIn) as a combo with a checkbox per place.
     local function placesField(label, key, when)
-        local strip = CreateFrame("Frame", nil, form)
-        strip:SetSize(FIELD_WIDTH + PICK_ROOM, 30)
-        local names = Widgets.Text(strip, 13, "muted")
-        names:SetJustifyH("LEFT")
-        names:SetWordWrap(false)
-        local addButton, removeButton
-
-        local function changed()
+        local combo = ns.PlacePicker.New(form, function()
+            return Editor.current and Editor.current[key]
+        end, function()
             Rules.Changed()
-            view:Refresh()
-        end
-        -- Adds places to the list (those not in it yet).
-        local function addPlaces(places)
-            local rule = Editor.current
-            if not rule then
-                return
-            end
-            local added = false
-            for _, place in ipairs(places) do
-                if not Places.Has(rule[key], place) then
-                    rule[key][#rule[key] + 1] = { kind = place.kind, id = place.id, name = place.name }
-                    added = true
-                end
-            end
-            if added then
-                changed()
-            end
-        end
-        local function addPlace(place)
-            addPlaces({ place })
-        end
-        local function removePlace(place)
-            local list = Editor.current and Editor.current[key] or {}
-            for i, each in ipairs(list) do
-                if each == place then
-                    table.remove(list, i)
-                    changed()
-                    return
-                end
-            end
-        end
-        -- The places of a list not picked yet, a page from first on: "Add all", then each one.
-        -- Picking one opens the menu again, so several are added in a row.
-        local function picker(places, first)
-            local list = Editor.current and Editor.current[key] or {}
-            local left = {}
-            for _, place in ipairs(places) do
-                if not Places.Has(list, place) then
-                    left[#left + 1] = place
-                end
-            end
-            first = math.max(1, math.min(first or 1, #left))
-            local entries = {}
-            if #left > 1 then
-                entries[1] = {
-                    text = L.PLACE_ADD_ALL:format(#left),
-                    onClick = function()
-                        addPlaces(left)
-                    end,
-                }
-            end
-            for i = first, math.min(#left, first + MENU_PAGE - 1) do
-                local place = left[i]
-                entries[#entries + 1] = {
-                    text = place.name,
-                    onClick = function()
-                        addPlace(place)
-                        picker(places, first)
-                    end,
-                }
-            end
-            if #left >= first + MENU_PAGE then
-                entries[#entries + 1] = {
-                    text = L.PLACE_MORE,
-                    onClick = function()
-                        picker(places, first + MENU_PAGE)
-                    end,
-                }
-            end
-            if #entries == 0 then
-                entries[1] = { text = L.NO_PLACES, onClick = function() end }
-            end
-            Widgets.Menu(addButton, entries, MENU_WIDTH)
-        end
-        local function submenu(text, places)
-            return {
-                text = text,
-                onClick = function()
-                    picker(places())
-                end,
-            }
-        end
-
-        addButton = Widgets.Button(strip, L.PLACES_ADD, "ghost", function()
-            local here = Places.Here()
-            local entries = {}
-            if here then
-                entries[1] = {
-                    text = L.PLACE_HERE:format(here.name),
-                    onClick = function()
-                        addPlace(here)
-                    end,
-                }
-            else
-                entries[1] = { text = L.PLACE_HERE_UNKNOWN, onClick = function() end }
-            end
-            entries[#entries + 1] = submenu(L.PLACE_DUNGEONS, function()
-                return Places.Instances(Places.DUNGEONS)
-            end)
-            entries[#entries + 1] = submenu(L.PLACE_RAIDS, function()
-                return Places.Instances(Places.RAIDS)
-            end)
-            for _, continent in ipairs(Places.Continents()) do
-                entries[#entries + 1] = submenu(L.PLACE_ZONES:format(continent.name), function()
-                    return continent.zones
-                end)
-            end
-            Widgets.Menu(addButton, entries, MENU_WIDTH)
+            view:RefreshList()
         end)
-        removeButton = Widgets.Button(strip, L.PLACES_REMOVE, "ghost", function()
-            local rule = Editor.current
-            if not rule then
-                return
-            end
-            local entries = {}
-            for _, place in ipairs(rule[key]) do
-                entries[#entries + 1] = {
-                    text = "× " .. Places.Name(place),
-                    onClick = function()
-                        removePlace(place)
-                    end,
-                }
-            end
-            if #entries == 0 then
-                return
-            elseif #entries > 1 then
-                entries[#entries + 1] = {
-                    text = L.PLACE_REMOVE_ALL,
-                    onClick = function()
-                        rule[key] = {}
-                        changed()
-                    end,
-                }
-            end
-            pagedMenu(removeButton, entries)
-        end)
-        removeButton:SetWidth(PLACE_BUTTON)
-        removeButton:SetPoint("RIGHT")
-        addButton:SetWidth(PLACE_BUTTON)
-        addButton:SetPoint("RIGHT", removeButton, "LEFT", -6, 0)
-        names:SetPoint("LEFT")
-        names:SetPoint("RIGHT", addButton, "LEFT", -8, 0)
-
-        local row = Widgets.Row(form, label, strip)
-        row.names, row.add, row.remove, row.addPlaces, row.picker = names, addButton, removeButton, addPlaces, picker
+        local row = Widgets.Row(form, label, combo)
+        row.combo = combo
         add(
             row,
             nil,
-            function(rule)
-                local count = #rule[key]
-                names:SetText(count == 0 and L.NO_PLACES or count == 1 and L.ONE_PLACE or L.PLACES_COUNT:format(count))
-                removeButton:SetEnabled(count > 0)
+            function()
+                combo:Refresh()
             end,
             when,
             "inline",
             function(width)
-                strip:SetWidth(
-                    width and math.max(PLACE_BUTTON * 2 + 120, math.floor(width * SPELLS_SHARE))
-                        or (FIELD_WIDTH + PICK_ROOM)
-                )
+                combo:SetWidth(width and math.max(160, math.floor(width * SPELLS_SHARE)) or (FIELD_WIDTH + PICK_ROOM))
             end
         )
-
-        -- Under the row, the whole line: each place as a chip; its "×" takes it out.
-        local chips = CreateFrame("Frame", nil, form)
-        chips:SetHeight(1)
-        chips.buttons = {}
-        row.chips = chips
-        add(chips, nil, function(rule)
-            local width = (form.laidWidth or FALLBACK_WIDTH) - FIELD_X
-            local x, y = FIELD_X, 0
-            for i, place in ipairs(rule[key]) do
-                local chip = chips.buttons[i]
-                if not chip then
-                    chip = Widgets.Button(chips, "", "ghost", function(self)
-                        removePlace(self.place)
-                    end)
-                    chip:SetHeight(CHIP_HEIGHT)
-                    chips.buttons[i] = chip
-                end
-                chip.place = place
-                chip.label:SetText(Places.Name(place) .. "  ×")
-                local chipWidth = math.min(width - FIELD_X, chip.label:GetStringWidth() + 24)
-                chip:SetWidth(chipWidth)
-                if x > FIELD_X and x + chipWidth > width then
-                    x, y = FIELD_X, y + CHIP_HEIGHT + CHIP_GAP
-                end
-                chip:ClearAllPoints()
-                chip:SetPoint("TOPLEFT", x, -y - CHIP_GAP)
-                chip:Show()
-                x = x + chipWidth + CHIP_GAP
-            end
-            for i = #rule[key] + 1, #chips.buttons do
-                chips.buttons[i]:Hide()
-            end
-            chips:SetHeight(y + CHIP_HEIGHT + CHIP_GAP * 2)
-        end, function(rule)
-            return (not when or when(rule)) and #rule[key] > 0
-        end)
         return row
     end
 
@@ -695,16 +478,6 @@ local function buildForm(view)
     form.levelInfo = info(form.maxLevelRow, L.LEVEL_HINT)
     dropdown(L.FIELD_CLASS, "class", Editor.ClassChoices())
     dropdown(L.FIELD_GROUP, "group", choices("GROUP_", { "any", "solo", "group", "raid" }))
-    dropdown(L.FIELD_PLACE, "place", choices("PLACE_", { "any", "instance", "world" }))
-    -- Which dungeons, raids and zones: anywhere, or only some; and some never.
-    form.whereRow = dropdown(L.FIELD_WHERE, "where", choices("WHERE_", { "any", "only" }), nil, function()
-        view:Refresh()
-    end)
-    form.whereInfo = info(form.whereRow, L.WHERE_HINT)
-    form.onlyInRow = placesField(L.FIELD_ONLY_IN, "onlyIn", function(rule)
-        return rule.where == "only"
-    end)
-    form.notInRow = placesField(L.FIELD_NOT_IN, "notIn")
     local combatRow = dropdown(L.FIELD_COMBAT, "combat", choices("COMBAT_", { "out", "any", "in" }), nil, function()
         view:Refresh()
     end)
@@ -718,6 +491,18 @@ local function buildForm(view)
     end
     toggle(L.HIDE_RESTING, "hideResting")
     toggle(L.HIDE_MOUNTED, "hideMounted")
+
+    -- Where: in or out of instances, anywhere or only in some places, and some never.
+    heading(L.WHERE)
+    dropdown(L.FIELD_PLACE, "place", choices("PLACE_", { "any", "instance", "world" }))
+    form.whereRow = dropdown(L.FIELD_WHERE, "where", choices("WHERE_", { "any", "only" }), nil, function()
+        view:Refresh()
+    end)
+    form.whereInfo = info(form.whereRow, L.WHERE_HINT)
+    form.onlyInRow = placesField(L.FIELD_ONLY_IN, "onlyIn", function(rule)
+        return rule.where == "only"
+    end)
+    form.notInRow = placesField(L.FIELD_NOT_IN, "notIn")
 
     -- This rule's icon: its own size, name, glow color and icon, over the General tab's look.
     heading(L.LOOK)

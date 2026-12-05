@@ -316,19 +316,15 @@ local function form()
         expect(fields.whereRow:IsShown()).toBe(true)
         expect(fields.onlyInRow:IsShown()).toBe(false)
         expect(fields.notInRow:IsShown()).toBe(true)
-        expect(fields.notInRow.names:GetText()).toBe(mod.L.ONE_PLACE)
-        -- The chosen place as a chip under its row.
-        expect(fields.notInRow.chips:IsShown()).toBe(true)
-        expect(fields.notInRow.chips.buttons[1].label:GetText()).toBe("The Deadmines  ×")
+        expect(fields.notInRow.combo.label:GetText()).toBe("The Deadmines")
         rule.where = "only"
         Editor.Select(rule)
         expect(fields.onlyInRow:IsShown()).toBe(true)
-        expect(fields.onlyInRow.names:GetText()).toBe(mod.L.NO_PLACES)
-        expect(fields.onlyInRow.chips:IsShown()).toBe(false)
-        -- "Add" opens without errors; the menu adds nothing by itself.
-        where = { map = 1436 }
-        fields.onlyInRow.add:Click()
-        expect(#rule.onlyIn).toBe(0)
+        expect(fields.onlyInRow.combo.label:GetText()).toBe(mod.L.NO_PLACES)
+        -- The places come after the when fields, under their own heading.
+        local _, _, _, _, whenY = fields.whereRow:GetPoint(1)
+        local _, _, _, _, groupY = fields.minLevelRow:GetPoint(1)
+        expect(whenY < groupY).toBe(true)
     end)
     Editor.Delete(rule)
     expect(#mock.errors()).toBe(0)
@@ -365,10 +361,20 @@ local function several()
     mod.Rules.Remove(rule)
 end
 
-@test("the picker adds several places in a row, or a whole list at once")
+-- The combo's open list: the row of a section or a place by its text.
+local function rowOf(combo, text)
+    for _, row in ipairs(combo.rows) do
+        if row:IsShown() and row.label:GetText() == text then
+            return row
+        end
+    end
+    return nil
+end
+
+@test("the combo checks several places of any kind and keeps its list open")
 local function pickSeveral()
     local mod = module()
-    local Editor, Places = mod.Editor, mod.Places
+    local Editor, Places, L = mod.Editor, mod.Places, mod.L
     local area = CreateFrame("ScrollFrame", nil, UIParent)
     area:SetSize(800, 900)
     local child = CreateFrame("Frame", nil, area)
@@ -376,32 +382,41 @@ local function pickSeveral()
     local view = Editor.Build(child, function() end)
     local rule = alert({ where = "only" })
     inWorld(function()
+        where = { map = 1436 }
         Editor.Select(rule)
-        local row = view.form.onlyInRow
-        -- All raids, then two dungeons and a zone, mixed in one list; repeats are skipped.
-        row.addPlaces(Places.Instances(Places.RAIDS))
-        expect(#rule.onlyIn).toBe(#Places.RAIDS)
-        local dungeons = Places.Instances(Places.DUNGEONS)
-        row.addPlaces({ dungeons[1], dungeons[2], zone(1436), dungeons[1] })
-        expect(#rule.onlyIn).toBe(#Places.RAIDS + 3)
-        expect(row.names:GetText()).toBe(mod.L.PLACES_COUNT:format(#Places.RAIDS + 3))
-        -- One chip each, wrapped over lines inside the form.
-        local chips = row.chips
-        local shown = 0
-        for _, chip in ipairs(chips.buttons) do
-            if chip:IsShown() then
-                shown = shown + 1
-            end
-        end
-        expect(shown).toBe(#rule.onlyIn)
-        expect(chips:GetHeight() > 26 * 2).toBe(true)
-        -- The picker menu opens on a long list without errors.
-        row.picker(dungeons)
-        -- A chip's × takes its place out.
-        local first = rule.onlyIn[1]
-        chips.buttons[1]:Click()
-        expect(Places.Has(rule.onlyIn, first)).toBe(false)
-        expect(#rule.onlyIn).toBe(#Places.RAIDS + 2)
+        local combo = view.form.onlyInRow.combo
+        combo:Click()
+        expect(combo.popup:IsShown()).toBe(true)
+        -- Where I am is open; dungeons, raids and zones start folded.
+        expect(rowOf(combo, "Westfall") ~= nil).toBe(true)
+        expect(rowOf(combo, "Molten Core")).toBe(nil)
+        rowOf(combo, "Westfall"):Click()
+        expect(#rule.onlyIn).toBe(1)
+        expect(combo.popup:IsShown()).toBe(true)
+        -- A whole section by its box: all raids.
+        rowOf(combo, L.PLACE_SECTION_RAIDS).boxButton:Click()
+        expect(#rule.onlyIn).toBe(1 + #Places.RAIDS)
+        expect(rowOf(combo, L.PLACE_SECTION_RAIDS).count:GetText()).toBe(("%d/%d"):format(#Places.RAIDS, #Places.RAIDS))
+        -- Unfold the dungeons and tick one.
+        rowOf(combo, L.PLACE_SECTION_DUNGEONS):Click()
+        rowOf(combo, "The Deadmines"):Click()
+        expect(#rule.onlyIn).toBe(2 + #Places.RAIDS)
+        expect(rowOf(combo, L.PLACE_SECTION_DUNGEONS).box.state).toBe("some")
+        -- Untick a raid: the raids' box shows "some".
+        rowOf(combo, "Molten Core"):Click()
+        expect(#rule.onlyIn).toBe(1 + #Places.RAIDS)
+        expect(rowOf(combo, L.PLACE_SECTION_RAIDS).box.state).toBe("some")
+        -- The combo names a few and counts the rest.
+        expect(combo.label:GetText()).toBe(L.PLACES_MORE:format("Westfall, Onyxia's Lair", #rule.onlyIn - 2))
+        expect(mod.Editor.Summary(rule)).toContain(L.SUMMARY_ONLY_IN:format(#rule.onlyIn))
+        -- A saved place no list has stays listed so it can be cleared.
+        rule.onlyIn[#rule.onlyIn + 1] = { kind = "zone", id = 5001, name = "Goldshire Inn" }
+        combo:Refresh()
+        expect(rowOf(combo, L.PLACE_SECTION_OTHERS) ~= nil).toBe(true)
+        rowOf(combo, "Goldshire Inn"):Click()
+        expect(Places.Has(rule.onlyIn, { kind = "zone", id = 5001 })).toBe(false)
+        combo:Click()
+        expect(combo.popup:IsShown()).toBe(false)
     end)
     Editor.Delete(rule)
     expect(#mock.errors()).toBe(0)
