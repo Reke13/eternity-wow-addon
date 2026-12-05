@@ -234,6 +234,110 @@ local function filters()
     restore()
 end
 
+@test("each filter that narrows the list marks its control, live, and a reset clears every mark")
+local function filterMarks()
+    local restore = openBlacksmithing()
+    local m = module()
+    m:OnTradeSkillShow()
+    local window = m.window
+    local state = m:FilterState()
+    m.Filters.Reset(state)
+    window:SetFiltersOpen(true)
+    local controls = window.filterControls
+    local PANEL = { "minCount", "searchReagents", "category", "itemClass", "slot", "ilvlMin", "ilvlMax", "reqMin", "reqMax" }
+    local function marked(control: any): boolean
+        return control.filtered == true and control.filterMark.border:IsShown()
+    end
+    local function noMarks()
+        expect(marked(window.search)).toBe(false)
+        expect(marked(window.filterButton)).toBe(false)
+        expect(window.filterButton.label:GetText()).toBe("Filters")
+        for _, key in ipairs(PANEL) do
+            expect(marked(controls[key])).toBe(false)
+        end
+        -- The difficulties, all on by default, show their dots without the accent box.
+        for _, button in ipairs(window.quickButtons) do
+            if button.difficulty then
+                expect(button.isActive).toBe(true)
+                expect(button.plain).toBe(true)
+            end
+        end
+    end
+    noMarks()
+
+    -- The search box, while it has text.
+    state.search = "bracers"
+    window:Refresh()
+    expect(marked(window.search)).toBe(true)
+    -- Reagent names off narrow a search too.
+    controls.searchReagents:Click()
+    expect(state.searchReagents).toBe(false)
+    expect(marked(controls.searchReagents)).toBe(true)
+    controls.searchReagents:Click()
+    expect(marked(controls.searchReagents)).toBe(false)
+    state.search = ""
+    window:Refresh()
+    expect(marked(window.search)).toBe(false)
+
+    -- Each panel filter, on and back off; the Filters button counts them.
+    local VALUES: any = { minCount = 2, category = 2, itemClass = 4, slot = "INVTYPE_WRIST", ilvlMin = 10, ilvlMax = 50, reqMin = 5, reqMax = 40 }
+    for key, value in pairs(VALUES) do
+        state[key] = value
+        window:Refresh()
+        expect(marked(controls[key])).toBe(true)
+        expect(marked(window.filterButton)).toBe(true)
+        expect(window.filterButton.label:GetText()).toBe("Filters (1)")
+        state[key] = m.Filters.Defaults()[key]
+        window:Refresh()
+        expect(marked(controls[key])).toBe(false)
+        expect(marked(window.filterButton)).toBe(false)
+    end
+
+    -- A quick filter lights up when clicked; the slot's menu follows its icon.
+    local craftable = window.quickButtons[1]
+    craftable:Click()
+    expect(craftable.isActive and not craftable.plain).toBe(true)
+    expect(marked(window.filterButton)).toBe(true)
+    window.slotButtons[1]:Click()
+    expect(marked(controls.slot)).toBe(true)
+    expect(window.filterButton.label:GetText()).toBe("Filters (2)")
+
+    -- A difficulty turned off: the ones still on get the accent box.
+    local trivial
+    for _, button in ipairs(window.quickButtons) do
+        if button.difficulty == "trivial" then
+            trivial = button
+        end
+    end
+    trivial:Click()
+    for _, button in ipairs(window.quickButtons) do
+        if button.difficulty then
+            expect(button.plain).toBe(false)
+            expect(button.isActive).toBe(button ~= trivial)
+        end
+    end
+
+    -- Reset (the toolbar's) clears everything at once.
+    state.search, state.ilvlMin = "copper", 20
+    window:Refresh()
+    expect(marked(window.search)).toBe(true)
+    window.resetButton:Click()
+    noMarks()
+    expect(craftable.isActive).toBe(false)
+    expect(window.search:GetText()).toBe("")
+
+    -- And the panel's own reset.
+    state.reqMax, state.favorites = 30, true
+    window:Refresh()
+    expect(marked(controls.reqMax)).toBe(true)
+    window.filterReset:Click()
+    noMarks()
+
+    window:SetFiltersOpen(false)
+    m:OnTradeSkillClose()
+    restore()
+end
+
 @test("Blizzard's window, parked, isn't left shown: its close reaches those who follow it")
 local function parked()
     local restore = openBlacksmithing()
