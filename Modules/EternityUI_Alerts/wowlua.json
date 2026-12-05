@@ -23,6 +23,7 @@
     "load-order": [
       "src/Generated/Options.lua",
       "src/Locale.lua",
+      "src/Places.lua",
       "src/Rules.lua",
       "src/Conditions.lua",
       "src/Checks.lua",

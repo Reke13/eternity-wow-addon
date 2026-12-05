@@ -4,6 +4,9 @@ What changed in each release of the Eternity suite, newest first. Every addon sh
 
 ## Unreleased
 
+### Added
+- Alerts: each rule can show anywhere (as before), only in some dungeons, raids or zones, and never in others. Pick them by name from a list or add where you are; they are saved by ID, so they work in any language.
+
 ### Fixed
 - Bags: with Blizzard's bags (Eternity's bag window turned off), B after walking away from the bank opens them again instead of closing them at once, and Eternity no longer closes Blizzard's bag frames itself, which ran their code under Eternity's taint.
 

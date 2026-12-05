@@ -1,0 +1,331 @@
+-- Where a rule shows: anywhere, only in some instances or zones, never in others; after zone
+-- changes, loading screens and in combat.
+import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
+
+local NAME = "EternityUI_Alerts"
+
+-- A small world: Elwynn Forest (a zone) with Goldshire inside it, Westfall beside it, and the
+-- Deadmines, whose map hangs from Westfall.
+local ZONE = Enum.UIMapType.Zone
+local MAPS: any = {
+    [947] = { mapID = 947, name = "Azeroth", mapType = Enum.UIMapType.World, parentMapID = 946 },
+    [1415] = { mapID = 1415, name = "Eastern Kingdoms", mapType = Enum.UIMapType.Continent, parentMapID = 947 },
+    [1414] = { mapID = 1414, name = "Kalimdor", mapType = Enum.UIMapType.Continent, parentMapID = 947 },
+    [1429] = { mapID = 1429, name = "Elwynn Forest", mapType = ZONE, parentMapID = 1415 },
+    [1436] = { mapID = 1436, name = "Westfall", mapType = ZONE, parentMapID = 1415 },
+    [1411] = { mapID = 1411, name = "Durotar", mapType = ZONE, parentMapID = 1414 },
+    [5001] = { mapID = 5001, name = "Goldshire Inn", mapType = Enum.UIMapType.Micro, parentMapID = 1429 },
+    [291] = { mapID = 291, name = "The Deadmines", mapType = Enum.UIMapType.Dungeon, parentMapID = 1436 },
+    [232] = { mapID = 232, name = "Molten Core", mapType = Enum.UIMapType.Dungeon, parentMapID = 1415 },
+}
+local INSTANCES = { [36] = "The Deadmines", [409] = "Molten Core" }
+
+-- Where the player is: { instance = ID or nil, map = uiMapID or nil }.
+local where: any = { map = 1429 }
+
+local function module()
+    return EternityUI:GetModule(NAME)
+end
+
+-- Fakes the map and instance APIs for the length of fn.
+local function inWorld(fn)
+    local saved = {
+        IsInInstance = IsInInstance,
+        GetInstanceInfo = GetInstanceInfo,
+        GetRealZoneText = GetRealZoneText,
+        best = C_Map.GetBestMapForUnit,
+        info = C_Map.GetMapInfo,
+        children = C_Map.GetMapChildrenInfo,
+    }
+    _G.IsInInstance = function()
+        return where.instance ~= nil, where.instance and "party" or "none"
+    end
+    _G.GetInstanceInfo = function()
+        return INSTANCES[where.instance] or "", "party", 1, "", 5, 0, false, where.instance or 0, 5
+    end
+    _G.GetRealZoneText = function(id)
+        return INSTANCES[id] or ""
+    end
+    C_Map.GetBestMapForUnit = function()
+        return where.map
+    end
+    C_Map.GetMapInfo = function(id)
+        return MAPS[id]
+    end
+    C_Map.GetMapChildrenInfo = function(parent, kind)
+        local list = {}
+        for _, info in pairs(MAPS) do
+            if info.parentMapID == parent and (not kind or info.mapType == kind) then
+                list[#list + 1] = info
+            end
+        end
+        return list
+    end
+    module().Places.last = nil
+    local ok, err = pcall(fn)
+    _G.IsInInstance, _G.GetInstanceInfo, _G.GetRealZoneText = saved.IsInInstance, saved.GetInstanceInfo, saved.GetRealZoneText
+    C_Map.GetBestMapForUnit, C_Map.GetMapInfo, C_Map.GetMapChildrenInfo = saved.best, saved.info, saved.children
+    module().Places.last = nil
+    where = { map = 1429 }
+    if not ok then
+        error(err, 0)
+    end
+end
+
+-- A rule that always fires (fewer free slots than 999), shown in any combat state.
+local function alert(fields)
+    fields = fields or {}
+    fields.threshold, fields.combat = 999, fields.combat or "any"
+    return module().Rules.Add("slots", fields)
+end
+
+local function go(place)
+    where = place
+    module():Evaluate()
+end
+
+local function showing(rule)
+    return module().state[rule.id].showing
+end
+
+local function instance(id)
+    return { kind = "instance", id = id, name = INSTANCES[id] }
+end
+
+local function zone(id)
+    return { kind = "zone", id = id, name = MAPS[id].name }
+end
+
+@test("a new rule shows anywhere, and old rules get the same")
+local function anywhere()
+    local mod = module()
+    local rule = alert()
+    expect(rule.where).toBe("any")
+    expect(#rule.onlyIn).toBe(0)
+    expect(#rule.notIn).toBe(0)
+    inWorld(function()
+        go({ map = 1429 })
+        expect(showing(rule)).toBe(true)
+        go({ instance = 409, map = 232 })
+        expect(showing(rule)).toBe(true)
+        go({ instance = 36, map = 291 })
+        expect(showing(rule)).toBe(true)
+    end)
+    mod.Rules.Remove(rule)
+end
+
+@test("only in a chosen instance: there and nowhere else")
+local function onlyInstance()
+    local mod = module()
+    local rule = alert({ where = "only", onlyIn = { instance(409) } })
+    inWorld(function()
+        go({ instance = 409, map = 232 })
+        expect(showing(rule)).toBe(true)
+        go({ instance = 36, map = 291 })
+        expect(showing(rule)).toBe(false)
+        go({ map = 1429 })
+        expect(showing(rule)).toBe(false)
+    end)
+    mod.Rules.Remove(rule)
+end
+
+@test("only in a chosen zone: in it and the maps inside it, not beside it or in its instances")
+local function onlyZone()
+    local mod = module()
+    local rule = alert({ where = "only", onlyIn = { zone(1436) } })
+    inWorld(function()
+        go({ map = 1436 })
+        expect(showing(rule)).toBe(true)
+        go({ map = 1429 })
+        expect(showing(rule)).toBe(false)
+        -- The Deadmines' map hangs from Westfall, but an instance isn't its zone.
+        go({ instance = 36, map = 291 })
+        expect(showing(rule)).toBe(false)
+        rule.onlyIn = { zone(1429) }
+        go({ map = 5001 })
+        expect(showing(rule)).toBe(true)
+    end)
+    mod.Rules.Remove(rule)
+end
+
+@test("an exclude list hides it there, anywhere or among the chosen places")
+local function excluded()
+    local mod = module()
+    local rule = alert({ notIn = { zone(1429), instance(36) } })
+    inWorld(function()
+        go({ map = 1436 })
+        expect(showing(rule)).toBe(true)
+        go({ map = 5001 })
+        expect(showing(rule)).toBe(false)
+        go({ instance = 36, map = 291 })
+        expect(showing(rule)).toBe(false)
+        rule.where, rule.onlyIn = "only", { zone(1415) }
+        go({ map = 1436 })
+        expect(showing(rule)).toBe(true)
+        go({ map = 1429 })
+        expect(showing(rule)).toBe(false)
+    end)
+    mod.Rules.Remove(rule)
+end
+
+@test("only with an empty list limits nothing, and going back to anywhere keeps the list")
+local function emptyOnly()
+    local mod = module()
+    local rule = alert({ where = "only" })
+    inWorld(function()
+        go({ map = 1411 })
+        expect(showing(rule)).toBe(true)
+        rule.onlyIn = { zone(1429) }
+        go({ map = 1411 })
+        expect(showing(rule)).toBe(false)
+        rule.where = "any"
+        go({ map = 1411 })
+        expect(showing(rule)).toBe(true)
+        expect(#rule.onlyIn).toBe(1)
+    end)
+    mod.Rules.Remove(rule)
+end
+
+@test("zone changes and loading screens judge the rules again")
+local function zoneChanges()
+    local mod = module()
+    local rule = alert({ where = "only", onlyIn = { zone(1429) } })
+    inWorld(function()
+        go({ map = 1429 })
+        expect(showing(rule)).toBe(true)
+        -- Walking into Westfall.
+        where = { map = 1436 }
+        mock.fireEvent("ZONE_CHANGED_NEW_AREA")
+        mock.advanceTime(0.5)
+        expect(showing(rule)).toBe(false)
+        -- A loading screen: the map can't be read and nothing changes until it ends.
+        mock.fireEvent("LOADING_SCREEN_ENABLED")
+        where = {}
+        mod:Evaluate()
+        expect(showing(rule)).toBe(false)
+        where = { map = 5001 }
+        mock.advanceTime(0.5)
+        expect(showing(rule)).toBe(false)
+        mock.fireEvent("LOADING_SCREEN_DISABLED")
+        mock.advanceTime(0.5)
+        expect(showing(rule)).toBe(true)
+        -- Into an inn of the zone: its own map.
+        where = { map = 1436 }
+        mock.fireEvent("ZONE_CHANGED_INDOORS")
+        mock.advanceTime(0.5)
+        expect(showing(rule)).toBe(false)
+        where = { map = 1429 }
+        -- Only to the module: the whole UI would run its own login on test code.
+        mod:OnEvent("PLAYER_ENTERING_WORLD", false, false)
+        mock.advanceTime(0.5)
+        expect(showing(rule)).toBe(true)
+        -- A map that can't be read outside instances keeps the last place.
+        where = {}
+        mod:Evaluate()
+        expect(showing(rule)).toBe(true)
+    end)
+    mod.Rules.Remove(rule)
+end
+
+@test("in combat the place still counts")
+local function combat()
+    local mod = module()
+    local rule = alert({ where = "only", onlyIn = { instance(409) }, combat = "in" })
+    inWorld(function()
+        go({ instance = 409, map = 232 })
+        expect(showing(rule)).toBe(false)
+        mock.player:enterCombat()
+        mock.advanceTime(1.5)
+        expect(showing(rule)).toBe(true)
+        -- Released from the instance, still in combat.
+        where = { map = 1415 }
+        mock.fireEvent("ZONE_CHANGED_NEW_AREA")
+        mock.advanceTime(1.5)
+        expect(showing(rule)).toBe(false)
+        mock.player:leaveCombat()
+        mock.advanceTime(0.5)
+    end)
+    expect(#mock.refusals()).toBe(0)
+    expect(#mock.errors()).toBe(0)
+    mod.Rules.Remove(rule)
+end
+
+@test("saved lists are cleaned, and a copy of a rule has lists of its own")
+local function saved()
+    local mod = module()
+    local Rules = mod.Rules
+    local rule = alert({
+        where = "nowhere",
+        onlyIn = { instance(409), instance(409), { kind = "city", id = 1 }, { kind = "zone", id = "1429" }, 5 },
+        notIn = "Elwynn",
+    })
+    expect(rule.where).toBe("any")
+    expect(#rule.onlyIn).toBe(2)
+    expect(rule.onlyIn[2].id).toBe(1429)
+    expect(#rule.notIn).toBe(0)
+    local copy = Rules.Duplicate(rule)
+    expect(copy.onlyIn ~= rule.onlyIn).toBe(true)
+    copy.onlyIn[1] = nil
+    expect(#rule.onlyIn).toBe(2)
+    Rules.Remove(copy)
+    Rules.Remove(rule)
+end
+
+@test("places are named by the client, and the picker lists instances, zones and where I am")
+local function picker()
+    local mod = module()
+    local Places = mod.Places
+    inWorld(function()
+        expect(Places.Name({ kind = "instance", id = 409, name = "x" })).toBe("Molten Core")
+        expect(Places.Name({ kind = "zone", id = 1436, name = "x" })).toBe("Westfall")
+        -- Unknown to the client: the name it was saved with.
+        expect(Places.Name({ kind = "zone", id = 9999, name = "Old" })).toBe("Old")
+        local continents = Places.Continents()
+        expect(#continents).toBe(2)
+        expect(continents[1].name).toBe("Eastern Kingdoms")
+        expect(continents[1].zones[1].name).toBe("Elwynn Forest")
+        expect(continents[1].zones[2].name).toBe("Westfall")
+        expect(#Places.Instances(Places.RAIDS)).toBe(#Places.RAIDS)
+        -- Where I am: the zone, also from a map inside it; the instance inside one.
+        where = { map = 5001 }
+        local here = Places.Here()
+        expect(here.kind).toBe("zone")
+        expect(here.id).toBe(1429)
+        where = { instance = 36, map = 291 }
+        here = Places.Here()
+        expect(here.kind).toBe("instance")
+        expect(here.id).toBe(36)
+        expect(here.name).toBe("The Deadmines")
+    end)
+end
+
+@test("the form shows the place lists, Only in only with its choice")
+local function form()
+    local mod = module()
+    local Editor = mod.Editor
+    local area = CreateFrame("ScrollFrame", nil, UIParent)
+    area:SetSize(800, 900)
+    local child = CreateFrame("Frame", nil, area)
+    child:SetSize(780, 1)
+    local view = Editor.Build(child, function() end)
+    local rule = alert({ notIn = { instance(36) } })
+    inWorld(function()
+        Editor.Select(rule)
+        local fields = view.form
+        expect(fields.whereRow:IsShown()).toBe(true)
+        expect(fields.onlyInRow:IsShown()).toBe(false)
+        expect(fields.notInRow:IsShown()).toBe(true)
+        expect(fields.notInRow.names:GetText()).toBe("The Deadmines")
+        rule.where = "only"
+        Editor.Select(rule)
+        expect(fields.onlyInRow:IsShown()).toBe(true)
+        expect(fields.onlyInRow.names:GetText()).toBe(mod.L.NO_PLACES)
+        -- "Add", then "Where I am".
+        where = { map = 1436 }
+        fields.onlyInRow.add:Click()
+        expect(#rule.onlyIn).toBe(0)
+    end)
+    Editor.Delete(rule)
+    expect(#mock.errors()).toBe(0)
+end
