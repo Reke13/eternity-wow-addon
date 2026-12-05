@@ -135,3 +135,168 @@ local function blizzardBagsAfterBank()
     EternityUI.store:Set(NAME, "windows.replaceBags", true)
     m:OnConfigChanged()
 end
+
+-- Blizzard's bag and bank code run from ours (BankFrame shown by our SetParent, the bank closed
+-- by our hook inside a window's OpenAllBags) writes what it keeps under our taint: the bank type
+-- every item use from the bags reads, the record of which frame opened the bags. Recorded here by
+-- looking for this addon's code on the stack whenever that code runs.
+local fromOurs = {}
+local watching = false
+
+local function watchBlizzard()
+    if watching then
+        return
+    end
+    watching = true
+    local function check(label)
+        if debugstack():find("src/Bags.lua", 1, true) then
+            fromOurs[#fromOurs + 1] = label
+        end
+    end
+    hooksecurefunc("OpenAllBags", function()
+        check("OpenAllBags")
+    end)
+    hooksecurefunc("CloseAllBags", function()
+        check("CloseAllBags")
+    end)
+    BankFrame:HookScript("OnShow", function()
+        check("BankFrame:OnShow")
+    end)
+    BankFrame:HookScript("OnHide", function()
+        check("BankFrame:OnHide")
+    end)
+end
+
+local function ranFromOurs()
+    local list = table.concat(fromOurs, ", ")
+    fromOurs = {}
+    return list
+end
+
+local HEARTHSTONE, POTION = 6948, 118
+
+local function stockBags()
+    mock.defineSpell(8690, { name = "Hearthstone", castTime = 10 })
+    mock.defineItem(HEARTHSTONE, { name = "Hearthstone", spell = 8690 })
+    mock.defineItem(POTION, { name = "Minor Healing Potion" })
+    mock.setBag(0, { slots = 16, items = { [1] = HEARTHSTONE, [2] = POTION } })
+end
+
+-- Right clicks a bag item in our window (opened with B if needed). Returns the refusals.
+local function use(slot)
+    local m = module()
+    if not (m.bags and m.bags.frame:IsShown()) then
+        pressB()
+    end
+    expect(m.bags.frame:IsShown()).toBe(true)
+    local before = #mock.refusals()
+    mock.click(m.bags.buttons[0][slot], "RightButton")
+    mock.advanceTime(0.5)
+    return refusedSince(before)
+end
+
+-- The hearthstone out of combat, then a potion in a fight.
+local function hearthAndPotion()
+    expect(use(1)).toBe("")
+    mock.advanceTime(11)
+    mock.player:enterCombat()
+    expect(use(2)).toBe("")
+    mock.player:leaveCombat()
+    mock.advanceTime(1)
+end
+
+local function newBanker(name)
+    local banker = mock.spawnUnit({ name = name, level = 30 })
+    mock.defineBank(banker, { tabs = { { name = "Tab", slots = 28, items = {} } } })
+    return banker
+end
+
+@test("Blizzard's bank button ends the visit and the next one is Blizzard's, none of it run from our code")
+local function blizzardBankButton()
+    watchBlizzard()
+    stockBags()
+    local m = module()
+    local player = mock.unitAt(0)
+    local banker = newBanker("Banker D")
+    player:interact(banker)
+    mock.advanceTime(1)
+    expect(m.bank.frame:IsShown()).toBe(true)
+    ranFromOurs()
+    mock.click(m.bank.blizzard)
+    mock.advanceTime(1)
+    -- The game closed the visit; BankFrame never showed from our click.
+    expect(m.bankOpen).toBe(false)
+    expect(ranFromOurs()).toBe("")
+    expect(BankFrame:GetParent() ~= nil and BankFrame:GetParent() == UIParent).toBe(true)
+    -- The next visit opens Blizzard's own window, and it stays open.
+    player:interact(banker)
+    mock.advanceTime(1)
+    expect(m.bankOpen).toBe(true)
+    expect(BankFrame:IsVisible()).toBe(true)
+    expect(m.bank.frame:IsShown()).toBe(false)
+    expect(ranFromOurs()).toBe("")
+    -- Walking away: back to ours for the visit after.
+    C_Bank.CloseBankFrame()
+    mock.advanceTime(1)
+    expect(m.bankHidden ~= nil).toBe(true)
+    expect(ranFromOurs()).toBe("")
+    expect((issecurevariable(BankFrame.BankPanel, "bankType"))).toBe(true)
+    hearthAndPotion()
+    pressB()
+end
+
+@test("with Blizzard's bank window, a visit stays open and its bags are Blizzard's to open")
+local function blizzardBankOption()
+    watchBlizzard()
+    stockBags()
+    local m = module()
+    EternityUI.store:Set(NAME, "windows.replaceBank", false)
+    m:OnConfigChanged()
+    local player = mock.unitAt(0)
+    ranFromOurs()
+    player:interact(newBanker("Banker E"))
+    mock.advanceTime(1)
+    -- Its OnShow opens the bags through ToggleBackpack: that isn't the player's B.
+    expect(m.bankOpen).toBe(true)
+    expect(BankFrame:IsVisible()).toBe(true)
+    expect(m.bags.frame:IsShown()).toBe(true)
+    expect(ranFromOurs()).toBe("")
+    C_Bank.CloseBankFrame()
+    mock.advanceTime(1)
+    expect(ranFromOurs()).toBe("")
+    hearthAndPotion()
+    EternityUI.store:Set(NAME, "windows.replaceBank", true)
+    m:OnConfigChanged()
+    if m.bags.frame:IsShown() then
+        pressB()
+    end
+end
+
+@test("bags the bank left open stay open at a vendor, and its items can be used")
+local function bankBagsAtVendor()
+    watchBlizzard()
+    stockBags()
+    local m = module()
+    local player = mock.unitAt(0)
+    player:interact(newBanker("Banker F"))
+    mock.advanceTime(1)
+    -- Walking away keeps the bags open ("windows.keepBagsAway").
+    C_Bank.CloseBankFrame()
+    mock.advanceTime(2)
+    expect(m.bankBags).toBe(true)
+    local vendor = mock.spawnUnit({ name = "Vendor F", level = 30 })
+    mock.defineVendor(vendor, { name = "Vendor F", items = {} })
+    ranFromOurs()
+    player:interact(vendor)
+    mock.advanceTime(1)
+    expect(m.bags.frame:IsShown()).toBe(true)
+    expect(ranFromOurs()).toBe("")
+    mock.closeMerchant()
+    mock.advanceTime(1)
+    hearthAndPotion()
+    -- B still closes what the bank opened.
+    if m.bags.frame:IsShown() then
+        pressB()
+    end
+    expect(m.bags.frame:IsShown()).toBe(false)
+end

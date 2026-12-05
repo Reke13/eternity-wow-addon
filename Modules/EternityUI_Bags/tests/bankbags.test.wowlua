@@ -1,11 +1,18 @@
 -- The bags open with the bank (personal, warband or guild) and close with it, unless the
 -- player walks away; at the bank, B closes the bags and the bank together.
 import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
 
 local NAME = "EternityUI_Bags"
 
 local function module()
     return EternityUI:GetModule(NAME)
+end
+
+-- B: Blizzard's toggle, and the frame our hook waits to tell it from a window opening the bags.
+local function pressB()
+    ToggleAllBags()
+    mock.advanceTime(0.1)
 end
 
 local function bagsShown()
@@ -36,7 +43,7 @@ local function guildWalkAway()
     m:OnEvent("GUILDBANKFRAME_CLOSED")
     expect(bagsShown()).toBe(true)
     -- B then closes them, with no Blizzard bag left open behind.
-    ToggleAllBags()
+    pressB()
     expect(bagsShown()).toBe(false)
     expect(m:AnyBlizzardBagOpen()).toBe(false)
 end
@@ -47,7 +54,7 @@ local function bClosesBoth()
     m:OnEvent("BANKFRAME_OPENED")
     expect(bagsShown()).toBe(true)
     local closes = countCloses(function()
-        ToggleAllBags()
+        pressB()
     end)
     expect(bagsShown()).toBe(false)
     expect(m:AnyBlizzardBagOpen()).toBe(false)
@@ -62,7 +69,7 @@ local function bOnlyBags()
     store:Set(NAME, "windows.bankWithBags", false)
     m:OnEvent("GUILDBANKFRAME_OPENED")
     local closes = countCloses(function()
-        ToggleAllBags()
+        pressB()
     end)
     expect(bagsShown()).toBe(false)
     expect(closes).toBe(0)

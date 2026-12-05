@@ -71,8 +71,11 @@ local RELAYOUT = {
 ---@field bankHidden table? BankFrame's original parent while it's hidden
 ---@field bankOpen boolean?
 ---@field blizzardBank boolean? this bank visit uses Blizzard's window
+---@field blizzardNext boolean? the next bank visit uses Blizzard's window ("Blizzard's bank")
 ---@field guildOpen boolean?
 ---@field bankBags boolean? the bags window is open because a bank opened it
+---@field togglePending boolean? a bag key press is waiting a frame to be told from a window's opening
+---@field openedForWindow boolean? Blizzard opened the bags for a window (OpenAllBags) since then
 ---@field userClosedAt number? GetTime() of the player's last Esc, B or close button
 ---@field guildHooked boolean?
 ---@field bags EternityUIBagsGrid?
@@ -1501,6 +1504,9 @@ function Module:ApplyBags()
         end
         self:SyncBags()
     elseif not want and self.bagsHidden then
+        -- Closed first, inside our hidden parent (no Blizzard code runs). Given back open, they'd
+        -- show from here and run their OnShow under our taint.
+        self:CloseBlizzardBags()
         local hidden = self.bagsHidden
         self.bagsHidden = nil
         self.bankBags = false
@@ -1538,7 +1544,9 @@ local function bankFrame()
 end
 
 --- Hides BankFrame inside our hidden parent (only while it's not visible: hiding it while
---- visible fires its OnHide, which ends the bank session) or gives it back.
+--- visible fires its OnHide, which ends the bank session) or gives it back (only while it's not
+--- shown: given back during a visit, it would show from our code and run its OnShow under our
+--- taint, which opens the bags and sets the bank type that every item use from the bags reads).
 function Module:ApplyBank()
     local frame = bankFrame()
     if not frame then
@@ -1548,7 +1556,7 @@ function Module:ApplyBank()
     if want and not self.bankHidden and not frame:IsVisible() then
         self.bankHidden = frame:GetParent()
         frame:SetParent(hider)
-    elseif not want and self.bankHidden then
+    elseif not want and self.bankHidden and not frame:IsShown() then
         frame:SetParent(self.bankHidden)
         self.bankHidden = nil
     end
@@ -1571,10 +1579,12 @@ function Module:SyncBank()
     end
 end
 
---- "Blizzard's bank" button: Blizzard's window for the rest of this visit.
+--- "Blizzard's bank" button: this visit ends and the next one uses Blizzard's window. Showing it
+--- now would show BankFrame from our code (see ApplyBank); the game closes it as when the player
+--- walks away, and it's given back while it's hidden.
 function Module:UseBlizzardBank()
-    self.blizzardBank = true
-    self:ApplyBank()
+    self.blizzardNext = true
+    self:CloseBank()
 end
 
 --- The player closed one of our windows (close button). Escape goes through Blizzard, which
@@ -1636,7 +1646,26 @@ end
 --- B (or the backpack key) while the bank holds the bags open: it closes them, and the bank
 --- too ("windows.bankWithBags"). Blizzard's toggle has just opened its own bags (ours looked
 --- open, Blizzard's weren't), so they're closed again.
+--- Blizzard's OpenAllBags goes through ToggleBackpack as well, when a window opens the bags (its
+--- own bank window, a vendor, the mailbox...). That isn't the player: it's told apart a frame
+--- later (OpenAllBags was hooked meanwhile) and left alone. Closing there closed the window that
+--- was opening, and ran Blizzard's closing code (BankFrame's OnHide: CloseAllBags) from ours.
 function Module:OnBagsToggled()
+    if not (self.running and self.bankBags) or self.togglePending then
+        return
+    end
+    self.togglePending = true
+    self.openedForWindow = false
+    C_Timer.After(0, function()
+        self.togglePending = false
+        if not self.openedForWindow then
+            self:CloseBankBags()
+        end
+    end)
+end
+
+--- The player toggled the bags while the bank held them open (OnBagsToggled).
+function Module:CloseBankBags()
     if not (self.running and self.bankBags) then
         return
     end
@@ -1737,7 +1766,9 @@ function Module:OnEvent(event)
         return
     elseif event == "BANKFRAME_CLOSED" then
         self.bankOpen = false
-        self.blizzardBank = false
+        -- "Blizzard's bank" closed this visit: the next one is Blizzard's.
+        self.blizzardBank = self.blizzardNext == true
+        self.blizzardNext = nil
         self:ApplyBank()
         self:OnBankClosed()
         return
@@ -1792,6 +1823,13 @@ function Module:InstallHooks()
                 self:ApplyBank()
             end
         end)
+        -- Inside our hidden parent it closes with no OnHide: once Blizzard hides it, it can be
+        -- given back (ApplyBank waits for that).
+        hooksecurefunc(frame, "Hide", function()
+            if self.bankHidden then
+                self:ApplyBank()
+            end
+        end)
     end
     for _, name in ipairs({ "ToggleAllBags", "ToggleBackpack" }) do
         if _G[name] then
@@ -1799,6 +1837,11 @@ function Module:InstallHooks()
                 self:OnBagsToggled()
             end)
         end
+    end
+    if _G.OpenAllBags then
+        hooksecurefunc("OpenAllBags", function()
+            self.openedForWindow = true
+        end)
     end
     if _G.CloseAllWindows then
         hooksecurefunc("CloseAllWindows", function()
