@@ -6,6 +6,7 @@ What changed in each release of the Eternity suite, newest first. Every addon sh
 
 ### Fixed
 - Bags: with Blizzard's bags (Eternity's bag window turned off), B after walking away from the bank opens them again instead of closing them at once, and Eternity no longer closes Blizzard's bag frames itself, which ran their code under Eternity's taint.
+- Unit frames: the target of target's health shows a player's class color also when your target is an NPC (a boss on its tank), where the game hides the class and the bar stayed green; it follows "Players' health in their class color", on by default, as the other frames.
 
 ## 0.12.0 (2026-12-04)
 
