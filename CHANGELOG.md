@@ -4,6 +4,9 @@ What changed in each release of the Eternity suite, newest first. Every addon sh
 
 ## Unreleased
 
+### Added
+- Alerts: each rule can show anywhere (as before), only in some dungeons, raids or zones, and never in others. One rule can mix several zones, dungeons and raids, ticked in a list with checkboxes by section (where you are, dungeons, raids, each continent's zones), a whole section at once if you like. The rule's form is grouped into Rule, When, Where and Look. They are saved by ID, so they work in any language.
+
 ### Fixed
 - Bags: with Blizzard's bags (Eternity's bag window turned off), B after walking away from the bank opens them again instead of closing them at once, and Eternity no longer closes Blizzard's bag frames itself, which ran their code under Eternity's taint.
 - Bags: a window that opens the bags (a vendor, the mailbox, Blizzard's bank window) no longer counts as pressing B: the bags the bank left open stay open at a vendor, and Blizzard's bank window no longer closes as soon as it opens. Closing it from there ran Blizzard's bank and bag code under Eternity's taint, a likely cause of "EternityUI_Bags was forbidden to call UNKNOWN()" when using the Hearthstone or a potion from the bags.
