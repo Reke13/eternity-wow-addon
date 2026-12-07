@@ -306,9 +306,23 @@ end
 
 -- Class colors -------------------------------------------------------------------------------
 
---- A class token's color, or nil.
+--- A class token's color, or nil. A secret token (the target of target when your target is an
+--- NPC: every unit of the chain must be a player or in the group) gets Blizzard's color, which
+--- takes it; its parts are then secret, and BarColor uses them as they are.
 function Style.ClassColor(class)
-    if type(class) ~= "string" or secret(class) then
+    if secret(class) then
+        local getColor = C_ClassColor and C_ClassColor.GetClassColor
+        local ok, color = false, nil
+        if getColor then
+            ok, color = pcall(getColor, class)
+        end
+        local r = ok and type(color) == "table" and color.r
+        if secret(r) or type(r) == "number" then
+            return { r, color.g, color.b, 1 }
+        end
+        return nil
+    end
+    if type(class) ~= "string" then
         return nil
     end
     local color = (CUSTOM_CLASS_COLORS and CUSTOM_CLASS_COLORS[class]) or (RAID_CLASS_COLORS and RAID_CLASS_COLORS[class])
