@@ -61,9 +61,6 @@ for _, bar in ipairs(Bars.LIST) do
     Bars.byId[bar.id] = bar
 end
 
--- Action pages bar 1 can show: 1-6 Blizzard's pages, 7-10 forms and stances, 11 the flying
--- mount, the rest vehicle, possess, override and temporary shapeshift bars.
-local PAGES = 18
 -- Size of an empty holder, so Edit Mode can still place it.
 local EMPTY_HOLDER = 40
 
@@ -111,7 +108,10 @@ function Bars.VisibilityDriver(bar)
         prefix = prefix .. "[nopet] hide; "
     end
     if id ~= "bar1" and not bar.noVehicle and opt(id .. ".hideVehicle") then
-        prefix = prefix .. "[vehicleui][overridebar][possessbar] hide; "
+        -- The pet bar holds the actions of a possessed creature (mind control, remote-controlled
+        -- toys), as Blizzard's does, so it stays shown while possessing.
+        local possess = bar.kind == "pet" and "" or "[possessbar]"
+        prefix = prefix .. "[vehicleui][overridebar]" .. possess .. " hide; "
     end
     local mode = opt(id .. ".visibility")
     if mode == "combat" then
@@ -153,7 +153,8 @@ local function createActionButtons(bar)
         ns.Cooldown.Attach(button, bar)
         button.eternityCommand = bar.binding .. i
         if bar.paged then
-            for page = 1, PAGES do
+            -- Every page bar 1 may show, vehicle and override pages included (Paging.LastPage).
+            for page = 1, Paging.LastPage() do
                 button:SetState(page, "action", (page - 1) * 12 + i)
             end
         else

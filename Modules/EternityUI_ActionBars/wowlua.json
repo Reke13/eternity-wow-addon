@@ -31,6 +31,7 @@
       "src/Cooldown.lua",
       "src/Bars.lua",
       "src/Sources.lua",
+      "src/Vehicle.lua",
       "src/Blizzard.lua",
       "src/Keybind.lua",
       "src/Mover.lua",

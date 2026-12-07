@@ -10,6 +10,7 @@
 ---@field Icons EternityUIActionBarsIcons
 ---@field Bars EternityUIActionBarsBars
 ---@field Sources table<string, EternityUIActionBarsSource>
+---@field Vehicle EternityUIActionBarsVehicle
 ---@field Blizzard EternityUIActionBarsBlizzard
 ---@field Keybind EternityUIActionBarsKeybind
 ---@field Mover EternityUIActionBarsMover
@@ -37,6 +38,9 @@ local strings = {
         KEYS_SAVE = "Save",
         KEYS_DISCARD = "Discard",
         KEYS_COMBAT = "|cff8b5cf6Eternity Action Bars|r: key bindings can't be changed in combat.",
+        LEAVE_VEHICLE = "Leave vehicle",
+        LEAVE_TAXI = "Request stop",
+        LEAVE_POSSESS = "Stop controlling",
     },
     esES = {
         TAB = "Barras",
@@ -56,6 +60,9 @@ local strings = {
         KEYS_SAVE = "Guardar",
         KEYS_DISCARD = "Descartar",
         KEYS_COMBAT = "|cff8b5cf6Eternity Action Bars|r: los atajos no se pueden cambiar en combate.",
+        LEAVE_VEHICLE = "Salir del vehículo",
+        LEAVE_TAXI = "Solicitar parada",
+        LEAVE_POSSESS = "Dejar de controlar",
     },
 }
 ns.L = EternityUI.NewLocale(strings.enUS, strings.esES)
