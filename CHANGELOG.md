@@ -8,6 +8,7 @@ What changed in each release of the Eternity suite, newest first. Every addon sh
 - Bags: with Blizzard's bags (Eternity's bag window turned off), B after walking away from the bank opens them again instead of closing them at once, and Eternity no longer closes Blizzard's bag frames itself, which ran their code under Eternity's taint.
 - Bags: a window that opens the bags (a vendor, the mailbox, Blizzard's bank window) no longer counts as pressing B: the bags the bank left open stay open at a vendor, and Blizzard's bank window no longer closes as soon as it opens. Closing it from there ran Blizzard's bank and bag code under Eternity's taint, a likely cause of "EternityUI_Bags was forbidden to call UNKNOWN()" when using the Hearthstone or a potion from the bags.
 - Bags: the "Blizzard's bank" button closes the bank and the next visit opens Blizzard's window, instead of showing it from Eternity's code (which ran its code under Eternity's taint). Turning off "Replace bags" closes the bags first for the same reason.
+- Chat: no more "secret number" error from the input box's look when the chat window shows protected lines (in an instance or in combat); the box keeps its default width then.
 
 ## 0.12.0 (2026-12-04)
 
