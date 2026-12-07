@@ -96,6 +96,10 @@ local strings = {
         TAINT_NONE = "Eternity Bags: nothing tainted on that item's click path.",
         TAINT_FOUND = "Eternity Bags: tainted on the click path:",
         TAINT_HELP = "/etbags taint: checks what an item's click reads (to find blocked actions)",
+        TAINT_SWEEP_NONE = "Eternity Bags: no Blizzard variable written by Eternity.",
+        TAINT_SWEEP_FOUND = "Eternity Bags: Blizzard variables written by Eternity:",
+        TAINT_MORE = "  ...and %d more.",
+        TAINT_SAVED = "Eternity Bags: report saved; /reload to write it to the saved variables.",
     },
     esES = {
         BAGS = "Bolsas",
@@ -178,6 +182,10 @@ local strings = {
         TAINT_NONE = "Eternity Bags: nada contaminado en el clic de ese objeto.",
         TAINT_FOUND = "Eternity Bags: contaminado en el clic:",
         TAINT_HELP = "/etbags taint: revisa lo que lee el clic de un objeto (para acciones bloqueadas)",
+        TAINT_SWEEP_NONE = "Eternity Bags: ninguna variable de Blizzard escrita por Eternity.",
+        TAINT_SWEEP_FOUND = "Eternity Bags: variables de Blizzard escritas por Eternity:",
+        TAINT_MORE = "  ...y %d más.",
+        TAINT_SAVED = "Eternity Bags: informe guardado; /reload para escribirlo en las variables guardadas.",
     },
 }
 ns.L = EternityUI.NewLocale(strings.enUS, strings.esES)

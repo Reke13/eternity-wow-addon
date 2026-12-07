@@ -1,0 +1,45 @@
+-- /etbags taint: the diagnostic for blocked item use. It reports what an Eternity addon wrote
+-- on the hovered item button and in Blizzard's globals, and keeps the report in the saved
+-- variables so it can be read after a /reload.
+import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
+
+local NAME = "EternityUI_Bags"
+
+local function contains(list, text)
+    for _, line in ipairs(list or {}) do
+        if line:find(text, 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
+@test("/etbags taint saves a report naming Blizzard fields an Eternity addon wrote")
+local function sweep()
+    mock.defineItem(118, { name = "Potion" })
+    mock.setBag(0, { slots = 16, items = { [1] = 118 } })
+    mock.pressBinding("OPENALLBAGS")
+    mock.advanceTime(0.5)
+    local button = EternityUI:GetModule(NAME).bags.buttons[0][1]
+    mock.hover(button)
+
+    -- Test code runs as EternityUI_Bags: this write is tainted, as a stray one would be.
+    MerchantFrame.etTaintProbe = true
+    SlashCmdList.ETERNITYBAGS("taint")
+    mock.advanceTime(3.5)
+    MerchantFrame.etTaintProbe = nil
+
+    local report = EternityUIBagsDB.taintReport
+    expect(type(report)).toBe("table")
+    expect(type(report.time)).toBe("number")
+    expect(contains(report.blizzard, "MerchantFrame.etTaintProbe (EternityUI_Bags)")).toBe(true)
+    -- Our own globals (saved variables, slash commands) are not reported.
+    expect(contains(report.blizzard, "EternityUIBagsDB")).toBe(false)
+    expect(contains(report.blizzard, "SlashCmdList.ETERNITYBAGS")).toBe(false)
+    expect(contains(report.blizzard, "EternityUIBagsWindow")).toBe(false)
+    expect(type(report.clickPath)).toBe("table")
+    expect(type(report.button)).toBe("table")
+    -- The hovered button's fields the template's OnLoad wrote in our CreateFrame are listed.
+    expect(contains(report.button, "button.UpdateTooltip")).toBe(true)
+end
