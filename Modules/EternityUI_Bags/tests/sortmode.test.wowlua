@@ -1,6 +1,7 @@
 -- Sort: Eternity's (it leaves locked slots alone) or Blizzard's (windows.sortMode). With
 -- Blizzard's the padlock is greyed out, and clicking it switches back to Eternity's.
 import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
 
 local NAME = "EternityUI_Bags"
 
@@ -99,5 +100,140 @@ local function padlockSwitches()
     expect(grid.lockMode).toBe(true)
     expect(grid.lock:GetAlpha()).toBe(1)
     grid.lock:Click()
+    CloseAllWindows()
+end
+
+-- Blizzard's sort beside Sort: an icon shown with Eternity's sort, for the bags and the bank.
+
+--- Clicks `button` with every sort replaced by a counter; returns { eternity, bags, bank }.
+local function pressCounting(button)
+    local locks = module().locks
+    local saved = { locks.Sort, C_Container.SortBags, C_Container.SortBank, C_Container.SortBankBags }
+    local calls = { eternity = 0, bags = 0, bank = 0 }
+    locks.Sort = function()
+        calls.eternity = calls.eternity + 1
+    end
+    C_Container.SortBags = function()
+        calls.bags = calls.bags + 1
+    end
+    C_Container.SortBank = function()
+        calls.bank = calls.bank + 1
+    end
+    C_Container.SortBankBags = C_Container.SortBank
+    button:Click()
+    locks.Sort, C_Container.SortBags, C_Container.SortBank, C_Container.SortBankBags =
+        saved[1], saved[2], saved[3], saved[4]
+    return calls
+end
+
+--- Opens the bank at a banker; returns the bank window.
+local function openBank()
+    local banker = mock.spawnUnit({ name = "Banker", level = 30 })
+    mock.defineBank(banker, { tabs = { { name = "Tab", slots = 28, items = {} } } })
+    mock.unitAt(0):interact(banker)
+    mock.advanceTime(1)
+    local grid = module().bank
+    expect(grid ~= nil and grid.frame:IsShown()).toBe(true)
+    return grid
+end
+
+local function closeBank()
+    module():CloseBank()
+    mock.advanceTime(1)
+    CloseAllWindows()
+end
+
+@test("with Eternity's sort the Blizzard icon shows beside Sort and sorts Blizzard's way")
+local function iconEternityMode()
+    OpenAllBags()
+    local grid = module().bags
+    expect(grid.blizzardSort:IsShown()).toBe(true)
+    expect(grid.blizzardSort:GetWidth()).toBe(grid.menu:GetWidth())
+    expect(grid.blizzardSort:GetHeight()).toBe(grid.sort:GetHeight())
+    local icon = pressCounting(grid.blizzardSort)
+    expect(icon.bags).toBe(1)
+    expect(icon.eternity).toBe(0)
+    -- Sort keeps Eternity's.
+    local sort = pressCounting(grid.sort)
+    expect(sort.eternity).toBe(1)
+    expect(sort.bags).toBe(0)
+    CloseAllWindows()
+end
+
+@test("with Blizzard's sort the icon is hidden, and showing again when it's Eternity's")
+local function iconBlizzardMode()
+    local store = EternityUI.store
+    OpenAllBags()
+    local grid = module().bags
+    store:Set(NAME, "windows.sortMode", "blizzard")
+    expect(grid.blizzardSort:IsShown()).toBe(false)
+    expect(pressCounting(grid.sort).bags).toBe(1)
+    store:Set(NAME, "windows.sortMode", "eternity")
+    expect(grid.blizzardSort:IsShown()).toBe(true)
+    CloseAllWindows()
+end
+
+@test("the bank window has the icon too, and it sorts the bank Blizzard's way")
+local function iconBank()
+    local store = EternityUI.store
+    local grid = openBank()
+    expect(grid.blizzardSort:IsShown()).toBe(true)
+    local icon = pressCounting(grid.blizzardSort)
+    expect(icon.bank).toBe(1)
+    expect(icon.bags).toBe(0)
+    expect(icon.eternity).toBe(0)
+    local sort = pressCounting(grid.sort)
+    expect(sort.eternity).toBe(1)
+    expect(sort.bank).toBe(0)
+    store:Set(NAME, "windows.sortMode", "blizzard")
+    expect(grid.blizzardSort:IsShown()).toBe(false)
+    store:Set(NAME, "windows.sortMode", "eternity")
+    closeBank()
+end
+
+@test("in combat the icon sorts nothing, as Sort with Blizzard's sort")
+local function iconCombat()
+    local store = EternityUI.store
+    OpenAllBags()
+    local grid = module().bags
+    local refusals = #mock.refusals()
+    mock.player:enterCombat()
+    expect(InCombatLockdown()).toBe(true)
+    local icon = pressCounting(grid.blizzardSort)
+    expect(icon.bags).toBe(0)
+    expect(icon.eternity).toBe(0)
+    store:Set(NAME, "windows.sortMode", "blizzard")
+    local sort = pressCounting(grid.sort)
+    expect(sort.bags).toBe(0)
+    expect(sort.eternity).toBe(0)
+    store:Set(NAME, "windows.sortMode", "eternity")
+    mock.player:leaveCombat()
+    expect(#mock.refusals()).toBe(refusals)
+    expect(pressCounting(grid.blizzardSort).bags).toBe(1)
+    CloseAllWindows()
+end
+
+--- Whether a shown frame on UIParent shows `text`.
+local function textShown(text)
+    for _, frame in ipairs({ UIParent:GetChildren() }) do
+        if not (frame.IsForbidden and frame:IsForbidden()) and frame:IsShown() then
+            for _, region in ipairs({ frame:GetRegions() }) do
+                if region.GetText and region:IsShown() and region:GetText() == text then
+                    return true
+                end
+            end
+        end
+    end
+    return false
+end
+
+@test("the icon has a tooltip")
+local function iconTooltip()
+    OpenAllBags()
+    local button = module().bags.blizzardSort
+    mock.hover(button)
+    expect(textShown("Blizzard's sort")).toBe(true)
+    mock.hover(nil)
+    expect(textShown("Blizzard's sort")).toBe(false)
     CloseAllWindows()
 end

@@ -15,6 +15,7 @@ What changed in each release of the Eternity suite, newest first. Every addon sh
 - Bags: the "Blizzard's bank" button closes the bank and the next visit opens Blizzard's window, instead of showing it from Eternity's code (which ran its code under Eternity's taint). Turning off "Replace bags" closes the bags first for the same reason.
 - Chat: no more "secret number" error from the input box's look when the chat window shows protected lines (in an instance or in combat); the box keeps its default width then.
 - Unit frames: the target of target's health shows a player's class color also when your target is an NPC (a boss on its tank), where the game hides the class and the bar stayed green; it follows "Players' health in their class color", on by default, as the other frames.
+- Bags: with Eternity's sort, a small icon beside Sort (bags and bank) sorts the Blizzard way in one click; it moves locked items too and, like Sort, does nothing in combat.
 
 ## 0.12.0 (2026-12-04)
 
