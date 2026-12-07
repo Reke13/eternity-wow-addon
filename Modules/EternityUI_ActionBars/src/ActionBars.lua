@@ -88,6 +88,12 @@ function Module:Apply(quiet)
     if not self.running then
         return
     end
+    ns.Settings.Pass(self.ApplyNow, self, quiet)
+end
+
+--- Apply's work, in one options pass (Settings.Pass).
+---@param quiet boolean?
+function Module:ApplyNow(quiet)
     if Bars:Build() then
         Blizzard:Apply(true)
         Blizzard:ApplyBindings(true)
@@ -224,6 +230,7 @@ function Module:Release()
 end
 
 function Module:OnConfigChanged(path)
+    ns.Settings.Forget()
     if ns.Cooldown.Owns(path) then
         -- The numbers apply at once, in combat too, without rebuilding the bars: Refresh sets
         -- Blizzard's numbers itself (LibActionButton's config follows on the next build).

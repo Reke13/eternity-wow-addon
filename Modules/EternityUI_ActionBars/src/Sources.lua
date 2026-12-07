@@ -12,8 +12,7 @@
 -- at once for plain frames and after combat for the protected ones (Bars.pending).
 
 ---@type string, EternityUIActionBarsNamespace
-local addonName, ns = ...
-local E = EternityUI
+local _, ns = ...
 local Bars = ns.Bars
 
 ---@class EternityUIActionBarsSource
@@ -28,7 +27,7 @@ local Sources = {}
 ns.Sources = Sources
 
 local function opt(path)
-    return E.store:Get(addonName, path)
+    return ns.Settings.Get(path)
 end
 
 -- Runs fn while a bar re-anchors its own frames, so the anchor hooks ignore it.

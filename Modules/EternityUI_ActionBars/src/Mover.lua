@@ -31,7 +31,7 @@ Mover.DEFAULTS = {
 }
 
 local function opt(path)
-    return E.store:Get(addonName, path)
+    return ns.Settings.Get(path)
 end
 
 -- The bar's localized name (its option group label).

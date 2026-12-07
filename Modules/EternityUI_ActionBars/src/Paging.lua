@@ -4,8 +4,7 @@
 -- follow ElvUI's defaults for Classic-style clients (Forever has the nine Classic classes).
 
 ---@type string, EternityUIActionBarsNamespace
-local addonName, ns = ...
-local E = EternityUI
+local _, ns = ...
 
 ---@class EternityUIActionBarsPaging
 local Paging = {}
@@ -45,7 +44,7 @@ Paging.ON_PAGE = [[
 ]]
 
 local function opt(path)
-    return E.store:Get(addonName, path)
+    return ns.Settings.Get(path)
 end
 
 --- Form and stance pages of a class.

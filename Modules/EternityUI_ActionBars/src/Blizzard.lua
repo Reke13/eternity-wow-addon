@@ -29,7 +29,7 @@ local BARS = {
 local VEHICLE = { "OverrideActionBar", "PossessActionBar" }
 
 local function opt(path)
-    return E.store:Get(addonName, path)
+    return ns.Settings.Get(path)
 end
 
 local owner = CreateFrame("Frame")
