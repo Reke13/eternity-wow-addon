@@ -178,9 +178,12 @@ local function iconToggle(parent, spec, onClick)
     function button:Paint()
         local radius = math.min(Theme.radius, 5)
         local accent = Theme.accent
-        local fill = self.isActive and { accent[1], accent[2], accent[3], 0.25 }
+        -- The accent box marks a filter that narrows the list. A plain button (a difficulty while
+        -- all of them are on, the default) shows its state by its dot alone.
+        local lit = self.isActive and not self.plain
+        local fill = lit and { accent[1], accent[2], accent[3], 0.25 }
             or (self:IsMouseOver() and Theme.colors.hover or nil)
-        Shape.Paint(self.shape, radius, fill, self.isActive and accent or Theme.colors.line)
+        Shape.Paint(self.shape, radius, fill, lit and accent or Theme.colors.line)
         if self.dot then
             local c = spec.color
             Shape.Paint(self.dot.shape, 6, { c[1], c[2], c[3], self.isActive and 1 or 0.3 }, nil)
@@ -197,6 +200,45 @@ local function iconToggle(parent, spec, onClick)
     button:HookScript("OnEnter", button.Paint)
     button:HookScript("OnLeave", button.Paint)
     return Widgets.Track(button)
+end
+
+--- Gives a control the mark of a filter that narrows the list: the accent border and soft fill
+--- the quick filters show when on, over the control's own look. outset grows it past the control
+--- (for those without a box of their own, like sliders). control:SetFiltered(on) shows or hides it.
+---@param control table
+---@param outset number?
+---@return table control
+local function markable(control, outset)
+    local mark = Shape.New(control, "BORDER", 5)
+    if outset then
+        for _, texture in ipairs({ mark.fill, mark.border }) do
+            texture:ClearAllPoints()
+            texture:SetPoint("TOPLEFT", -outset, outset)
+            texture:SetPoint("BOTTOMRIGHT", outset, -outset)
+        end
+    end
+    control.filterMark = mark
+    local function paint()
+        if control.filtered then
+            Shape.Paint(mark, math.min(Theme.radius, 5), Theme.colors.accentSoft, Theme.accent)
+        else
+            Shape.Paint(mark, 0, nil, nil)
+        end
+    end
+    -- Repainted with the control when the theme changes.
+    local own = control.Paint
+    function control:Paint(...)
+        if own then
+            own(self, ...)
+        end
+        paint()
+    end
+    function control:SetFiltered(on)
+        self.filtered = on and true or false
+        paint()
+    end
+    paint()
+    return control
 end
 
 function Window:BuildHeader(w)
@@ -353,6 +395,7 @@ function Window:BuildQuick(body)
                 button.isOn = function()
                     return module:FilterState().difficulty[key] ~= false
                 end
+                button.difficulty = key
                 button.title = L["DIFF_" .. string.upper(key)]
                 button.hint = L["DIFFICULTY_" .. string.upper(key)] .. "\n" .. L.QUICK_DIFFICULTY
             elseif spec.source then
@@ -426,7 +469,10 @@ function Window:SlotButton(index)
 end
 
 function Window:SyncQuick()
+    -- The difficulties narrow the list only once one is off: then those still on light up.
+    local narrowing = Filters.Narrowing(self.module:FilterState())
     for _, button in ipairs(self.quickButtons) do
+        button.plain = button.difficulty ~= nil and not narrowing.difficulty
         button:SetActive(button.isOn())
     end
     -- The slots of the viewed profession, head to feet; those that don't fit stay hidden.
@@ -537,7 +583,7 @@ function Window:BuildToolbar(body)
     bar:SetPoint("TOPRIGHT", self.quick, "BOTTOMRIGHT", 0, -8)
     bar:SetHeight(30)
     self.toolbar = bar
-    self.search = Widgets.Input(bar, nil, L.SEARCH)
+    self.search = markable(Widgets.Input(bar, nil, L.SEARCH))
     self.search:SetPoint("LEFT")
     self.search:HookScript("OnTextChanged", function(box, user)
         if user then
@@ -545,9 +591,9 @@ function Window:BuildToolbar(body)
             self:Refresh()
         end
     end)
-    self.filterButton = Widgets.Button(bar, L.FILTERS, "ghost", function()
+    self.filterButton = markable(Widgets.Button(bar, L.FILTERS, "ghost", function()
         self:SetFiltersOpen(not self.filtersOpen)
-    end)
+    end))
     self.filterButton:SetPoint("LEFT", self.search, "RIGHT", 8, 0)
     self.resetButton = Widgets.Button(bar, L.RESET, "ghost", function()
         Filters.Reset(module:FilterState())
@@ -943,7 +989,7 @@ function Window:BuildFilters()
             Widgets.Menu(owner, entries(), 240)
         end)
         button:SetWidth(170)
-        controls[key] = button
+        controls[key] = markable(button)
         place(Widgets.Row(child, label, button))
     end
     local function pick(key, value)
@@ -959,7 +1005,7 @@ function Window:BuildFilters()
             module:FilterState()[key] = value
             changed()
         end)
-        controls[key] = control
+        controls[key] = markable(control, 4)
         return control
     end
 
@@ -987,10 +1033,13 @@ function Window:BuildFilters()
 
     title(L.FILTER_RECIPE)
     place(Widgets.Row(child, L.AT_LEAST, slider("minCount", 50)))
-    controls.searchReagents = Widgets.Toggle(child, function(value)
-        module:FilterState().searchReagents = value
-        changed()
-    end)
+    controls.searchReagents = markable(
+        Widgets.Toggle(child, function(value)
+            module:FilterState().searchReagents = value
+            changed()
+        end),
+        3
+    )
     place(Widgets.Row(child, L.SEARCH_REAGENTS, controls.searchReagents))
     menuRow(L.CATEGORY, "category", function()
         local entries = { { text = L.ALL, onClick = pick("category", nil) } }
@@ -1033,6 +1082,7 @@ function Window:BuildFilters()
         changed()
     end)
     reset:SetPoint("TOPLEFT", 0, -(y + 12))
+    self.filterReset = reset
     y = y + 54
     scroll:SetContentHeight(y)
 end
@@ -1051,6 +1101,21 @@ function Window:SyncFilterControls()
     controls.slot.label:SetText(state.slot and ns.SlotName(state.slot) or L.ALL)
     for _, key in ipairs({ "ilvlMin", "ilvlMax", "reqMin", "reqMax" }) do
         controls[key]:SetValue(state[key] or 0)
+    end
+    -- Each control that narrows the list now is marked; back at its default, it isn't.
+    local narrowing = Filters.Narrowing(state)
+    for _, key in ipairs({
+        "minCount",
+        "searchReagents",
+        "category",
+        "itemClass",
+        "slot",
+        "ilvlMin",
+        "ilvlMax",
+        "reqMin",
+        "reqMax",
+    }) do
+        controls[key]:SetFiltered(narrowing[key])
     end
 end
 
@@ -1497,9 +1562,11 @@ function Window:Refresh()
     local active = Filters.ActiveCount(state)
     self.filterButton.label:SetText(active > 0 and L.FILTERS_ON:format(active) or L.FILTERS)
     self.filterButton:SetActive(self.filtersOpen)
+    self.filterButton:SetFiltered(active > 0)
     if self.search:GetText() ~= (state.search or "") then
         self.search:SetText(state.search or "")
     end
+    self.search:SetFiltered(Filters.Narrowing(state).search)
     if not snapshot then
         self.empty:SetText(L.EMPTY_NO_DATA)
     elseif #recipes == 0 then

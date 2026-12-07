@@ -154,6 +154,48 @@ local function reset()
     expect(F.ActiveCount(state)).toBe(0)
 end
 
+@test("narrowing names each filter away from its default, and nothing after a reset")
+local function narrowing()
+    local F = module().Filters
+    local state = F.Defaults()
+    local function keys(): string
+        local out = {}
+        for key in pairs(F.Narrowing(state)) do
+            out[#out + 1] = key
+        end
+        table.sort(out)
+        return table.concat(out, ",")
+    end
+    expect(keys()).toBe("")
+    -- The source and the order never narrow the list; blank text isn't a search.
+    state.source, state.sort, state.search = "alts", "level", "   "
+    expect(keys()).toBe("")
+    -- Reagent names off only matter with a search.
+    state.searchReagents = false
+    expect(keys()).toBe("")
+    state.search = "bar"
+    expect(keys()).toBe("search,searchReagents")
+    state.search, state.searchReagents = "", true
+    for _, key in ipairs({ "craftable", "skillUp", "favorites", "noCooldown" }) do
+        state[key] = true
+        expect(keys()).toBe(key)
+        state[key] = false
+    end
+    state.category, state.itemClass, state.slot = 10, 7, "INVTYPE_WRIST"
+    expect(keys()).toBe("category,itemClass,slot")
+    state.category, state.itemClass, state.slot = nil, nil, nil
+    for _, key in ipairs({ "minCount", "ilvlMin", "ilvlMax", "reqMin", "reqMax" }) do
+        state[key] = 5
+        expect(keys()).toBe(key)
+        state[key] = 0
+    end
+    state.difficulty.trivial = false
+    expect(keys()).toBe("difficulty,difficulty.trivial")
+    state.craftable, state.minCount, state.search = true, 3, "x"
+    F.Reset(state)
+    expect(keys()).toBe("")
+end
+
 @test("by slot: each category splits into subgroups, head to feet; one subgroup shows no subheader")
 local function bySlot()
     local F = module().Filters

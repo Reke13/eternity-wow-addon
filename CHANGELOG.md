@@ -6,6 +6,8 @@ What changed in each release of the Eternity suite, newest first. Every addon sh
 
 ### Added
 - Alerts: each rule can show anywhere (as before), only in some dungeons, raids or zones, and never in others. One rule can mix several zones, dungeons and raids, ticked in a list with checkboxes by section (where you are, dungeons, raids, each continent's zones), a whole section at once if you like. The rule's form is grouped into Rule, When, Where and Look. They are saved by ID, so they work in any language.
+### Changed
+- Professions: a filter that narrows the recipe list now stands out: the search box with text, each filter in the Filters panel away from its default and the Filters button (with how many are on) get an accent border, and the difficulties light up once one is turned off. Reset clears them all.
 
 ### Fixed
 - Bags: with Blizzard's bags (Eternity's bag window turned off), B after walking away from the bank opens them again instead of closing them at once, and Eternity no longer closes Blizzard's bag frames itself, which ran their code under Eternity's taint.
