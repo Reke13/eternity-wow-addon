@@ -9,6 +9,7 @@
 ---@field ByKey table<string, EternityUIUnitFramesUnit>
 ---@field Style EternityUIUnitFramesStyle
 ---@field AuraBox EternityUIUnitFramesAuraBox
+---@field AuraTime EternityUIUnitFramesAuraTime
 ---@field Elements EternityUIUnitFramesElements
 ---@field Filters EternityUIUnitFramesFilters
 ---@field FiltersTab EternityUIUnitFramesFiltersTab
