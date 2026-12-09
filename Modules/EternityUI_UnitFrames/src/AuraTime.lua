@@ -26,9 +26,15 @@ local function rounding(name)
     return modes and modes[name] or nil
 end
 
+-- With "Always in seconds", where whole seconds give way to minutes: the option is for short
+-- timers, and a long aura's 4-digit seconds (5051) don't fit in an icon, 3 digits (599) do.
+local SECONDS_ONLY_UP_TO = 10 * MINUTE
+AuraTime.SECONDS_ONLY_UP_TO = SECONDS_ONLY_UP_TO
+
 --- The breakpoints of the number's rule formatter: tenths under `decimals` seconds (0: never),
 --- whole seconds (rounded up, like Blizzard's) up to 90, then minutes, hours and days. With
---- `secondsOnly`, whole seconds all the way up (90 reads 90, never 2m).
+--- `secondsOnly`, whole seconds up to 10 minutes (90 reads 90, never 2m), then minutes (5051
+--- reads 85m), hours and days as usual.
 ---@param decimals number
 ---@param secondsOnly boolean?
 ---@return table[]
@@ -40,10 +46,9 @@ function AuraTime.Breakpoints(decimals, secondsOnly)
     end
     points[#points + 1] =
         { threshold = decimals and decimals > 0 and decimals or 0, format = "%d", step = 1, rounding = up }
-    if secondsOnly then
-        return points
-    end
-    points[#points + 1] = { threshold = 90, format = "%dm", components = { { div = 60, step = 1, rounding = up } } }
+    local minutes = secondsOnly and SECONDS_ONLY_UP_TO or 90
+    points[#points + 1] =
+        { threshold = minutes, format = "%dm", components = { { div = 60, step = 1, rounding = up } } }
     points[#points + 1] =
         { threshold = 90 * 60, format = "%dh", components = { { div = 3600, step = 1, rounding = up } } }
     points[#points + 1] =

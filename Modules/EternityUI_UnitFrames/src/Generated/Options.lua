@@ -1188,8 +1188,8 @@ ns.OptionsSchema = {
                         esES = "Siempre en segundos",
                     },
                     description = {
-                        enUS = "Shows 90 instead of 2m, and 125 instead of 3m. Off: minutes from 90 seconds, then hours.",
-                        esES = "Muestra 90 en vez de 2m, y 125 en vez de 3m. Desactivado: minutos desde 90 segundos, luego horas.",
+                        enUS = "Shows 90 instead of 2m, and 125 instead of 3m, up to 10 minutes; longer auras read in minutes (85m). Off: minutes from 90 seconds, then hours.",
+                        esES = "Muestra 90 en vez de 2m, y 125 en vez de 3m, hasta 10 minutos; las auras más largas se leen en minutos (85m). Desactivado: minutos desde 90 segundos, luego horas.",
                     },
                 },
                 {

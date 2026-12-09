@@ -112,11 +112,25 @@ local function format()
     set("auraTime.decimals", 0)
     f = AuraTime.DurationTextOptions().textFormatter
     expect(f:FormatNumber(2.34)).toBe("3")
-    expect(#AuraTime.Breakpoints(0, true)).toBe(1)
+    expect(AuraTime.Breakpoints(0, true)[1].format).toBe("%d")
     -- The same formatter is shared, not made again for every button.
     expect(AuraTime.DurationTextOptions().textFormatter == f).toBe(true)
     set("auraTime.secondsOnly", true)
     set("auraTime.decimals", 3)
+    clean()
+end
+
+@test("always in seconds: whole seconds up to 10 minutes, then minutes and hours for long auras")
+local function longAuras()
+    local AuraTime = module().AuraTime
+    expect(get("auraTime.secondsOnly")).toBe(true)
+    local f = AuraTime.DurationTextOptions().textFormatter
+    expect(f:FormatNumber(599)).toBe("599")
+    expect(f:FormatNumber(600)).toBe("10m")
+    expect(f:FormatNumber(2612)).toBe("44m")
+    expect(f:FormatNumber(5051)).toBe("85m")
+    expect(f:FormatNumber(2 * 3600)).toBe("2h")
+    expect(AuraTime.SECONDS_ONLY_UP_TO).toBe(600)
     clean()
 end
 
