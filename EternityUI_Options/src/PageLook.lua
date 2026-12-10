@@ -298,7 +298,12 @@ local function build(frame)
         scroll:SetPoint("BOTTOMRIGHT")
         tabs[key] = scroll
         buildTab(scroll.child)
-        scroll:HookScript("OnSizeChanged", refresh)
+        scroll:HookScript(
+            "OnSizeChanged",
+            ns.Window.Later(function()
+                refresh()
+            end)
+        )
     end
     selector:SetValue("appearance")
     showTab("appearance")

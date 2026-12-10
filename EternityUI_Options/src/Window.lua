@@ -1,6 +1,7 @@
 -- The options window: a sidebar of pages and one page at a time. Pages build on first view.
 -- A page is { key, title, note, Build(frame), Refresh() }. Esc closes through keyboard input
--- instead of UISpecialFrames, which taints.
+-- instead of UISpecialFrames, which taints. The window is resized by its bottom right corner; the
+-- size is kept for the whole account, like the Mover's panels.
 ---@type string, table
 local _, ns = ...
 local L = ns.L
@@ -10,13 +11,30 @@ local Theme = E.Theme
 local Widgets = E.Widgets
 
 local WIDTH, HEIGHT = 1100, 700
+local MIN_WIDTH, MIN_HEIGHT = 960, 560
+local MAX_WIDTH, MAX_HEIGHT = 1800, 1200
+local GRIP = 16
 local SIDEBAR = 232
 -- Where the body starts at least: below the close button.
 local TOP = 60
 
-local Window = { pages = {} }
+local Window = { pages = {}, pending = {} }
 ns.Window = Window
 E.OptionsWindow = Window
+
+--- Wraps a layout that follows the window's size (an OnSizeChanged handler) so it waits while the
+--- corner is dragged: then it runs once, on release, instead of on every frame of the drag.
+---@param layout function
+---@return function
+function Window.Later(layout)
+    return function(...)
+        if Window.sizing then
+            Window.pending[layout] = true
+            return
+        end
+        layout(...)
+    end
+end
 
 --- Adds a page to the sidebar, in call order.
 ---@param page table
@@ -288,7 +306,7 @@ local function buildHeader(frame)
     chrome.note = Widgets.Text(frame, 14, "muted")
     chrome.note:SetPoint("TOPLEFT", chrome.title, "BOTTOMLEFT", 0, -5)
     -- Up to the close button: a longer line wraps instead of running out of the window.
-    chrome.note:SetWidth(WIDTH - SIDEBAR - 26 - 70)
+    chrome.note:SetWidth(WIDTH - SIDEBAR - 26 - 70) -- Window.Fit follows the window's width
     chrome.note:SetJustifyH("LEFT")
     chrome.note:SetWordWrap(true)
 
@@ -311,6 +329,104 @@ local function buildHeader(frame)
     chrome.body:SetPoint("BOTTOMRIGHT", -26, 22)
 end
 
+-- The size kept for the window, within the bounds and the screen.
+local function savedSize(frame)
+    local size = E.store.raw.optionsSize
+    local width = type(size) == "table" and tonumber(size.w) or WIDTH
+    local height = type(size) == "table" and tonumber(size.h) or HEIGHT
+    local ratio = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
+    local maxWidth = math.max(MIN_WIDTH, math.min(MAX_WIDTH, math.floor(UIParent:GetWidth() * ratio)))
+    local maxHeight = math.max(MIN_HEIGHT, math.min(MAX_HEIGHT, math.floor(UIParent:GetHeight() * ratio)))
+    return math.max(MIN_WIDTH, math.min(width, maxWidth)), math.max(MIN_HEIGHT, math.min(height, maxHeight))
+end
+
+--- What follows the window's size directly: the header's note wraps at its width. Cheap, so it
+--- runs on every frame of a drag too.
+function Window.Fit()
+    local chrome, frame = Window.chrome, Window.frame
+    if chrome and chrome.note and frame then
+        chrome.note:SetWidth(math.max(frame:GetWidth() - SIDEBAR - 26 - 70, 100))
+    end
+end
+
+-- The layouts that waited for the end of a drag (Window.Later), then the open page.
+local function settle()
+    local pending = Window.pending
+    Window.pending = {}
+    for layout in pairs(pending) do
+        layout()
+    end
+    Window.RefreshHeader()
+    Window.Refresh()
+end
+
+-- The corner that resizes the window; its top left corner stays put while it's dragged. The size
+-- follows the cursor through the grip's own OnUpdate rather than StartSizing, so the corner stays
+-- under the cursor at any options scale. While it's dragged only anchored frames follow; the pages
+-- lay themselves out again on release.
+local function buildGrip(frame)
+    local grip = CreateFrame("Button", nil, frame)
+    grip:SetSize(GRIP, GRIP)
+    grip:SetPoint("BOTTOMRIGHT", -4, 4)
+    grip:SetFrameLevel(frame:GetFrameLevel() + 50)
+    grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+    grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+    local function follow()
+        local sizing = Window.sizing
+        if not sizing then
+            return
+        end
+        local x, y = GetCursorPosition()
+        local scale = frame:GetEffectiveScale()
+        local width = math.max(MIN_WIDTH, math.min(x / scale + sizing.dx - sizing.left, sizing.maxWidth))
+        local height = math.max(MIN_HEIGHT, math.min(sizing.top - (y / scale - sizing.dy), sizing.maxHeight))
+        width, height = math.floor(width + 0.5), math.floor(height + 0.5)
+        if width ~= sizing.width or height ~= sizing.height then
+            sizing.width, sizing.height = width, height
+            frame:SetSize(width, height)
+        end
+    end
+    local function stop()
+        if not Window.sizing then
+            return
+        end
+        grip:SetScript("OnUpdate", nil)
+        Window.sizing = nil
+        local width, height = math.floor(frame:GetWidth() + 0.5), math.floor(frame:GetHeight() + 0.5)
+        E.store.raw.optionsSize = { w = width, h = height }
+        settle()
+    end
+    grip:SetScript("OnMouseDown", function(_, button)
+        if button and button ~= "LeftButton" then
+            return
+        end
+        local left, top, right, bottom = frame:GetLeft(), frame:GetTop(), frame:GetRight(), frame:GetBottom()
+        if not (left and top and right and bottom) then
+            return
+        end
+        frame:ClearAllPoints()
+        frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+        local x, y = GetCursorPosition()
+        local scale = frame:GetEffectiveScale()
+        local ratio = UIParent:GetEffectiveScale() / scale
+        -- Where the cursor grabbed the corner, so the window doesn't jump to it; it never grows
+        -- past the screen's right or bottom edge.
+        Window.sizing = {
+            left = left,
+            top = top,
+            dx = right - x / scale,
+            dy = y / scale - bottom,
+            maxWidth = math.max(MIN_WIDTH, math.min(MAX_WIDTH, UIParent:GetWidth() * ratio - left)),
+            maxHeight = math.max(MIN_HEIGHT, math.min(MAX_HEIGHT, top)),
+        }
+        grip:SetScript("OnUpdate", follow)
+    end)
+    grip:SetScript("OnMouseUp", stop)
+    grip:SetScript("OnHide", stop)
+    return grip
+end
+
 local function build()
     local frame = CreateFrame("Frame", nil, UIParent)
     frame:SetSize(WIDTH, HEIGHT)
@@ -318,6 +434,8 @@ local function build()
     frame:SetFrameStrata("DIALOG")
     frame:SetClampedToScreen(true)
     frame:SetMovable(true)
+    frame:SetResizable(true)
+    frame:SetResizeBounds(MIN_WIDTH, MIN_HEIGHT, MAX_WIDTH, MAX_HEIGHT)
     frame:EnableMouse(true)
     frame:RegisterForDrag("LeftButton")
     frame:SetScript("OnDragStart", frame.StartMoving)
@@ -358,6 +476,10 @@ local function build()
     ns.ModulePage.AddAll()
     buildHeader(frame)
     buildSidebar(frame)
+    Window.grip = buildGrip(frame)
+    frame:SetSize(savedSize(frame))
+    Window.Fit()
+    frame:HookScript("OnSizeChanged", Window.Fit)
     Window.RefreshVersion()
     Window.Show(Window.pages[1])
 end

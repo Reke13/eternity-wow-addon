@@ -23,6 +23,7 @@
     "load-order": [
       "src/Locale.lua",
       "src/Window.lua",
+      "src/HScroll.lua",
       "src/PageLook.lua",
       "src/WallpaperGuide.lua",
       "src/PageMover.lua",

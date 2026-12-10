@@ -4,6 +4,9 @@ What changed in each release of the Eternity suite, newest first. Every addon sh
 
 ## Unreleased
 
+### Added
+- Options: the window can be resized by its bottom right corner, and keeps its size. Rows of tabs or choices too long for it (Unit frames' frames, a module's many tabs) scroll sideways with the mouse wheel or the arrows at their ends instead of being cut off.
+
 ### Fixed
 - Bags: with Blizzard's bags (Eternity's bag window turned off), B after walking away from the bank opens them again instead of closing them at once, and Eternity no longer closes Blizzard's bag frames itself, which ran their code under Eternity's taint.
 
