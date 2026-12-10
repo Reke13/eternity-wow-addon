@@ -588,3 +588,112 @@ local function auctionPrices()
     m:OnTradeSkillClose()
     restore()
 end
+
+@test("the resize corner follows the cursor at any window scale, and redraws the window only on release")
+local function resize()
+    local restore = openBlacksmithing()
+    local m = module()
+    m:OnTradeSkillShow()
+    local window = m.window
+    local frame, grip = window.frame, window.grip
+    frame:SetScale(0.8)
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 100, 700)
+    frame:SetSize(800, 500)
+    local scale = frame:GetEffectiveScale()
+    local cursor = _G.GetCursorPosition
+    -- Grabbed 4 points inside the corner.
+    local cx, cy = (frame:GetRight() - 4) * scale, (frame:GetBottom() + 4) * scale
+    _G.GetCursorPosition = function()
+        return cx, cy
+    end
+    local refreshes = 0
+    local refresh = window.Refresh
+    window.Refresh = function(...)
+        refreshes = refreshes + 1
+        return refresh(...)
+    end
+    local function drag(x: number, y: number)
+        cx, cy = cx + x * scale, cy + y * scale
+        grip:GetScript("OnUpdate")(grip, 0.016)
+    end
+
+    grip:GetScript("OnMouseDown")(grip, "LeftButton")
+    drag(100, -50)
+    expect(math.floor(frame:GetWidth() + 0.5)).toBe(900)
+    expect(math.floor(frame:GetHeight() + 0.5)).toBe(550)
+    -- The top left corner stays put, and the window isn't redrawn while it's dragged.
+    expect(math.floor(frame:GetLeft() + 0.5)).toBe(100)
+    expect(math.floor(frame:GetTop() + 0.5)).toBe(700)
+    drag(-140, 30)
+    expect(math.floor(frame:GetWidth() + 0.5)).toBe(760)
+    expect(math.floor(frame:GetHeight() + 0.5)).toBe(520)
+    -- Past the smallest size it stops there, and follows the cursor again on its way back.
+    drag(-500, 500)
+    expect(math.floor(frame:GetWidth() + 0.5)).toBe(600)
+    expect(math.floor(frame:GetHeight() + 0.5)).toBe(460)
+    drag(500, -500)
+    expect(math.floor(frame:GetWidth() + 0.5)).toBe(760)
+    expect(math.floor(frame:GetHeight() + 0.5)).toBe(520)
+    expect(refreshes).toBe(0)
+
+    grip:GetScript("OnMouseUp")(grip, "LeftButton")
+    expect(refreshes >= 1).toBe(true)
+    expect(grip:GetScript("OnUpdate")).toBe(nil)
+    local saved = m.Data:Bind().window
+    expect(saved.w).toBe(760)
+    expect(saved.h).toBe(520)
+
+    _G.GetCursorPosition = cursor
+    window.Refresh = nil
+    frame:SetScale(1)
+    m:OnTradeSkillClose()
+    restore()
+end
+
+@test("the window narrows past its filter icons and tabs, which then scroll sideways")
+local function narrow()
+    local restore = openBlacksmithing()
+    local m = module()
+    m:OnTradeSkillShow()
+    local window = m.window
+    local frame = window.frame
+    local minWidth = frame:GetResizeBounds()
+    expect(minWidth).toBe(600)
+    frame:SetSize(1400, 560)
+    window:Layout()
+    local quick, top = window.quick, window.top
+    -- Wide enough: no scroll bars.
+    expect(quick.bar:IsShown()).toBe(false)
+    expect(top.bar:IsShown()).toBe(false)
+
+    -- Narrower than the icons: a bar shows, and the wheel scrolls them within their width.
+    frame:SetSize(600, 560)
+    window:Layout()
+    -- (A blacksmith's icons with every slot: wider than the narrowest window.)
+    quick:SetContentWidth(900)
+    expect(quick.bar:IsShown()).toBe(true)
+    local reach = quick.child:GetWidth() - quick.scroll:GetWidth()
+    expect(reach > 0).toBe(true)
+    quick.scroll:GetScript("OnMouseWheel")(quick.scroll, -1)
+    expect(quick.scroll:GetHorizontalScroll() > 0).toBe(true)
+    for _ = 1, 40 do
+        quick.scroll:GetScript("OnMouseWheel")(quick.scroll, -1)
+    end
+    expect(math.floor(quick.scroll:GetHorizontalScroll() + 0.5)).toBe(math.floor(reach + 0.5))
+    for _ = 1, 40 do
+        quick.scroll:GetScript("OnMouseWheel")(quick.scroll, 1)
+    end
+    expect(quick.scroll:GetHorizontalScroll()).toBe(0)
+
+    -- Wide again: the bar goes and the icons are back in place.
+    quick:ScrollTo(100)
+    frame:SetSize(1400, 560)
+    quick:SetContentWidth(900)
+    expect(quick.bar:IsShown()).toBe(false)
+    expect(quick.scroll:GetHorizontalScroll()).toBe(0)
+
+    frame:SetSize(860, 560)
+    m:OnTradeSkillClose()
+    restore()
+end

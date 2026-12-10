@@ -13,7 +13,7 @@ local Data, Filters, Prices = ns.Data, ns.Filters, ns.Prices
 local Theme, Widgets, Shape = E.Theme, E.Widgets, E.Shape
 
 local KEY = addonName .. ".window"
-local MIN_WIDTH, MIN_HEIGHT = 720, 460
+local MIN_WIDTH, MIN_HEIGHT = 600, 460
 local MAX_WIDTH, MAX_HEIGHT = 1800, 1200
 local DEFAULT_WIDTH, DEFAULT_HEIGHT = 860, 560
 local ROW = 22
@@ -324,11 +324,98 @@ function Window:PlaceSkillFill()
     bar.fill:SetWidth(math.max(2, width * ratio))
 end
 
+--- A row that scrolls sideways when its content is wider than it: the mouse wheel scrolls it,
+--- and a thin bar under it, shown only then, says where it is and can be dragged. Put the
+--- content in .child and call SetContentWidth.
+---@param parent table
+---@param height number
+---@return table
+local function sideScroll(parent, height)
+    local strip = CreateFrame("Frame", nil, parent)
+    strip:SetHeight(height)
+    local scroll = CreateFrame("ScrollFrame", nil, strip)
+    scroll:SetAllPoints()
+    local child = CreateFrame("Frame", nil, scroll)
+    child:SetSize(1, height)
+    scroll:SetScrollChild(child)
+    strip.scroll, strip.child = scroll, child
+    -- The bar sits in the gap under the row; a taller frame than its line, to be easy to grab.
+    local bar = CreateFrame("Button", nil, strip)
+    bar:SetHeight(6)
+    bar:Hide()
+    bar.line = bar:CreateTexture(nil, "OVERLAY")
+    bar.line:SetPoint("LEFT")
+    bar.line:SetPoint("RIGHT")
+    bar.line:SetHeight(4)
+    strip.bar = bar
+
+    -- How far it can scroll, and its visible width (0, 0 while its width can't be read).
+    local function range()
+        local width = scroll:GetWidth()
+        if not width or (E.Secret and E.Secret.Is and E.Secret.Is(width)) or width <= 0 then
+            return 0, 0
+        end
+        return math.max(child:GetWidth() - width, 0), width
+    end
+    local function place()
+        local reach, width = range()
+        local offset = math.max(0, math.min(scroll:GetHorizontalScroll(), reach))
+        scroll:SetHorizontalScroll(offset)
+        bar:SetShown(reach > 0)
+        if reach > 0 then
+            local size = math.max(width * width / child:GetWidth(), 24)
+            bar:SetWidth(size)
+            bar:ClearAllPoints()
+            bar:SetPoint("TOPLEFT", strip, "BOTTOMLEFT", (width - size) * offset / reach, 0)
+        end
+    end
+
+    function strip:SetContentWidth(width)
+        child:SetWidth(math.max(width, 1))
+        place()
+    end
+
+    --- Scrolls to an offset, within the content.
+    ---@param offset number
+    function strip:ScrollTo(offset)
+        scroll:SetHorizontalScroll(math.max(0, math.min(offset, (range()))))
+        place()
+    end
+
+    function strip:Paint()
+        local c = Theme.colors.lineStrong
+        bar.line:SetColorTexture(c[1], c[2], c[3], c[4])
+    end
+
+    scroll:EnableMouseWheel(true)
+    scroll:SetScript("OnMouseWheel", function(_, delta)
+        strip:ScrollTo(scroll:GetHorizontalScroll() - delta * 64)
+    end)
+    scroll:SetScript("OnSizeChanged", place)
+    local function release()
+        bar:SetScript("OnUpdate", nil)
+    end
+    bar:SetScript("OnMouseDown", function()
+        local scale = bar:GetEffectiveScale()
+        local from, start = GetCursorPosition() / scale, scroll:GetHorizontalScroll()
+        bar:SetScript("OnUpdate", function()
+            local reach, width = range()
+            local track = width - bar:GetWidth()
+            if reach > 0 and track > 0 then
+                strip:ScrollTo(start + (GetCursorPosition() / scale - from) * reach / track)
+            end
+        end)
+    end)
+    bar:SetScript("OnMouseUp", release)
+    bar:SetScript("OnHide", release)
+    return strip
+end
+
 function Window:BuildTop(body)
-    local top = CreateFrame("Frame", nil, body)
+    -- The profession tabs; they scroll sideways when they don't fit.
+    local top = sideScroll(body, 30)
     top:SetPoint("TOPLEFT", PAD, -8)
     top:SetPoint("TOPRIGHT", -PAD, -8)
-    top:SetHeight(30)
     self.top = top
     self.tabs = {}
 end
@@ -367,11 +454,12 @@ local QUICK = {
 
 function Window:BuildQuick(body)
     local module = self.module
-    local bar = CreateFrame("Frame", nil, body)
-    bar:SetPoint("TOPLEFT", self.top, "BOTTOMLEFT", 0, -6)
-    bar:SetPoint("TOPRIGHT", self.top, "BOTTOMRIGHT", 0, -6)
-    bar:SetHeight(28)
-    self.quick = bar
+    -- They scroll sideways when the window is narrower than they are.
+    local strip = sideScroll(body, 28)
+    strip:SetPoint("TOPLEFT", self.top, "BOTTOMLEFT", 0, -7)
+    strip:SetPoint("TOPRIGHT", self.top, "BOTTOMRIGHT", 0, -7)
+    self.quick = strip
+    local bar = strip.child
     self.quickButtons = {}
     local x = 0
     for _, spec in ipairs(QUICK) do
@@ -438,7 +526,7 @@ function Window:SlotButton(index)
         return button
     end
     local module = self.module
-    button = iconToggle(self.quick, { icon = 134400 }, function(owner)
+    button = iconToggle(self.quick.child, { icon = 134400 }, function(owner)
         local state = module:FilterState()
         state.slot = state.slot ~= owner.slot and owner.slot or nil
         self:Refresh()
@@ -478,8 +566,6 @@ function Window:SyncQuick()
         end
         return a.value < b.value
     end)
-    local width = self.quick:GetWidth()
-    local room = (width and not (E.Secret and E.Secret.Is and E.Secret.Is(width))) and width or 9999
     local selected = self.module:FilterState().slot
     local x = self.slotsStart
     for index, slot in ipairs(slots) do
@@ -490,13 +576,14 @@ function Window:SyncQuick()
         button.glow:SetTexture(icon)
         button:ClearAllPoints()
         button:SetPoint("LEFT", x, 0)
-        button:SetShown(x + 28 <= room)
+        button:Show()
         button:SetActive(selected == slot.value)
         x = x + 28 + 4
     end
     for index = #slots + 1, #self.slotButtons do
         self.slotButtons[index]:Hide()
     end
+    self.quick:SetContentWidth(#slots > 0 and x - 4 or self.slotsStart - 12)
 end
 
 --- The recipe's tooltip: how to make it (what it makes, its reagents with what you have, its
@@ -1137,11 +1224,14 @@ function Window.New(module)
     end)
     w:HookScript("OnSizeChanged", function()
         if w:IsShown() then
-            self:Layout()
+            -- While the corner is dragged only the panes follow; the rest redraws on release.
+            self:Layout(self.sizing ~= nil)
         end
     end)
 
-    -- The corner that resizes it; the top left corner stays put while it's dragged.
+    -- The corner that resizes it; the top left corner stays put while it's dragged. The size
+    -- follows the cursor through its own OnUpdate rather than StartSizing, so the corner stays
+    -- under the cursor at any window scale.
     local grip = CreateFrame("Button", nil, w)
     grip:SetSize(16, 16)
     grip:SetPoint("BOTTOMRIGHT", -2, 2)
@@ -1149,16 +1239,28 @@ function Window.New(module)
     grip.mark = grip:CreateTexture(nil, "ARTWORK")
     grip.mark:SetAllPoints()
     grip.mark:SetTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
-    grip:SetScript("OnMouseDown", function()
-        local left, top = w:GetLeft(), w:GetTop()
-        if left and top then
-            w:ClearAllPoints()
-            w:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+    self.grip = grip
+    local function follow()
+        local sizing = self.sizing
+        if not sizing then
+            return
         end
-        w:StartSizing("BOTTOMRIGHT")
-    end)
-    grip:SetScript("OnMouseUp", function()
-        w:StopMovingOrSizing()
+        local x, y = GetCursorPosition()
+        local scale = w:GetEffectiveScale()
+        local width = math.max(MIN_WIDTH, math.min(x / scale + sizing.dx - sizing.left, MAX_WIDTH))
+        local height = math.max(MIN_HEIGHT, math.min(sizing.top - (y / scale - sizing.dy), MAX_HEIGHT))
+        width, height = math.floor(width + 0.5), math.floor(height + 0.5)
+        if width ~= sizing.width or height ~= sizing.height then
+            sizing.width, sizing.height = width, height
+            w:SetSize(width, height)
+        end
+    end
+    local function stop()
+        if not self.sizing then
+            return
+        end
+        grip:SetScript("OnUpdate", nil)
+        self.sizing = nil
         w:SetUserPlaced(false)
         local width, height = math.floor(w:GetWidth() + 0.5), math.floor(w:GetHeight() + 0.5)
         w:SetSize(width, height)
@@ -1166,7 +1268,25 @@ function Window.New(module)
         saved.w, saved.h = width, height
         E.Mover.SaveFromFrame(KEY)
         self:Layout()
+    end
+    grip:SetScript("OnMouseDown", function(_, button)
+        if button and button ~= "LeftButton" then
+            return
+        end
+        local left, top, right, bottom = w:GetLeft(), w:GetTop(), w:GetRight(), w:GetBottom()
+        if not (left and top and right and bottom) then
+            return
+        end
+        w:ClearAllPoints()
+        w:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+        local x, y = GetCursorPosition()
+        local scale = w:GetEffectiveScale()
+        -- Where the cursor grabbed the corner, so the window doesn't jump to it.
+        self.sizing = { left = left, top = top, dx = right - x / scale, dy = y / scale - bottom }
+        grip:SetScript("OnUpdate", follow)
     end)
+    grip:SetScript("OnMouseUp", stop)
+    grip:SetScript("OnHide", stop)
 
     self:BuildHeader(w)
     self:BuildTop(w.body)
@@ -1191,6 +1311,8 @@ function Window.New(module)
         local track = Theme.colors.track or Theme.colors.line
         Shape.Paint(self.skillBar.shape, radius, track, Theme.colors.line)
         Shape.Paint(self.listPane.shape, math.min(Theme.radius, 6), Theme.colors.surface, Theme.colors.line)
+        self.top:Paint()
+        self.quick:Paint()
         if w:IsShown() then
             self:Refresh()
         end
@@ -1218,18 +1340,22 @@ function Window:Register()
     })
 end
 
---- Sizes the panes for the window's width: the list takes about 40%.
-function Window:Layout()
+--- Sizes the panes for the window's width: the list takes about 40%. With quick set it only
+--- sizes them (while the corner is dragged); otherwise it redraws the window too.
+---@param quick boolean?
+function Window:Layout(quick)
     local width = self.frame:GetWidth()
     if E.Secret and E.Secret.Is and E.Secret.Is(width) then
         return
     end
-    local listWidth = math.max(280, math.floor((width - PAD * 2) * 0.4))
+    local listWidth = math.max(240, math.floor((width - PAD * 2) * 0.4))
     self.listPane:SetWidth(listWidth)
     self.search:SetWidth(math.max(140, listWidth - 190))
     -- The scroll areas' content follows their width (as Widgets.Scroll does on OnSizeChanged).
     self.list.child:SetWidth(listWidth - 8 - 12)
-    self:Refresh()
+    if not quick then
+        self:Refresh()
+    end
 end
 
 -- Drawing ------------------------------------------------------------------------------------
@@ -1281,7 +1407,7 @@ function Window:DrawTabs()
     for i, profession in ipairs(professions) do
         local tab = self.tabs[i]
         if not tab then
-            tab = Widgets.Button(self.top, "", "nav", function(button)
+            tab = Widgets.Button(self.top.child, "", "nav", function(button)
                 module:SelectProfession(button.professionID)
             end)
             tab:SetHeight(30)
@@ -1320,6 +1446,11 @@ function Window:DrawTabs()
     for i = #professions + 1, #self.tabs do
         self.tabs[i]:Hide()
     end
+    local width = 0
+    for i = 1, #professions do
+        width = width + self.tabs[i]:GetWidth() + (i > 1 and 4 or 0)
+    end
+    self.top:SetContentWidth(width)
 end
 
 function Window:DrawSkill(snapshot)
