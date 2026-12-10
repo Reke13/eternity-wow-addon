@@ -251,7 +251,7 @@ local function buildPicked(tab, frame, page, views)
             button:SetActive(key == id)
         end
         if segmented then
-            segmented:SetValue(id)
+            segmented.row:SetValue(id)
         end
         if not page.pickLists[id] then
             local list = newList(holder, page, byView[id].sections)
@@ -272,7 +272,8 @@ local function buildPicked(tab, frame, page, views)
         for _, view in ipairs(views) do
             choices[#choices + 1] = { view.id, view.text }
         end
-        segmented = Widgets.Segmented(frame, choices, page.Pick)
+        -- In a strip that scrolls sideways when there are more views than fit (Unit frames).
+        segmented = ns.HScroll.Wrap(frame, Widgets.Segmented(frame, choices, page.Pick))
     else
         for _, view in ipairs(views) do
             page.pickButtons[view.id] = Widgets.Button(frame, view.text, "nav", function()
@@ -361,6 +362,7 @@ local function buildPicked(tab, frame, page, views)
         if onTop then
             segmented:ClearAllPoints()
             segmented:SetPoint("TOPLEFT", 0, top)
+            segmented:SetPoint("TOPRIGHT", 0, top)
             holder:SetPoint("TOPLEFT", 0, top - TOP_PICKER)
             return
         end
@@ -474,6 +476,7 @@ local function applyLayout(page)
         place()
     end
     page.selector:SetShown(not v2)
+    page.selectorStrip:SetShown(not v2)
     page.tabBar:SetShown(v2)
     for _, entry in pairs(page.tabs) do
         entry.frame:SetPoint("TOPLEFT", 0, -TAB_TOP[v2 and "v2" or "v1"])
@@ -540,7 +543,8 @@ local function build(page, frame)
     end
 
     page.selector = Widgets.Segmented(frame, choices, page.ShowTab)
-    page.selector:SetPoint("TOPLEFT")
+    page.selectorStrip = ns.HScroll.Wrap(frame, page.selector)
+    page.selectorStrip:SetPoint("TOPLEFT")
     page.tabBar = ns.ListV2.Tabs(frame, choices, page.ShowTab)
     page.tabBar:SetPoint("TOPLEFT")
     page.tabBar:SetPoint("TOPRIGHT")
@@ -565,10 +569,27 @@ local function build(page, frame)
 
     -- Buttons the module adds beside the switch: { text, onClick }.
     local anchor = page.mover
+    local actions = {}
     for _, action in ipairs(module.actions or {}) do
         local button = Widgets.Button(frame, action.text, "ghost", action.onClick)
         button:SetPoint("RIGHT", anchor, "LEFT", -14, 0)
         anchor = button
+        actions[#actions + 1] = button
+    end
+
+    -- The tabs share their line with the switch and the buttons: they end before them, and
+    -- scroll sideways when they don't fit in what's left.
+    function page.PlaceTabs()
+        local inset = page.enabled:GetWidth() + 10 + label:GetStringWidth()
+        if page.mover:IsShown() or #actions > 0 then
+            inset = inset + 14 + page.mover:GetWidth()
+        end
+        for _, button in ipairs(actions) do
+            inset = inset + 14 + button:GetWidth()
+        end
+        inset = math.ceil(inset) + 16
+        page.tabBar:SetRightInset(inset)
+        page.selectorStrip:SetPoint("TOPRIGHT", -inset, 0)
     end
 
     -- The module's chosen tab first, or the last one.
@@ -643,6 +664,7 @@ function ModulePage.AddAll()
                 applyLayout(page)
                 page.enabled:SetValue(E.store:IsModuleEnabled(module.name))
                 page.mover:SetShown(ns.MoverSession.HasElements(module.name))
+                page.PlaceTabs()
                 for _, list in ipairs(page.lists) do
                     refreshList(list, module)
                 end

@@ -79,9 +79,12 @@ local function build(frame)
     divider = holder:CreateTexture(nil, "ARTWORK")
     divider:SetWidth(E.Pixel.Size(holder))
     -- The columns follow the window's width.
-    scroll:HookScript("OnSizeChanged", function()
-        refresh()
-    end)
+    scroll:HookScript(
+        "OnSizeChanged",
+        ns.Window.Later(function()
+            refresh()
+        end)
+    )
 
     empty = CreateFrame("Frame", nil, frame)
     empty:SetAllPoints()

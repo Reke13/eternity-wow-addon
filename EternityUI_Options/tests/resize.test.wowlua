@@ -1,0 +1,233 @@
+-- The options window resizes by its corner (kept for the account), and rows wider than the window
+-- (many tabs, a long picker) scroll sideways instead of being cut off; also in combat.
+import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
+
+local E = EternityUI
+local NAME = "EternityUI_ResizeTest"
+
+local function label(text)
+	return { enUS = text, esES = text }
+end
+
+-- Ten groups shown by a picker on top, like Unit frames' frames, and many tabs of their own.
+local groups, ids = {}, {}
+for i = 1, 10 do
+	local id = "g" .. i
+	ids[i] = id
+	groups[i] = {
+		id = id,
+		label = label("A rather long group name " .. i),
+		options = { { id = "on", type = "toggle", default = true, label = label("On " .. i) } },
+	}
+end
+local tabs: { any } = { { key = "frames", text = "Frames", groups = ids, picker = "top" } }
+for i = 1, 8 do
+	tabs[#tabs + 1] = {
+		key = "own" .. i,
+		text = "A long tab title " .. i,
+		build = function(parent)
+			local view = CreateFrame("Frame", nil, parent)
+			view.Refresh = function() end
+			return view
+		end,
+	}
+end
+E:RegisterModule(NAME, {
+	schema = { format = 1, module = NAME, title = label("Resize test"), groups = groups },
+	tabs = tabs,
+})
+
+local function pageOf(key)
+	for _, page in ipairs(E.OptionsWindow.pages) do
+		if page.key == key then
+			return page
+		end
+	end
+end
+
+local function open(version)
+	E.store:Set("EternityUI", "general.optionsVersion", version)
+	if not E.OptionsWindow.frame or not E.OptionsWindow.frame:IsShown() then
+		E:ToggleOptions()
+	end
+	local page = pageOf(NAME)
+	E.OptionsWindow.Show(page)
+	return page
+end
+
+local function round(value)
+	return math.floor(value + 0.5)
+end
+
+-- Drags the window's corner by (x, y) points from where it is, then lets it go unless held.
+local function resize(x: number, y: number, hold: boolean?)
+	local window = E.OptionsWindow
+	local frame, grip = window.frame, window.grip
+	local scale = frame:GetEffectiveScale()
+	local cx, cy = (frame:GetRight() - 4) * scale, (frame:GetBottom() + 4) * scale
+	local cursor = _G.GetCursorPosition
+	_G.GetCursorPosition = function()
+		return cx, cy
+	end
+	grip:GetScript("OnMouseDown")(grip, "LeftButton")
+	cx, cy = cx + x * scale, cy + y * scale
+	grip:GetScript("OnUpdate")(grip, 0.016)
+	if not hold then
+		grip:GetScript("OnMouseUp")(grip, "LeftButton")
+	end
+	_G.GetCursorPosition = cursor
+end
+
+local function place(width: number, height: number)
+	local frame = E.OptionsWindow.frame
+	frame:ClearAllPoints()
+	frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 40, UIParent:GetHeight() - 40)
+	frame:SetSize(width, height)
+end
+
+-- The emulator doesn't send OnSizeChanged to frames sized by their anchors: the strips of the
+-- open page catch up here, as they do on that event in the game.
+local function fit(page)
+	local strips = { page.tabBar.strip, page.selectorStrip }
+	if page.tabs.frames and page.tabs.frames.frame then
+		for _, child in ipairs({ page.tabs.frames.frame:GetChildren() }) do
+			if child.row and child.clip then
+				strips[#strips + 1] = child
+			end
+		end
+	end
+	for _, strip in ipairs(strips) do
+		strip:Update()
+	end
+	return strips[3]
+end
+
+@test("the corner resizes the window, follows the cursor and keeps the size for next time")
+local function corner()
+	local page = open("v2")
+	local frame = E.OptionsWindow.frame
+	place(1100, 700)
+	local left, top = round(frame:GetLeft()), round(frame:GetTop())
+	resize(120, -60)
+	expect(round(frame:GetWidth())).toBe(1220)
+	expect(round(frame:GetHeight())).toBe(760)
+	-- The top left corner stays put.
+	expect(round(frame:GetLeft())).toBe(left)
+	expect(round(frame:GetTop())).toBe(top)
+	expect(E.store.raw.optionsSize.w).toBe(1220)
+	expect(E.store.raw.optionsSize.h).toBe(760)
+	-- Never smaller than the smallest size.
+	resize(-2000, 2000)
+	expect(round(frame:GetWidth())).toBe(960)
+	expect(round(frame:GetHeight())).toBe(560)
+	-- Closed and opened again, it keeps its size.
+	E.OptionsWindow.Toggle()
+	E.OptionsWindow.Toggle()
+	expect(round(frame:GetWidth())).toBe(960)
+	expect(page.frame ~= nil).toBe(true)
+	place(1100, 700)
+	E.OptionsWindow.Toggle()
+end
+
+@test("while the corner is dragged the cards wait, and they're laid out again on release")
+local function deferred()
+	local page = open("v2")
+	page.ShowTab("frames")
+	place(1100, 700)
+	-- A layout that follows the window's size (as the cards' is) waits while the corner is held.
+	local calls = 0
+	local layout = E.OptionsWindow.Later(function()
+		calls = calls + 1
+	end)
+	layout()
+	expect(calls).toBe(1)
+	resize(200, 0, true)
+	expect(E.OptionsWindow.sizing ~= nil).toBe(true)
+	layout()
+	layout()
+	expect(calls).toBe(1)
+	local grip = E.OptionsWindow.grip
+	grip:GetScript("OnMouseUp")(grip, "LeftButton")
+	-- Once on release.
+	expect(E.OptionsWindow.sizing).toBe(nil)
+	expect(calls).toBe(2)
+	expect(next(E.OptionsWindow.pending)).toBe(nil)
+	place(1100, 700)
+	E.OptionsWindow.Toggle()
+end
+
+@test("V2's tabs scroll sideways when they don't fit, and the open one comes into view")
+local function tabsScroll()
+	local page = open("v2")
+	place(1000, 700)
+	fit(page)
+	local strip = page.tabBar.strip
+	expect(strip.over).toBe(true)
+	expect(strip.back:IsShown()).toBe(true)
+	expect(strip.ahead:IsShown()).toBe(true)
+	-- The tabs end before the page's switch.
+	expect(strip:GetRight() <= page.enabled:GetLeft()).toBe(true)
+	page.ShowTab("own8")
+	local offset = strip.clip:GetHorizontalScroll()
+	expect(offset > 0).toBe(true)
+	-- The last tab's end is at the strip's right end.
+	expect(offset).toBe(round(strip.contentWidth - strip.clip:GetWidth()))
+	-- The wheel and the arrows step back.
+	strip:GetScript("OnMouseWheel")(strip, 1)
+	expect(strip.clip:GetHorizontalScroll() < offset).toBe(true)
+	strip.back:Click()
+	strip.back:Click()
+	strip.back:Click()
+	strip.back:Click()
+	strip.back:Click()
+	strip.back:Click()
+	strip.back:Click()
+	strip.back:Click()
+	expect(strip.clip:GetHorizontalScroll()).toBe(0)
+	expect(strip.back:IsEnabled()).toBe(false)
+	-- Wide enough, no arrows.
+	place(1800, 700)
+	fit(page)
+	expect(strip.over).toBe(false)
+	expect(strip.back:IsShown()).toBe(false)
+	expect(strip.clip:GetHorizontalScroll()).toBe(0)
+	place(1100, 700)
+	E.OptionsWindow.Toggle()
+end
+
+@test("a picker on top and V1's tabs scroll sideways too")
+local function pickerScroll()
+	local page = open("v1")
+	place(1000, 700)
+	fit(page)
+	expect(page.selectorStrip.over).toBe(true)
+	page.ShowTab("frames")
+	local picker = fit(page)
+	expect(picker.over).toBe(true)
+	page.Pick("g10")
+	expect(picker.clip:GetHorizontalScroll() > 0).toBe(true)
+	page.Pick("g1")
+	expect(picker.clip:GetHorizontalScroll()).toBe(0)
+	place(1100, 700)
+	E.OptionsWindow.Toggle()
+end
+
+@test("in combat the window resizes, switches tabs and scrolls them without errors")
+local function combat()
+	mock.player:enterCombat()
+	local page = open("v2")
+	place(1000, 700)
+	resize(150, -40)
+	page.ShowTab("frames")
+	page.Pick("g9")
+	page.ShowTab("own8")
+	local strip = page.tabBar.strip
+	strip:GetScript("OnMouseWheel")(strip, 1)
+	resize(-150, 40)
+	E.OptionsWindow.Toggle()
+	mock.player:leaveCombat()
+	expect(#mock.refusals()).toBe(0)
+	expect(#mock.errors()).toBe(0)
+	E.store:Set("EternityUI", "general.optionsVersion", "v1")
+end

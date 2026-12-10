@@ -385,7 +385,9 @@ local function newCard(child, page, section, list, makeControl)
 end
 
 --- The tabs of a module's page in V2: plain labels on a line, the open one lit and underlined in the
---- accent color. Same interface as Widgets.Segmented: choices = { { value, text } }, SetValue.
+--- accent color. Same interface as Widgets.Segmented: choices = { { value, text } }, SetValue. The
+--- labels scroll sideways when they don't fit (ns.HScroll); SetRightInset keeps them clear of what
+--- sits at the line's right end.
 ---@param parent table
 ---@param choices table[]
 ---@param onSelect fun(value: any)
@@ -398,10 +400,27 @@ function ListV2.Tabs(parent, choices, onSelect)
     bar.line:SetPoint("BOTTOMRIGHT")
     bar.line:SetHeight(E.Pixel.Size(bar))
     bar.buttons = {}
+    bar.strip = ns.HScroll.New(bar)
+    bar.strip:SetPoint("TOPLEFT")
+    bar.strip:SetPoint("BOTTOMRIGHT")
 
     function bar:SetValue(value)
         self.value = value
         self:Paint()
+        for _, button in ipairs(self.buttons) do
+            if button.value == value then
+                self.strip:Reveal(button)
+            end
+        end
+    end
+
+    --- Leaves room at the right end of the line (for the page's switch and buttons).
+    ---@param inset number
+    function bar:SetRightInset(inset)
+        if inset ~= self.inset then
+            self.inset = inset
+            self.strip:SetPoint("BOTTOMRIGHT", -inset, 0)
+        end
     end
 
     function bar:Paint()
@@ -430,10 +449,11 @@ function ListV2.Tabs(parent, choices, onSelect)
             end
             button.fill:SetShown(on or hovered)
         end
+        self.strip:SetContentWidth(x - 4)
     end
 
     for i, choice in ipairs(choices) do
-        local button = CreateFrame("Button", nil, bar)
+        local button = CreateFrame("Button", nil, bar.strip.child)
         button.value = choice[1]
         button.fill = button:CreateTexture(nil, "BACKGROUND")
         button.fill:SetAllPoints()
@@ -501,12 +521,16 @@ function ListV2.Fill(list, child, page, sections, makeControl)
             break
         end
     end
-    -- The rows' widths follow the window's: laid out again when the scroll gets its size.
-    list.scroll:HookScript("OnSizeChanged", function()
-        if list.module and list.version == "v2" then
-            ListV2.Layout(list, list.module, list.isVisible)
-        end
-    end)
+    -- The rows' widths follow the window's: laid out again when the scroll gets its size (once the
+    -- window's corner is let go, while it's resized).
+    list.scroll:HookScript(
+        "OnSizeChanged",
+        ns.Window.Later(function()
+            if list.module and list.version == "v2" then
+                ListV2.Layout(list, list.module, list.isVisible)
+            end
+        end)
+    )
 end
 
 -- Sizes a control for its row: dropdowns and text boxes as wide as the field, a slider beside its

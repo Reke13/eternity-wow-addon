@@ -15,6 +15,7 @@ What changed in each release of the Eternity suite, newest first. Every addon sh
 
 ### Removed
 - Professions: the crafting queue, with its panel, its "Add to queue" button and menu entries, its reagent list, `/etprof queue` and the `/click EternityUIProfessionsCraftNext` macro button, for a cleaner window. A saved queue is dropped. "Don't close the profession while crafting" moves to the Window options.
+- Options: the window can be resized by its bottom right corner, and keeps its size. Rows of tabs or choices too long for it (Unit frames' frames, a module's many tabs) scroll sideways with the mouse wheel or the arrows at their ends instead of being cut off.
 
 ### Fixed
 - Professions: Create and Create all no longer lock up while a recipe is being crafted. As in the game's own window, they stay usable whenever you have the reagents: clicking again in the middle of a batch hands the new craft to the game.
