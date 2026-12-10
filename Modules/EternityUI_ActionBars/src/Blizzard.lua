@@ -1,7 +1,8 @@
 -- Blizzard's side: hides its action bars (moved to a hidden frame and back, out of combat) and points
 -- the keys bound to its action buttons at ours with override bindings. The vehicle leave button lives
--- on the main bar, so it moves to UIParent while that bar is hidden. Override and possess bars are
--- only hidden while bar 1 shows those actions itself.
+-- on the main bar, so it moves to UIParent while that bar is hidden. Override and possess bars and
+-- that leave button are only hidden while bar 1 shows those actions itself, and then our own leave
+-- button (Vehicle) takes their place.
 
 ---@type string, EternityUIActionBarsNamespace
 local addonName, ns = ...
@@ -26,7 +27,7 @@ local BARS = {
     "StanceBar",
     "PetActionBar",
 }
-local VEHICLE = { "OverrideActionBar", "PossessActionBar" }
+local VEHICLE = { "OverrideActionBar", "PossessActionBar", "MainMenuBarVehicleLeaveButton" }
 
 local function opt(path)
     return ns.Settings.Get(path)
@@ -47,6 +48,7 @@ end
 ---@param active boolean? false gives them all back
 function Blizzard:Apply(active)
     local wanted = {}
+    local vehicle = active and opt("general.hideBlizzard") and opt("bar1.enabled") and opt("bar1.vehicle")
     if active and opt("general.hideBlizzard") then
         for _, name in ipairs(BARS) do
             local frame = _G[name]
@@ -54,7 +56,7 @@ function Blizzard:Apply(active)
                 hide(self, frame, wanted)
             end
         end
-        if opt("bar1.enabled") and opt("bar1.vehicle") then
+        if vehicle then
             for _, name in ipairs(VEHICLE) do
                 local frame = _G[name]
                 if frame then
@@ -70,8 +72,10 @@ function Blizzard:Apply(active)
         end
     end
 
+    ns.Vehicle:Apply(vehicle)
+
     local leave = _G.MainMenuBarVehicleLeaveButton
-    if leave then
+    if leave and not self.hidden[leave] then
         local main = _G.MainActionBar
         if main and self.hidden[main] then
             self.leaveParent = self.leaveParent or leave:GetParent()

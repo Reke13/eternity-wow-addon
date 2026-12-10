@@ -67,6 +67,7 @@ Module.actions = {
 -- Internals reachable from the tests.
 Module.Bars, Module.Blizzard, Module.Mover, Module.Style = Bars, Blizzard, Mover, Style
 Module.Paging, Module.Icons, Module.Sources, Module.Keybind = ns.Paging, ns.Icons, ns.Sources, Keybind
+Module.Vehicle = ns.Vehicle
 Module.Cooldown = ns.Cooldown
 
 local EVENTS = {
