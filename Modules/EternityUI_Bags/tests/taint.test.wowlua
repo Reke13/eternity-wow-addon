@@ -43,3 +43,18 @@ local function sweep()
     -- The hovered button's fields the template's OnLoad wrote in our CreateFrame are listed.
     expect(contains(report.button, "button.UpdateTooltip")).toBe(true)
 end
+
+@test("/etbags taint skips secret keys and values instead of erroring")
+local function secrets()
+    -- In instances and combat a Blizzard table can hold secret values (secret tables
+    -- among them); the sweep must step over them and still save a report.
+    local inner = { field = true }
+    _G.TaintSecretProbe = { value = mock.secret(inner), nested = { mock.secret(2) } }
+    SlashCmdList.ETERNITYBAGS("taint")
+    mock.advanceTime(3.5)
+    _G.TaintSecretProbe = nil
+
+    local report = EternityUIBagsDB.taintReport
+    expect(type(report)).toBe("table")
+    expect(type(report.blizzard)).toBe("table")
+end

@@ -124,7 +124,14 @@ local function ownName(name)
     return upper:find("^ETERNITY") ~= nil or upper:find("^SLASH_ETERNITY") ~= nil or upper:find("WOWLUA") ~= nil
 end
 
--- The string keys of `t` and their values, or nil when the table can't be read.
+-- Secret keys and values (Forever hands them out in instances and combat) can't be used as table
+-- keys, compared or formatted, so the sweep skips them.
+local function secret(value)
+    return issecretvalue ~= nil and issecretvalue(value)
+end
+
+-- The string keys of `t` and their values, or nil when the table can't be read. Secret keys and
+-- values are left out.
 local function entries(t)
     if type(t) ~= "table" then
         return nil
@@ -138,7 +145,7 @@ local function entries(t)
     local ok, list = pcall(function()
         local out = {}
         for k, v in pairs(t) do
-            if type(k) == "string" then
+            if not secret(k) and type(k) == "string" and not secret(v) then
                 out[#out + 1] = { k, v }
             end
         end
@@ -193,7 +200,8 @@ function Taint.Sweep()
                 found[#found + 1] = ("%s (%s)"):format(name, by)
             end
         elseif type(value) == "table" and not ownName(name) then
-            visit(value, name, 1)
+            -- A table the game guards in some other way stops only its own branch of the sweep.
+            pcall(visit, value, name, 1)
         end
         if #found >= SWEEP_LIMIT then
             break
