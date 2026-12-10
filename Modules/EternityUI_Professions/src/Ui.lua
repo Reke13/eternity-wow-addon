@@ -2,8 +2,7 @@
 -- professions as tabs with the skill bar, a row of quick filters (icons), the recipes on the left
 -- (by category and slot, colored by difficulty) and the selected recipe on the right, with its
 -- reagents and the craft buttons. The rest of the filters open in a popup. It can be resized from
--- its corner (the size is saved) and moved by its header or with the Mover; the queue is docked
--- to its right side (QueueUi.lua).
+-- its corner (the size is saved) and moved by its header or with the Mover.
 -- Everything is drawn with the core's widgets; nothing of Blizzard's is touched here.
 
 ---@type string, EternityUIProfessionsNamespace
@@ -252,17 +251,12 @@ function Window:BuildHeader(w)
         tip:SetTitle(L.BLIZZARD)
         tip:AddHint(L.BLIZZARD_HINT)
     end, "BOTTOM")
-    w.queueButton = Widgets.Button(w.header, L.QUEUE, "ghost", function()
-        module:ToggleQueue()
-    end)
-    w.queueButton:SetHeight(26)
-    w.queueButton:SetPoint("RIGHT", w.blizzard, "LEFT", -6, 0)
 
     -- The profession's skill, as a bar between the title and the buttons, its points on it.
     local bar = CreateFrame("Frame", nil, w.header)
     bar:SetHeight(16)
     bar:SetPoint("LEFT", w.title, "RIGHT", 16, 0)
-    bar:SetPoint("RIGHT", w.queueButton, "LEFT", -16, 0)
+    bar:SetPoint("RIGHT", w.blizzard, "LEFT", -16, 0)
     bar.shape = Shape.New(bar)
     bar.fill = CreateFrame("Frame", nil, bar)
     bar.fill:SetPoint("TOPLEFT")
@@ -685,7 +679,6 @@ function Window:OnRowClick(row, mouse)
     end
     local recipe = data.recipe
     if mouse == "RightButton" then
-        local module = self.module
         local favorite = Data:IsFavorite(recipe.id)
         Widgets.Menu(row, {
             {
@@ -693,18 +686,6 @@ function Window:OnRowClick(row, mouse)
                 onClick = function()
                     Data:SetFavorite(recipe.id, not favorite)
                     self:Refresh()
-                end,
-            },
-            {
-                text = L.QUEUE_ONE,
-                onClick = function()
-                    module:Enqueue(recipe, 1)
-                end,
-            },
-            {
-                text = L.QUEUE_ALL,
-                onClick = function()
-                    module:Enqueue(recipe, math.max(module:CountFor(recipe), 1))
                 end,
             },
         }, 220)
@@ -837,13 +818,6 @@ function Window:BuildDetail(body)
     end)
     self.plus:SetSize(30, 30)
     self.plus:SetPoint("LEFT", self.amount, "RIGHT", 4, 0)
-    self.enqueue = Widgets.Button(controls, L.ADD_QUEUE, "ghost", function()
-        local recipe = self:SelectedRecipe()
-        if recipe then
-            module:Enqueue(recipe, self:Amount())
-        end
-    end)
-    self.enqueue:SetPoint("LEFT", self.plus, "RIGHT", 10, 0)
     self.create = Widgets.Button(controls, L.CREATE, "primary", function()
         local recipe = self:SelectedRecipe()
         if recipe then
@@ -1202,18 +1176,11 @@ function Window.New(module)
     self:BuildDetail(w.body)
     self:BuildFilters()
 
-    -- Footer: what the list shows, where the data comes from, and the queue.
+    -- Footer: where the data comes from, and whether a batch is being crafted.
     self.status = Widgets.Text(w.footer, 12, "muted")
     self.status:SetPoint("LEFT", 12, 0)
+    self.status:SetPoint("RIGHT", -24, 0)
     self.status:SetJustifyH("LEFT")
-    self.next = Widgets.Button(w.footer, L.CRAFT_NEXT, "primary", function()
-        module:CraftNext()
-    end)
-    self.next:SetHeight(28)
-    self.next:SetPoint("RIGHT", -24, 0)
-    self.queueText = Widgets.Text(w.footer, 12, "muted")
-    self.queueText:SetPoint("RIGHT", self.next, "LEFT", -10, 0)
-    self.status:SetPoint("RIGHT", self.queueText, "LEFT", -10, 0)
 
     function w.onPaint()
         -- No drop shadow unless asked: Eternity's options window has none.
@@ -1517,16 +1484,16 @@ function Window:DrawDetail(recipe, ctx, live)
     end
     self:DrawPrices(recipe)
 
-    -- Craft controls: only for the open profession; a saved one offers to open it.
-    local open = live and not module.crafting
+    -- Craft controls: only for the open profession; a saved one offers to open it. As in
+    -- Blizzard's window, a batch being crafted doesn't lock them: only the reagents do.
     for _, button in ipairs({ self.create, self.createAll }) do
         button:SetShown(live)
     end
     self.open:SetShown(not live)
     if live then
         local now = module:CraftableNow(recipe)
-        setEnabled(self.create, open and now > 0)
-        setEnabled(self.createAll, open and now > 0)
+        setEnabled(self.create, now > 0)
+        setEnabled(self.createAll, now > 0)
         self.createAll.label:SetText(L.CREATE_ALL .. (now > 0 and (" (" .. now .. ")") or ""))
         self.createAll:SetWidth(math.max(90, self.createAll.label:GetStringWidth() + 28))
     else
@@ -1593,19 +1560,4 @@ function Window:Refresh()
         status = ""
     end
     self.status:SetText(status)
-    self:DrawQueueButton()
-end
-
---- The footer's "Craft next" button and queue summary.
-function Window:DrawQueueButton()
-    local module = self.module
-    local plan, queue = module:Plan(), module:QueueList()
-    -- With the queue docked beside it, its own button is the one to use.
-    local docked = module.queueWindow ~= nil and module.queueWindow.frame:IsShown()
-    self.next:SetShown(not docked)
-    self.queueText:SetShown(not docked)
-    self.queueText:SetText(#queue > 0 and L.QUEUE_SUMMARY:format(#queue, ns.Queue.Total(queue)) or L.QUEUE_EMPTY)
-    self.next.label:SetText(module:PlanLabel(plan))
-    self.next:SetWidth(math.max(120, self.next.label:GetStringWidth() + 28))
-    setEnabled(self.next, plan.action == "craft" or plan.action == "open")
 end

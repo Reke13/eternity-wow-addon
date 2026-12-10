@@ -10,7 +10,7 @@
   "addon": {
     "name": "EternityUI_Professions",
     "title": "Eternity Professions",
-    "notes": "Eternity module: a resizable professions window with many more recipe filters, and a crafting queue across professions.",
+    "notes": "Eternity module: a resizable professions window with many more recipe filters.",
     "saved-variables": ["EternityUIProfessionsDB"]
   },
   "addon-dependencies": {
@@ -25,10 +25,8 @@
       "src/Locale.lua",
       "src/Data.lua",
       "src/Filters.lua",
-      "src/Queue.lua",
       "src/Prices.lua",
       "src/Ui.lua",
-      "src/QueueUi.lua",
       "src/Professions.lua"
     ]
   },
@@ -42,9 +40,7 @@
       "EternityUIProfessionsDB",
       "EternityUIBagsDB",
       "ProfessionsFrame",
-      "EternityUIProfessionsWindow",
-      "EternityUIProfessionsQueue",
-      "EternityUIProfessionsCraftNext"
+      "EternityUIProfessionsWindow"
     ]
   }
 }

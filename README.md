@@ -31,7 +31,7 @@ Type `/et` to open the options. `EternityUI` and `EternityUI_Options` are requir
 | `EternityUI_Map` | World map |
 | `EternityUI_Minimap` | Minimap and button collector |
 | `EternityUI_Objectives` | Quest tracker |
-| `EternityUI_Professions` | Resizable professions window with more recipe filters and a crafting queue across professions (`/etprof`) |
+| `EternityUI_Professions` | Resizable professions window with more recipe filters (`/etprof`) |
 | `EternityUI_Gear` | Equipment sets: save what you wear, put a set on with a click, a key, `/gear` or by itself (mounted, swimming, a zone, a buff, a specialization), in combat too; it says what's missing and where, moves a set to or from the bank, swaps trinkets by their cooldowns and imports ItemRack's sets. Based on ItemRack |
 | `EternityUI_Stats` | Detailed stats panel |
 | `EternityUI_SwingTimer` | Bars for your main hand, off hand and ranged auto attacks, one stack or each on its own |

@@ -1,5 +1,5 @@
 -- The module with a profession open: a stand-in C_TradeSkillUI (the emulator has no trade
--- skills), the window, crafting from it and from the queue.
+-- skills), the window and crafting from it.
 import test, expect from "wowlua:test"
 import * as mock from "wowlua:mock"
 
@@ -111,75 +111,189 @@ local function opens()
     end
     -- Armor splits by slot (Wrist, Legs); Materials has one kind, so no subheader.
     expect(shown).toBe(7)
-    -- The queue is docked to its right, and the quick filters show their state.
-    expect(m.queueWindow ~= nil and m.queueWindow.frame:IsShown()).toBe(true)
-    expect(m.queueWindow.frame:GetParent() == window.frame).toBe(true)
-    -- The queue's shadow follows the window's option: none by default.
-    expect(m.queueWindow.frame.shadow:IsShown()).toBe(false)
-    EternityUI.store:Set(NAME, "window.shadow", true)
-    expect(m.queueWindow.frame.shadow:IsShown()).toBe(true)
-    EternityUI.store:Set(NAME, "window.shadow", false)
-    expect(m.queueWindow.frame.shadow:IsShown()).toBe(false)
-    m:ShowQueue(false)
-    expect(m.queueWindow.frame:IsShown()).toBe(false)
-    m:ShowQueue(true)
     m:OnTradeSkillClose()
     expect(window.frame:IsShown()).toBe(false)
     restore()
 end
 
-@test("Create crafts the selected recipe of the open profession, and waits until it ends")
+-- Whether the window's Create and Create all buttons can be clicked.
+local function usable(window: any): boolean
+    return window.create:IsShown() and window.create:IsEnabled() and window.createAll:IsShown() and window.createAll:IsEnabled()
+end
+
+@test("Create crafts the selected recipe, and stays usable while it crafts, as Blizzard's")
 local function create()
     local restore = openBlacksmithing()
     local m = module()
     calls = {}
     m:OnTradeSkillShow()
-    local recipe = m.Data:Recipe(2663)
-    m:Craft(recipe, 10)
+    local window = m.window
+    window.selected = 2663
+    window:Refresh()
+    expect(usable(window)).toBe(true)
+    window:SetAmount(10)
+    window.create:Click()
+    -- No more than the reagents allow.
     expect(calls[1]).toBe("craft 2663 x3")
     expect(m.crafting).toBe(true)
-    -- While it crafts, nothing else starts.
-    m:Craft(recipe, 1)
-    expect(#calls).toBe(1)
+    expect(window.status:GetText()).toBe("Crafting...")
+    -- While it crafts, Create and Create all can still be clicked: the game takes the new craft.
+    expect(usable(window)).toBe(true)
+    window:SetAmount(1)
+    window.create:Click()
+    expect(calls[2]).toBe("craft 2663 x1")
+    window.createAll:Click()
+    expect(calls[3]).toBe("craft 2663 x3")
     m:OnCraftStopped()
     expect(m.crafting).toBe(false)
+    expect(usable(window)).toBe(true)
+    -- With no reagents they are shown but can't be clicked, crafting or not.
+    window.selected = 2662
+    window:Refresh()
+    expect(window.create:IsShown() and window.create:IsEnabled()).toBe(false)
+    expect(window.createAll:IsEnabled()).toBe(false)
+    window.create:Click()
+    expect(#calls).toBe(3)
     m:OnTradeSkillClose()
     restore()
 end
 
-@test("the queue crafts what it can, then opens the profession of the rest")
-local function queue()
+@test("a batch keeps Create and Create all usable while it crafts and after it ends")
+local function batch()
     local restore = openBlacksmithing()
     local m = module()
     calls = {}
-    m:ClearQueue()
     m:OnTradeSkillShow()
-    m:Enqueue(m.Data:Recipe(2663), 2)
-    -- A saved recipe of another profession (mining).
-    local char = m.Data:Char()
-    char.professions[186] = {
-        id = 186,
-        name = "Mining",
-        recipes = { { id = 2657, name = "Smelt Copper", reagents = {}, order = 1 } },
-        categories = {},
-    }
-    m.Queue.Add(m:QueueList(), char.professions[186].recipes[1], 186, 5)
-    expect(m:Plan().action).toBe("craft")
-    m:CraftNext()
-    expect(calls[1]).toBe("craft 2663 x2")
-    m:OnSpellcast("UNIT_SPELLCAST_SUCCEEDED", "player", nil, 2663)
-    m:OnSpellcast("UNIT_SPELLCAST_SUCCEEDED", "player", nil, 2663)
-    m:OnCraftStopped()
-    expect(#m:QueueList()).toBe(1)
-    m:CraftNext()
-    expect(calls[2]).toBe("open 186")
-    -- The switch closes Blizzard's profession first: the window stays.
+    local window = m.window
+    window.selected = 2663
+    window:Refresh()
+    window.createAll:Click()
+    expect(calls[1]).toBe("craft 2663 x3")
+    -- Each craft of the batch: its cast, its success, the events Blizzard's window sees.
+    remaining = 2
+    for left = 2, 0, -1 do
+        remaining = left
+        mock.fireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 2663)
+        mock.fireEvent("TRADE_SKILL_LIST_UPDATE")
+        mock.fireEvent("BAG_UPDATE_DELAYED")
+        -- A craft takes a while; the last one ends with the stop event.
+        if left > 0 then
+            mock.advanceTime(1.5)
+            expect(m.crafting).toBe(true)
+        end
+        expect(usable(window)).toBe(true)
+    end
+    mock.fireEvent("UPDATE_TRADESKILL_CAST_STOPPED", false)
+    mock.advanceTime(0.3)
+    expect(m.crafting).toBe(false)
+    expect(usable(window)).toBe(true)
+    expect(window.status:GetText() ~= "Crafting...").toBe(true)
+    expect(#mock.errors()).toBe(0)
     m:OnTradeSkillClose()
-    expect(m.window.frame:IsShown()).toBe(true)
-    m.switchingUntil = nil
+    restore()
+end
+
+@test("an interrupted or failed craft leaves the buttons usable; a new click mid-batch keeps crafting")
+local function interrupted()
+    local restore = openBlacksmithing()
+    local m = module()
+    calls = {}
+    m:OnTradeSkillShow()
+    local window = m.window
+    window.selected = 2663
+    window:Refresh()
+    -- The cast's payload: UNIT_SPELLCAST_INTERRUPTED also says who interrupted it.
+    local function stopped(event: string, unit: string)
+        if event == "UNIT_SPELLCAST_INTERRUPTED" then
+            mock.fireEvent(event, unit, "cast", 2663, "Player-1-00000001", 1)
+        else
+            mock.fireEvent(event, unit, "cast", 2663, 1)
+        end
+    end
+    for _, event in ipairs({ "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_FAILED" }) do
+        remaining = 2
+        window.create:Click()
+        expect(m.crafting).toBe(true)
+        mock.advanceTime(2)
+        stopped(event, "player")
+        expect(m.crafting).toBe(false)
+        expect(usable(window)).toBe(true)
+        -- Another player's casts don't count.
+        window.create:Click()
+        mock.advanceTime(2)
+        stopped(event, "target")
+        expect(m.crafting).toBe(true)
+        m:OnCraftStopped()
+    end
+    -- Create again in the middle of a batch: the old batch's stop comes after the click, and the
+    -- new batch is still followed until it ends.
+    remaining = 2
+    window.createAll:Click()
+    mock.advanceTime(2)
+    window.create:Click()
+    stopped("UNIT_SPELLCAST_INTERRUPTED", "player")
+    mock.fireEvent("UPDATE_TRADESKILL_CAST_STOPPED", false)
+    expect(m.crafting).toBe(true)
+    expect(usable(window)).toBe(true)
+    mock.advanceTime(3)
+    expect(m.crafting).toBe(true)
+    remaining = 0
+    mock.advanceTime(1.5)
+    expect(m.crafting).toBe(false)
+    expect(usable(window)).toBe(true)
+    expect(#mock.errors()).toBe(0)
     m:OnTradeSkillClose()
-    m:ClearQueue()
-    char.professions[186] = nil
+    restore()
+end
+
+@test("the crafting queue is gone: no queue panel, buttons, menu entries or saved queue")
+local function noQueue()
+    local restore = openBlacksmithing()
+    local m = module()
+    -- A queue saved by 0.11 or 0.12, on this character and another, is dropped without errors.
+    local Data = m.Data
+    local db: any = Data:Bind()
+    local char = Data:Char()
+    char.queue = { { recipe = 2663, profession = 164, count = 2 } }
+    db.chars["Realm/Other"] = { professions = {}, queue = { { recipe = 1, count = 1 } } }
+    db.window.queue = true
+    Data.db = nil
+    Data:Bind()
+    expect(char.queue).toBe(nil)
+    expect(db.chars["Realm/Other"].queue).toBe(nil)
+    expect(db.window.queue).toBe(nil)
+    db.chars["Realm/Other"] = nil
+    m:OnTradeSkillShow()
+    local window = m.window
+    expect(m.queueWindow).toBe(nil)
+    expect(m.Queue).toBe(nil)
+    expect(m.ShowQueue).toBe(nil)
+    expect(m.Enqueue).toBe(nil)
+    expect(window.frame.queueButton).toBe(nil)
+    expect(window.enqueue).toBe(nil)
+    expect(window.next).toBe(nil)
+    expect(window.queueText).toBe(nil)
+    expect(_G.EternityUIProfessionsQueue).toBe(nil)
+    expect(_G.EternityUIProfessionsCraftNext).toBe(nil)
+    -- Its options are gone; "don't close the profession while crafting" stays, with the window's.
+    local groups = {}
+    for _, group in ipairs(m.schema.groups) do
+        groups[group.id] = group
+    end
+    expect(groups.queue).toBe(nil)
+    local keepOpen = false
+    for _, option in ipairs(groups.window.options) do
+        keepOpen = keepOpen or option.id == "keepOpen"
+    end
+    expect(keepOpen).toBe(true)
+    -- The skill bar takes the queue button's place, beside "Blizzard's window".
+    local _, anchor = window.skillBar:GetPoint(2)
+    expect(anchor == window.frame.blizzard).toBe(true)
+    -- /etprof opens and closes the window, with no queue argument left.
+    SlashCmdList.ETERNITYPROFESSIONS("queue")
+    expect(window.frame:IsShown()).toBe(false)
+    expect(#mock.errors()).toBe(0)
+    m:OnTradeSkillClose()
     restore()
 end
 
@@ -375,7 +489,7 @@ local function parked()
     restore()
 end
 
-@test("a batch that ends with no stop event frees the Create buttons, in combat too")
+@test("a batch that ends with no stop event ends the crafting state, the buttons usable throughout, in combat too")
 local function unannounced()
     local restore = openBlacksmithing()
     local m = module()
@@ -390,7 +504,7 @@ local function unannounced()
         end
         m:Craft(m.Data:Recipe(2663), 3)
         expect(m.crafting).toBe(true)
-        expect(window.create:IsEnabled()).toBe(false)
+        expect(usable(window)).toBe(true)
         crafting = window.status:GetText()
         -- Recasts left: still crafting, however long it takes.
         remaining = 2
@@ -402,7 +516,7 @@ local function unannounced()
         expect(m.crafting).toBe(true)
         mock.advanceTime(1)
         expect(m.crafting).toBe(false)
-        expect(window.create:IsEnabled()).toBe(true)
+        expect(usable(window)).toBe(true)
         expect(window.status:GetText() ~= crafting).toBe(true)
         if combat then
             mock.player:leaveCombat()
