@@ -5,6 +5,7 @@ What changed in each release of the Eternity suite, newest first. Every addon sh
 ## Unreleased
 
 ### Changed
+- Professions: the window has no footer any more: the panes end as close to the bottom edge as to the sides. "Open profession" is gone; "Crafting..." and the age of saved recipes show over the craft buttons, only when they apply.
 - Professions: the window can be made narrower than its filter icons; the profession tabs and the filter icons then scroll sideways, with the mouse wheel or a thin bar under them.
 - Professions: a filter that narrows the recipe list now stands out: the search box with text, each filter in the Filters panel away from its default and the Filters button (with how many are on) get an accent border, and the difficulties light up once one is turned off. Reset clears them all.
 

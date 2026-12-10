@@ -689,7 +689,7 @@ end
 function Window:BuildList(body)
     local pane = CreateFrame("Frame", nil, body)
     pane:SetPoint("TOPLEFT", self.toolbar, "BOTTOMLEFT", 0, -8)
-    pane:SetPoint("BOTTOMLEFT", PAD, 8)
+    pane:SetPoint("BOTTOMLEFT", PAD, PAD)
     self.listPane = pane
     pane.shape = Shape.New(pane)
     self.list = Widgets.Scroll(pane)
@@ -812,7 +812,7 @@ function Window:BuildDetail(body)
     local module = self.module
     local pane = CreateFrame("Frame", nil, body)
     pane:SetPoint("TOPLEFT", self.listPane, "TOPRIGHT", 10, 0)
-    pane:SetPoint("BOTTOMRIGHT", -PAD, 8)
+    pane:SetPoint("BOTTOMRIGHT", -PAD, PAD)
     self.detail = pane
 
     local icon = CreateFrame("Button", nil, pane)
@@ -1192,7 +1192,7 @@ end
 ---@return EternityUIProfessionsWindow
 function Window.New(module)
     local self = setmetatable({ module = module, rows = {}, collapsed = {} }, Window)
-    local w = Widgets.Window("EternityUIProfessionsWindow", L.TITLE, true)
+    local w = Widgets.Window("EternityUIProfessionsWindow", L.TITLE)
     self.frame = w
     w:SetFrameStrata("HIGH")
     w:SetToplevel(true)
@@ -1233,8 +1233,9 @@ function Window.New(module)
     -- follows the cursor through its own OnUpdate rather than StartSizing, so the corner stays
     -- under the cursor at any window scale.
     local grip = CreateFrame("Button", nil, w)
-    grip:SetSize(16, 16)
-    grip:SetPoint("BOTTOMRIGHT", -2, 2)
+    -- Small and in the very corner: the margin under the panes is as thin as the others.
+    grip:SetSize(12, 12)
+    grip:SetPoint("BOTTOMRIGHT")
     grip:SetFrameLevel(w:GetFrameLevel() + 20)
     grip.mark = grip:CreateTexture(nil, "ARTWORK")
     grip.mark:SetAllPoints()
@@ -1296,11 +1297,13 @@ function Window.New(module)
     self:BuildDetail(w.body)
     self:BuildFilters()
 
-    -- Footer: where the data comes from, and whether a batch is being crafted.
-    self.status = Widgets.Text(w.footer, 12, "muted")
-    self.status:SetPoint("LEFT", 12, 0)
-    self.status:SetPoint("RIGHT", -24, 0)
-    self.status:SetJustifyH("LEFT")
+    -- Over the craft buttons, only when there's something to say: a batch being crafted, or how
+    -- old the saved recipes shown are.
+    self.status = Widgets.Text(self.detail, 12, "muted")
+    self.status:SetPoint("BOTTOMLEFT", self.controls, "TOPLEFT", 0, 8)
+    self.status:SetPoint("BOTTOMRIGHT", self.controls, "TOPRIGHT", 0, 8)
+    self.status:SetJustifyH("RIGHT")
+    self.status:SetWordWrap(false)
 
     function w.onPaint()
         -- No drop shadow unless asked: Eternity's options window has none.
@@ -1681,10 +1684,9 @@ function Window:Refresh()
     end
     self:DrawDetail(self:SelectedRecipe(), ctx, live)
 
-    -- Footer.
     local status
     if live then
-        status = module.crafting and L.STATUS_CRAFTING or L.STATUS_LIVE
+        status = module.crafting and L.STATUS_CRAFTING or ""
     elseif snapshot and snapshot.updated then
         status = L.STATUS_SAVED:format(ns.Ago(time() - snapshot.updated))
     else
