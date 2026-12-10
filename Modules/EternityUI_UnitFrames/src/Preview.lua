@@ -125,6 +125,11 @@ local function sampleIcon(f, index)
         b.cooldown:SetHideCountdownNumbers(true)
         b.count = b:CreateFontString(nil, "OVERLAY")
         b.count:SetPoint("BOTTOMRIGHT", 1, 0)
+        -- Over the shadow, like the real icons' number.
+        local texts = CreateFrame("Frame", nil, b)
+        texts:SetAllPoints()
+        texts:SetFrameLevel(b.cooldown:GetFrameLevel() + 2)
+        b.time = texts:CreateFontString(nil, "OVERLAY")
         f.sampleAuras[index] = b
     end
     return b
@@ -141,6 +146,29 @@ local TYPE_COLORS = {
 local function typeColor(kind)
     local c = TYPE_COLORS[kind] or { 0.8, 0, 0 }
     return c[1], c[2], c[3]
+end
+
+-- Time left on the made-up auras: tenths, seconds, over a minute.
+local SAMPLE_LEFT = { 2.4, 18, 95, 42, 7 }
+
+-- The time left on a made-up icon, as the game would draw it on a real one.
+local function sampleTime(b, key, size, left)
+    local AuraTime = ns.AuraTime
+    local cfg = AuraTime.Config()
+    if not (cfg.enabled and U(key, "Auras", "timeText")) then
+        b.time:Hide()
+        return
+    end
+    AuraTime.StyleText(b.time, b.icon, key, size, cfg)
+    local formatter = AuraTime.DurationTextOptions(cfg).textFormatter
+    local ok, text = false, nil
+    if formatter and formatter.FormatNumber then
+        ok, text = pcall(formatter.FormatNumber, formatter, left)
+    end
+    b.time:SetText(ok and text or tostring(math.ceil(left)))
+    local c = AuraTime.ColorAt(AuraTime.ColorSteps(cfg.colors, cfg.expiring, cfg.showBelow), left)
+    b.time:SetTextColor(c[1], c[2], c[3], c[4] or 1)
+    b.time:Show()
 end
 
 -- Made-up buffs and debuffs where the real ones would be, with the frame's options.
@@ -185,7 +213,9 @@ local function sampleAuras(f, seed)
                 b.border:SetColorTexture(0, 0, 0, 0.8)
             end
             b.cooldown:SetDrawSwipe(swipe and true or false)
-            b.cooldown:SetCooldown(GetTime() - 10 * i, 30)
+            local left = SAMPLE_LEFT[(used - 1) % #SAMPLE_LEFT + 1]
+            b.cooldown:SetCooldown(GetTime() - left, left * 2)
+            sampleTime(b, key, size, left)
             Style.Font(b.count, math.max(8, math.floor(size * 0.5)))
             b.count:SetText(i == 1 and kind.key == "buffs" and "3" or "")
             local column, row = (i - 1) % perRow, math.floor((i - 1) / perRow)

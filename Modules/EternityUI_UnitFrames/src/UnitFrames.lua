@@ -21,7 +21,13 @@ local VIEWS = {
     {
         id = "general",
         text = L.GENERAL,
-        sections = { { group = "look" }, { group = "colors" }, { group = "threat" }, { group = "dispel" } },
+        sections = {
+            { group = "look" },
+            { group = "colors" },
+            { group = "threat" },
+            { group = "dispel" },
+            { group = "auraTime" },
+        },
     },
 }
 for _, def in ipairs(ns.UNITS) do
@@ -66,6 +72,7 @@ local Module = {
     Elements = ns.Elements,
     Targets = ns.Targets,
     AuraBox = ns.AuraBox,
+    AuraTime = ns.AuraTime,
     Dispel = ns.Dispel,
 }
 
