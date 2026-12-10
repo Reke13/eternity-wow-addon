@@ -1,6 +1,6 @@
 -- EternityUI_Professions: the module. It follows the game's trade skill (TRADE_SKILL_SHOW and
 -- CLOSE), keeps the open profession's snapshot up to date (Data.lua), shows the window (Ui.lua)
--- and the queue (Queue.lua, QueueUi.lua), and crafts.
+-- and crafts.
 --   * Replacing Blizzard's window: ProfessionsFrame is moved into the core's hidden parent
 --     (E.Hider) while it isn't visible, as Eternity Bags does with the bank. Moving it while
 --     visible would fire its OnHide, which closes the trade skill. Blizzard still shows, hides
@@ -14,7 +14,10 @@
 --     manager frees its place.
 --   * The professions book opens ProfessionsFrame with no trade skill: it's given back then too.
 --   * Crafting calls C_TradeSkillUI.CraftRecipe from a button's OnClick, as Blizzard's Create
---     button does: it needs the player's click, and only works for the open profession.
+--     button does: it needs the player's click, and only works for the open profession. As in
+--     Blizzard's window, Create and Create all stay usable while a batch is being crafted: a
+--     click calls CraftRecipe again and the game decides (it restarts the batch or refuses). They
+--     only wait for reagents and the open profession.
 --   * Switching professions (C_TradeSkillUI.OpenTradeSkill) never happens while a batch is
 --     being crafted: the other profession is shown from its snapshot instead.
 --   * The end of a batch isn't always announced (a batch can finish with no
@@ -25,8 +28,7 @@
 ---@type string, EternityUIProfessionsNamespace
 local addonName, ns = ...
 local E = EternityUI
-local L = ns.L
-local Data, Filters, Queue = ns.Data, ns.Filters, ns.Queue
+local Data, Filters = ns.Data, ns.Filters
 
 local TS = Data.TS
 local SWITCH_GRACE = 3 -- seconds a TRADE_SKILL_CLOSE is taken as part of a switch we asked for
@@ -36,17 +38,17 @@ local WATCH_IDLE = 2 -- checks in a row with nothing being crafted before the ba
 ---@class EternityUIProfessionsModule: EternityUIModuleDefinition
 ---@field running boolean?
 ---@field window EternityUIProfessionsWindow?
----@field queueWindow EternityUIProfessionsQueueWindow?
 ---@field viewed integer? skill line shown in the window
 ---@field crafting boolean? a batch is being crafted
 ---@field craftingRecipe integer?
+---@field craftClicked number? GetTime() of the last craft started from the window
 ---@field craftIdle integer? checks in a row that found nothing being crafted
 ---@field craftWatch boolean? the batch is being watched
 ---@field blizzardVisit boolean? this visit uses Blizzard's window
 ---@field switchingUntil number? GetTime() until which a close is part of a switch
 ---@field closePending boolean? close the profession when the batch ends
 ---@field bookShown boolean? ProfessionsFrame is showing the professions book
-local Module = { schema = ns.OptionsSchema, Data = Data, Filters = Filters, Queue = Queue, Prices = ns.Prices }
+local Module = { schema = ns.OptionsSchema, Data = Data, Filters = Filters, Prices = ns.Prices }
 ns.Module = Module
 
 local function opt(path)
@@ -71,11 +73,6 @@ end
 ---@return EternityUIProfessionsFilterState
 function Module:FilterState()
     return Filters.Complete(Data:Bind().filters)
-end
-
----@return EternityUIProfessionsQueueEntry[]
-function Module:QueueList()
-    return Data:Char().queue
 end
 
 --- The skill line of the open profession, when it's the player's own.
@@ -189,107 +186,22 @@ function Module:FilterContext(snapshot)
     }
 end
 
--- Queue -------------------------------------------------------------------------------------
-
----@return EternityUIProfessionsPlan
-function Module:Plan()
-    local open = self:OpenID()
-    return Queue.Plan(self:QueueList(), {
-        open = open,
-        crafting = self.crafting or false,
-        recipe = function(recipeID)
-            return (Data:Recipe(recipeID))
-        end,
-        craftable = function(recipe)
-            return self:CraftableNow(recipe)
-        end,
-        unmet = function(recipeID)
-            return Data.UnmetRequirements(recipeID)
-        end,
-    })
-end
-
---- The "Craft next" button's text for a plan.
----@param plan EternityUIProfessionsPlan
----@return string
-function Module:PlanLabel(plan)
-    if plan.action == "craft" then
-        local entry = self:QueueList()[plan.index]
-        return L.NEXT_CRAFT:format(plan.count, entry and entry.name or "?")
-    elseif plan.action == "open" then
-        local snapshot = Data:Snapshot(plan.profession)
-        return L.NEXT_OPEN:format(snapshot and snapshot.name or "?")
-    elseif plan.action == "wait" then
-        local left = TS.GetRemainingRecasts and TS.GetRemainingRecasts()
-        if type(left) == "number" and not secret(left) and left > 0 then
-            return L.NEXT_WAIT_LEFT:format(left)
-        end
-        return L.NEXT_WAIT
-    end
-    return L.CRAFT_NEXT
-end
-
-function Module:Enqueue(recipe, count)
-    local _, snapshot = Data:Recipe(recipe.id)
-    if not snapshot then
-        return
-    end
-    Queue.Add(self:QueueList(), recipe, snapshot.id, count)
-    if opt("queue.window") then
-        self:ShowQueue(true)
-    end
-    self:RefreshAll()
-end
-
-function Module:QueueSetCount(index, count)
-    Queue.SetCount(self:QueueList(), index, count)
-    self:RefreshAll()
-end
-
-function Module:QueueMove(index, delta)
-    Queue.Move(self:QueueList(), index, delta)
-    self:RefreshAll()
-end
-
-function Module:ClearQueue()
-    local list = self:QueueList()
-    for i = #list, 1, -1 do
-        list[i] = nil
-    end
-    self:RefreshAll()
-end
-
---- "Craft next": does what the plan says. Runs from a click (the button or /click).
-function Module:CraftNext()
-    if not self.running then
-        return
-    end
-    local plan = self:Plan()
-    if plan.action == "craft" then
-        local entry = self:QueueList()[plan.index]
-        local recipe = entry and Data:Recipe(entry.recipe)
-        if recipe then
-            self:Craft(recipe, plan.count)
-        end
-    elseif plan.action == "open" then
-        self:OpenProfession(plan.profession)
-    end
-end
-
 -- Crafting ----------------------------------------------------------------------------------
 
---- Crafts count of a recipe of the open profession (from a click).
+--- Crafts count of a recipe of the open profession (from a click). A batch being crafted doesn't
+--- stop it: as Blizzard's Create button, the game takes the new one (see the header).
 ---@param recipe EternityUIProfessionsRecipe
 ---@param count integer
 function Module:Craft(recipe, count)
-    if self.crafting or not self:IsRecipeOpen(recipe.id) or not TS.CraftRecipe then
+    if not self:IsRecipeOpen(recipe.id) or not TS.CraftRecipe then
         return
     end
-    count = math.max(1, math.min(count or 1, self:CraftableNow(recipe)))
-    if count < 1 or self:CraftableNow(recipe) < 1 then
+    local craftable = self:CraftableNow(recipe)
+    if craftable < 1 then
         return
     end
-    self.crafting, self.craftingRecipe = true, recipe.id
+    count = math.max(1, math.min(count or 1, craftable))
+    self.crafting, self.craftingRecipe, self.craftClicked = true, recipe.id, GetTime()
     TS.CraftRecipe(recipe.id, count, {}, nil)
     self:WatchCraft()
     self:RefreshAll()
@@ -347,6 +259,16 @@ function Module:OnCraftStopped()
     self:RefreshAll()
 end
 
+--- The game says a batch stopped. A click that has just started a new one (a Create in the middle
+--- of a batch) can come before the old batch's stop: then the watch tells when the new one ends.
+function Module:OnCraftEndEvent()
+    if self.craftClicked and GetTime() - self.craftClicked < WATCH_INTERVAL * WATCH_IDLE then
+        self:WatchCraft()
+        return
+    end
+    self:OnCraftStopped()
+end
+
 --- Opens one of the player's professions (from a click), unless a batch is being crafted.
 ---@param id integer skill line
 function Module:OpenProfession(id)
@@ -383,39 +305,9 @@ function Module:Window()
     return self.window
 end
 
-function Module:QueueWindow()
-    if not self.queueWindow then
-        self.queueWindow = ns.QueueWindow.New(self, self:Window())
-    end
-    return self.queueWindow
-end
-
---- Whether the player wants the docked queue shown (it is, by default).
----@return boolean
-function Module:QueueWanted()
-    return opt("queue.window") and Data:Bind().window.queue ~= false
-end
-
---- Shows or hides the docked queue, and remembers it. The professions window then keeps the queue
---- on screen too.
-function Module:ShowQueue(show)
-    show = show and true or false
-    Data:Bind().window.queue = show
-    self:QueueWindow().frame:SetShown(show)
-    self:Window().frame:SetClampRectInsets(0, show and -ns.QueueWindow.REACH or 0, 0, 0)
-    self:RefreshAll()
-end
-
-function Module:ToggleQueue()
-    self:ShowQueue(not self:QueueWindow().frame:IsShown())
-end
-
 function Module:RefreshAll()
     if self.window then
         self.window:Refresh()
-    end
-    if self.queueWindow then
-        self.queueWindow:Refresh()
     end
 end
 
@@ -449,7 +341,7 @@ function Module:OnWindowHidden()
     if not Data.OwnTradeSkillOpen() then
         return
     end
-    if self.crafting and opt("queue.keepOpen") then
+    if self.crafting and opt("window.keepOpen") then
         self.closePending = true
         return
     end
@@ -597,7 +489,6 @@ function Module:OnTradeSkillShow()
     local snapshot = Data:Scan()
     self.viewed = snapshot and snapshot.id or self:OpenID() or self.viewed
     self:SetWindowShown(true)
-    self:ShowQueue(self:QueueWanted())
     self:RefreshAll()
 end
 
@@ -618,12 +509,12 @@ function Module:OnSpellcast(event, unit, _, spellID)
         return
     end
     if event == "UNIT_SPELLCAST_SUCCEEDED" then
-        if Queue.Consume(self:QueueList(), spellID) or spellID == self.craftingRecipe then
+        if spellID == self.craftingRecipe then
             self:RefreshSoon(false)
         end
     elseif spellID == self.craftingRecipe then
-        -- Interrupted or failed: the batch is over.
-        self:OnCraftStopped()
+        -- Interrupted or failed.
+        self:OnCraftEndEvent()
     end
 end
 
@@ -667,7 +558,7 @@ function Module:OnEnable()
             self:RefreshSoon(false)
         end,
         UPDATE_TRADESKILL_CAST_STOPPED = function()
-            self:OnCraftStopped()
+            self:OnCraftEndEvent()
         end,
         ADDON_LOADED = function(_, name)
             if name == "Blizzard_Professions" then
@@ -687,24 +578,8 @@ function Module:OnEnable()
     if self.window then
         self.window:Register()
     end
-    -- The macro button: /click EternityUIProfessionsCraftNext.
-    if not self.clickButton then
-        local button = CreateFrame("Button", "EternityUIProfessionsCraftNext", UIParent)
-        button:Hide()
-        button:SetScript("OnClick", function()
-            self:CraftNext()
-        end)
-        self.clickButton = button
-    end
     _G.SLASH_ETERNITYPROFESSIONS1 = "/etprof"
-    SlashCmdList.ETERNITYPROFESSIONS = function(input)
-        input = string.lower(input or "")
-        if input == "queue" or input == "cola" then
-            self.viewed = self:OpenID() or self.viewed or (self:ProfessionList()[1] or {}).id
-            self:SetWindowShown(true)
-            self:ShowQueue(true)
-            return
-        end
+    SlashCmdList.ETERNITYPROFESSIONS = function()
         -- Without a profession open, the window shows what was saved.
         local window = self:Window()
         if window.frame:IsShown() then
@@ -728,9 +603,6 @@ function Module:OnDisable()
     if self.window then
         self:SetWindowShown(false)
     end
-    if self.queueWindow then
-        self.queueWindow.frame:Hide()
-    end
     self.blizzardVisit, self.bookShown, self.closePending = nil, nil, nil
 end
 
@@ -753,9 +625,6 @@ function Module:OnConfigChanged(path)
     -- Repaint: the shadow follows its option.
     if self.window then
         self.window.frame:Paint()
-    end
-    if self.queueWindow then
-        self.queueWindow.frame:Paint()
     end
     self:RefreshAll()
 end

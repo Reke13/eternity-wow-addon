@@ -108,12 +108,19 @@ function Data:Bind()
     db.favorites = type(db.favorites) == "table" and db.favorites or {}
     db.filters = type(db.filters) == "table" and db.filters or {}
     db.window = type(db.window) == "table" and db.window or {}
+    -- Left by the crafting queue of 0.11 and 0.12 (since removed), on every character.
+    db.window.queue = nil
+    for _, char in pairs(db.chars) do
+        if type(char) == "table" then
+            char.queue = nil
+        end
+    end
     _G.EternityUIProfessionsDB = db
     self.db = db
     return db
 end
 
---- This character's saved data: { professions = { [skillLine] = snapshot }, queue = { ... } }.
+--- This character's saved data: { professions = { [skillLine] = snapshot } }.
 ---@return table
 function Data:Char()
     local db = self:Bind()
@@ -124,7 +131,6 @@ function Data:Char()
         db.chars[key] = char
     end
     char.professions = type(char.professions) == "table" and char.professions or {}
-    char.queue = type(char.queue) == "table" and char.queue or {}
     return char
 end
 

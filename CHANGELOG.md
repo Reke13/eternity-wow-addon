@@ -7,7 +7,11 @@ What changed in each release of the Eternity suite, newest first. Every addon sh
 ### Changed
 - Professions: a filter that narrows the recipe list now stands out: the search box with text, each filter in the Filters panel away from its default and the Filters button (with how many are on) get an accent border, and the difficulties light up once one is turned off. Reset clears them all.
 
+### Removed
+- Professions: the crafting queue, with its panel, its "Add to queue" button and menu entries, its reagent list, `/etprof queue` and the `/click EternityUIProfessionsCraftNext` macro button, for a cleaner window. A saved queue is dropped. "Don't close the profession while crafting" moves to the Window options.
+
 ### Fixed
+- Professions: Create and Create all no longer lock up while a recipe is being crafted. As in the game's own window, they stay usable whenever you have the reagents: clicking again in the middle of a batch hands the new craft to the game.
 - Bags: with Blizzard's bags (Eternity's bag window turned off), B after walking away from the bank opens them again instead of closing them at once, and Eternity no longer closes Blizzard's bag frames itself, which ran their code under Eternity's taint.
 
 ## 0.12.0 (2026-12-04)
