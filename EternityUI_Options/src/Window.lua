@@ -11,8 +11,8 @@ local Theme = E.Theme
 local Widgets = E.Widgets
 
 local WIDTH, HEIGHT = 1100, 700
-local MIN_WIDTH, MIN_HEIGHT = 960, 560
-local MAX_WIDTH, MAX_HEIGHT = 1800, 1200
+local MIN_WIDTH, MIN_HEIGHT = 880, 520
+local MAX_WIDTH, MAX_HEIGHT = 3840, 2160
 local GRIP = 16
 local SIDEBAR = 232
 -- Where the body starts at least: below the close button.
