@@ -1137,11 +1137,14 @@ function Window.New(module)
     end)
     w:HookScript("OnSizeChanged", function()
         if w:IsShown() then
-            self:Layout()
+            -- While the corner is dragged only the panes follow; the rest redraws on release.
+            self:Layout(self.sizing ~= nil)
         end
     end)
 
-    -- The corner that resizes it; the top left corner stays put while it's dragged.
+    -- The corner that resizes it; the top left corner stays put while it's dragged. The size
+    -- follows the cursor through its own OnUpdate rather than StartSizing, so the corner stays
+    -- under the cursor at any window scale.
     local grip = CreateFrame("Button", nil, w)
     grip:SetSize(16, 16)
     grip:SetPoint("BOTTOMRIGHT", -2, 2)
@@ -1149,16 +1152,28 @@ function Window.New(module)
     grip.mark = grip:CreateTexture(nil, "ARTWORK")
     grip.mark:SetAllPoints()
     grip.mark:SetTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
-    grip:SetScript("OnMouseDown", function()
-        local left, top = w:GetLeft(), w:GetTop()
-        if left and top then
-            w:ClearAllPoints()
-            w:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+    self.grip = grip
+    local function follow()
+        local sizing = self.sizing
+        if not sizing then
+            return
         end
-        w:StartSizing("BOTTOMRIGHT")
-    end)
-    grip:SetScript("OnMouseUp", function()
-        w:StopMovingOrSizing()
+        local x, y = GetCursorPosition()
+        local scale = w:GetEffectiveScale()
+        local width = math.max(MIN_WIDTH, math.min(x / scale + sizing.dx - sizing.left, MAX_WIDTH))
+        local height = math.max(MIN_HEIGHT, math.min(sizing.top - (y / scale - sizing.dy), MAX_HEIGHT))
+        width, height = math.floor(width + 0.5), math.floor(height + 0.5)
+        if width ~= sizing.width or height ~= sizing.height then
+            sizing.width, sizing.height = width, height
+            w:SetSize(width, height)
+        end
+    end
+    local function stop()
+        if not self.sizing then
+            return
+        end
+        grip:SetScript("OnUpdate", nil)
+        self.sizing = nil
         w:SetUserPlaced(false)
         local width, height = math.floor(w:GetWidth() + 0.5), math.floor(w:GetHeight() + 0.5)
         w:SetSize(width, height)
@@ -1166,7 +1181,25 @@ function Window.New(module)
         saved.w, saved.h = width, height
         E.Mover.SaveFromFrame(KEY)
         self:Layout()
+    end
+    grip:SetScript("OnMouseDown", function(_, button)
+        if button and button ~= "LeftButton" then
+            return
+        end
+        local left, top, right, bottom = w:GetLeft(), w:GetTop(), w:GetRight(), w:GetBottom()
+        if not (left and top and right and bottom) then
+            return
+        end
+        w:ClearAllPoints()
+        w:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+        local x, y = GetCursorPosition()
+        local scale = w:GetEffectiveScale()
+        -- Where the cursor grabbed the corner, so the window doesn't jump to it.
+        self.sizing = { left = left, top = top, dx = right - x / scale, dy = y / scale - bottom }
+        grip:SetScript("OnUpdate", follow)
     end)
+    grip:SetScript("OnMouseUp", stop)
+    grip:SetScript("OnHide", stop)
 
     self:BuildHeader(w)
     self:BuildTop(w.body)
@@ -1218,8 +1251,10 @@ function Window:Register()
     })
 end
 
---- Sizes the panes for the window's width: the list takes about 40%.
-function Window:Layout()
+--- Sizes the panes for the window's width: the list takes about 40%. With quick set it only
+--- sizes them (while the corner is dragged); otherwise it redraws the window too.
+---@param quick boolean?
+function Window:Layout(quick)
     local width = self.frame:GetWidth()
     if E.Secret and E.Secret.Is and E.Secret.Is(width) then
         return
@@ -1229,7 +1264,9 @@ function Window:Layout()
     self.search:SetWidth(math.max(140, listWidth - 190))
     -- The scroll areas' content follows their width (as Widgets.Scroll does on OnSizeChanged).
     self.list.child:SetWidth(listWidth - 8 - 12)
-    self:Refresh()
+    if not quick then
+        self:Refresh()
+    end
 end
 
 -- Drawing ------------------------------------------------------------------------------------

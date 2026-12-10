@@ -12,6 +12,7 @@ What changed in each release of the Eternity suite, newest first. Every addon sh
 
 ### Fixed
 - Professions: Create and Create all no longer lock up while a recipe is being crafted. As in the game's own window, they stay usable whenever you have the reagents: clicking again in the middle of a batch hands the new craft to the game.
+- Professions: resizing the window from its corner is smooth again, and the corner stays under the cursor at any window scale.
 - Bags: with Blizzard's bags (Eternity's bag window turned off), B after walking away from the bank opens them again instead of closing them at once, and Eternity no longer closes Blizzard's bag frames itself, which ran their code under Eternity's taint.
 
 ## 0.12.0 (2026-12-04)
