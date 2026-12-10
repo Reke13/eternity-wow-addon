@@ -630,7 +630,7 @@ local function resize()
     expect(math.floor(frame:GetHeight() + 0.5)).toBe(520)
     -- Past the smallest size it stops there, and follows the cursor again on its way back.
     drag(-500, 500)
-    expect(math.floor(frame:GetWidth() + 0.5)).toBe(720)
+    expect(math.floor(frame:GetWidth() + 0.5)).toBe(600)
     expect(math.floor(frame:GetHeight() + 0.5)).toBe(460)
     drag(500, -500)
     expect(math.floor(frame:GetWidth() + 0.5)).toBe(760)
@@ -647,6 +647,53 @@ local function resize()
     _G.GetCursorPosition = cursor
     window.Refresh = nil
     frame:SetScale(1)
+    m:OnTradeSkillClose()
+    restore()
+end
+
+@test("the window narrows past its filter icons and tabs, which then scroll sideways")
+local function narrow()
+    local restore = openBlacksmithing()
+    local m = module()
+    m:OnTradeSkillShow()
+    local window = m.window
+    local frame = window.frame
+    local minWidth = frame:GetResizeBounds()
+    expect(minWidth).toBe(600)
+    frame:SetSize(1400, 560)
+    window:Layout()
+    local quick, top = window.quick, window.top
+    -- Wide enough: no scroll bars.
+    expect(quick.bar:IsShown()).toBe(false)
+    expect(top.bar:IsShown()).toBe(false)
+
+    -- Narrower than the icons: a bar shows, and the wheel scrolls them within their width.
+    frame:SetSize(600, 560)
+    window:Layout()
+    -- (A blacksmith's icons with every slot: wider than the narrowest window.)
+    quick:SetContentWidth(900)
+    expect(quick.bar:IsShown()).toBe(true)
+    local reach = quick.child:GetWidth() - quick.scroll:GetWidth()
+    expect(reach > 0).toBe(true)
+    quick.scroll:GetScript("OnMouseWheel")(quick.scroll, -1)
+    expect(quick.scroll:GetHorizontalScroll() > 0).toBe(true)
+    for _ = 1, 40 do
+        quick.scroll:GetScript("OnMouseWheel")(quick.scroll, -1)
+    end
+    expect(math.floor(quick.scroll:GetHorizontalScroll() + 0.5)).toBe(math.floor(reach + 0.5))
+    for _ = 1, 40 do
+        quick.scroll:GetScript("OnMouseWheel")(quick.scroll, 1)
+    end
+    expect(quick.scroll:GetHorizontalScroll()).toBe(0)
+
+    -- Wide again: the bar goes and the icons are back in place.
+    quick:ScrollTo(100)
+    frame:SetSize(1400, 560)
+    quick:SetContentWidth(900)
+    expect(quick.bar:IsShown()).toBe(false)
+    expect(quick.scroll:GetHorizontalScroll()).toBe(0)
+
+    frame:SetSize(860, 560)
     m:OnTradeSkillClose()
     restore()
 end
