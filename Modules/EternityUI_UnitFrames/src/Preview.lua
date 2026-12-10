@@ -154,11 +154,11 @@ local SAMPLE_LEFT = { 2.4, 18, 95, 42, 7 }
 -- The time left on a made-up icon, as the game would draw it on a real one.
 local function sampleTime(b, key, size, left)
     local AuraTime = ns.AuraTime
-    if not U(key, "Auras", "timeText") then
+    local cfg = AuraTime.Config()
+    if not (cfg.enabled and U(key, "Auras", "timeText")) then
         b.time:Hide()
         return
     end
-    local cfg = AuraTime.Config()
     AuraTime.StyleText(b.time, b.icon, key, size, cfg)
     local formatter = AuraTime.DurationTextOptions(cfg).textFormatter
     local ok, text = false, nil
@@ -166,8 +166,8 @@ local function sampleTime(b, key, size, left)
         ok, text = pcall(formatter.FormatNumber, formatter, left)
     end
     b.time:SetText(ok and text or tostring(math.ceil(left)))
-    local c = AuraTime.ColorAt(AuraTime.ColorSteps(cfg.colors, cfg.expiring), left)
-    b.time:SetTextColor(c[1], c[2], c[3], 1)
+    local c = AuraTime.ColorAt(AuraTime.ColorSteps(cfg.colors, cfg.expiring, cfg.showBelow), left)
+    b.time:SetTextColor(c[1], c[2], c[3], c[4] or 1)
     b.time:Show()
 end
 

@@ -1148,6 +1148,19 @@
       },
       "options": [
         {
+          "id": "enabled",
+          "type": "toggle",
+          "default": true,
+          "label": {
+            "enUS": "Show the time left",
+            "esES": "Mostrar el tiempo restante"
+          },
+          "description": {
+            "enUS": "On every frame. Each frame can turn it off under Auras: look.",
+            "esES": "En todos los marcos. Cada marco puede apagarlo en Auras: aspecto."
+          }
+        },
+        {
           "id": "hideBlizzard",
           "type": "toggle",
           "default": true,
@@ -1158,6 +1171,22 @@
           "description": {
             "enUS": "For frames without the time left. With it on they're always hidden: never two numbers.",
             "esES": "Para los marcos sin el tiempo restante. Con él, siempre se ocultan: nunca dos números."
+          }
+        },
+        {
+          "id": "showBelow",
+          "type": "range",
+          "default": 0,
+          "min": 0,
+          "max": 600,
+          "step": 5,
+          "label": {
+            "enUS": "Only under (s)",
+            "esES": "Solo por debajo de (s)"
+          },
+          "description": {
+            "enUS": "The number shows only when less than this is left. 0 always shows it.",
+            "esES": "El número solo se ve cuando queda menos que esto. Con 0 siempre se ve."
           }
         },
         {
@@ -1177,17 +1206,33 @@
           }
         },
         {
-          "id": "secondsOnly",
-          "type": "toggle",
-          "default": true,
+          "id": "format",
+          "type": "select",
+          "default": "seconds",
           "label": {
-            "enUS": "Always in seconds",
-            "esES": "Siempre en segundos"
+            "enUS": "Format",
+            "esES": "Formato"
           },
           "description": {
-            "enUS": "Shows 90 instead of 2m, and 125 instead of 3m, up to 10 minutes; longer auras read in minutes (85m). Off: minutes from 90 seconds, then hours.",
-            "esES": "Muestra 90 en vez de 2m, y 125 en vez de 3m, hasta 10 minutos; las auras más largas se leen en minutos (85m). Desactivado: minutos desde 90 segundos, luego horas."
-          }
+            "enUS": "Seconds: 90, 125, up to 10 minutes, then minutes (85m). Minutes: from a minute (2m), then hours.",
+            "esES": "Segundos: 90, 125, hasta 10 minutos, luego minutos (85m). Minutos: desde un minuto (2m), luego horas."
+          },
+          "values": [
+            {
+              "value": "seconds",
+              "label": {
+                "enUS": "Seconds (90, 125)",
+                "esES": "Segundos (90, 125)"
+              }
+            },
+            {
+              "value": "minutes",
+              "label": {
+                "enUS": "Minutes (2m, 3m)",
+                "esES": "Minutos (2m, 3m)"
+              }
+            }
+          ]
         },
         {
           "id": "outline",

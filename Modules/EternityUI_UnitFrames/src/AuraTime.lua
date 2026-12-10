@@ -26,15 +26,15 @@ local function rounding(name)
     return modes and modes[name] or nil
 end
 
--- With "Always in seconds", where whole seconds give way to minutes: the option is for short
--- timers, and a long aura's 4-digit seconds (5051) don't fit in an icon, 3 digits (599) do.
+-- In the "seconds" format, where whole seconds give way to minutes: it's for short timers, and
+-- a long aura's 4-digit seconds (5051) don't fit in an icon, 3 digits (599) do.
 local SECONDS_ONLY_UP_TO = 10 * MINUTE
 AuraTime.SECONDS_ONLY_UP_TO = SECONDS_ONLY_UP_TO
 
 --- The breakpoints of the number's rule formatter: tenths under `decimals` seconds (0: never),
---- whole seconds (rounded up, like Blizzard's) up to 90, then minutes, hours and days. With
---- `secondsOnly`, whole seconds up to 10 minutes (90 reads 90, never 2m), then minutes (5051
---- reads 85m), hours and days as usual.
+--- whole seconds (rounded up, like Blizzard's) up to a minute, then minutes (2m), hours and
+--- days. With `secondsOnly` (the "seconds" format), whole seconds up to 10 minutes (90 reads 90,
+--- never 2m), then minutes (5051 reads 85m), hours and days as usual.
 ---@param decimals number
 ---@param secondsOnly boolean?
 ---@return table[]
@@ -46,7 +46,7 @@ function AuraTime.Breakpoints(decimals, secondsOnly)
     end
     points[#points + 1] =
         { threshold = decimals and decimals > 0 and decimals or 0, format = "%d", step = 1, rounding = up }
-    local minutes = secondsOnly and SECONDS_ONLY_UP_TO or 90
+    local minutes = secondsOnly and SECONDS_ONLY_UP_TO or MINUTE
     points[#points + 1] =
         { threshold = minutes, format = "%dm", components = { { div = 60, step = 1, rounding = up } } }
     points[#points + 1] =
@@ -75,11 +75,14 @@ function AuraTime.NewFormatter(decimals, secondsOnly)
 end
 
 --- The number's colors as steps over the time left, from 0 up: { { from = seconds, color } }.
---- About to end under `expiring` seconds (0: never), under a minute, then over a minute.
+--- About to end under `expiring` seconds (0: never), under a minute, then over a minute. With
+--- `showBelow` (seconds, 0: never), clear from there up: the number only shows under it. The
+--- game evaluates the curve, so this works with secret times too.
 ---@param colors table { expiring, seconds, minutes } as {r, g, b}
 ---@param expiring number
+---@param showBelow number?
 ---@return table[]
-function AuraTime.ColorSteps(colors, expiring)
+function AuraTime.ColorSteps(colors, expiring, showBelow)
     local steps = {}
     if expiring and expiring > 0 then
         steps[#steps + 1] = { from = 0, color = colors.expiring }
@@ -89,8 +92,21 @@ function AuraTime.ColorSteps(colors, expiring)
     if steps[1].from == steps[2].from then
         table.remove(steps, 1)
     end
+    if showBelow and showBelow > 0 then
+        local kept = {}
+        for _, step in ipairs(steps) do
+            if step.from < showBelow then
+                kept[#kept + 1] = step
+            end
+        end
+        kept[#kept + 1] = { from = showBelow, color = AuraTime.CLEAR }
+        steps = kept
+    end
     return steps
 end
+
+-- The number's color above "Only under": fully clear.
+AuraTime.CLEAR = { 0, 0, 0, 0 }
 
 --- The color of a time left by the steps (for the tests and the preview; the game evaluates the
 --- real one).
@@ -121,7 +137,7 @@ function AuraTime.ColorCurve(steps)
         end
         for _, step in ipairs(steps) do
             local c = step.color
-            curve:AddPoint(step.from, CreateColor(c[1], c[2], c[3], 1))
+            curve:AddPoint(step.from, CreateColor(c[1], c[2], c[3], c[4] or 1))
         end
         return curve
     end)
@@ -189,8 +205,10 @@ function AuraTime.Config()
     local RGBA = Theme.RGBA
     return {
         decimals = Opt("auraTime.decimals") or 0,
-        secondsOnly = Opt("auraTime.secondsOnly") and true or false,
+        enabled = Opt("auraTime.enabled") and true or false,
+        secondsOnly = Opt("auraTime.format") ~= "minutes",
         expiring = Opt("auraTime.expiring") or 0,
+        showBelow = Opt("auraTime.showBelow") or 0,
         outline = Opt("auraTime.outline"),
         hideBlizzard = Opt("auraTime.hideBlizzard") and true or false,
         colors = {
@@ -201,8 +219,8 @@ function AuraTime.Config()
     }
 end
 
-local function colorKey(colors, expiring)
-    local parts = { tostring(expiring) }
+local function colorKey(colors, expiring, showBelow)
+    local parts = { tostring(expiring), tostring(showBelow) }
     for _, name in ipairs({ "minutes", "seconds", "expiring" }) do
         local c = colors[name]
         parts[#parts + 1] = string.format("%.3f,%.3f,%.3f", c[1], c[2], c[3])
@@ -238,8 +256,8 @@ function AuraTime.DurationTextOptions(cfg)
             return binding
         end)
     end
-    local curve = cached("color:" .. colorKey(cfg.colors, cfg.expiring), function()
-        return AuraTime.ColorCurve(AuraTime.ColorSteps(cfg.colors, cfg.expiring))
+    local curve = cached("color:" .. colorKey(cfg.colors, cfg.expiring, cfg.showBelow), function()
+        return AuraTime.ColorCurve(AuraTime.ColorSteps(cfg.colors, cfg.expiring, cfg.showBelow))
     end)
     local property = Enum.DurationTextBindingProperty and Enum.DurationTextBindingProperty.RemainingDuration
     if curve and property then
@@ -283,7 +301,7 @@ function AuraTime.Apply(button, key, size)
         return
     end
     local cfg = AuraTime.Config()
-    local on = U(key, "Auras", "timeText") and true or false
+    local on = cfg.enabled and U(key, "Auras", "timeText") and true or false
     button.etCooldown:SetHideCountdownNumbers(on or cfg.hideBlizzard)
     AuraTime.StyleText(text, button.etIcon, key, size, cfg)
     if on then

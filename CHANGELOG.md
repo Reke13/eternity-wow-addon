@@ -5,7 +5,7 @@ What changed in each release of the Eternity suite, newest first. Every addon sh
 ## Unreleased
 
 ### Added
-- Unit frames: the time left inside each buff and debuff icon, on by default on every frame, also in combat (the game draws it while it keeps auras secret). Per frame, under Auras: look: on or off, position and a size that follows the icons'. Under General > Aura time: plain seconds by default (90, 125) up to 10 minutes, then minutes (85m) for long auras, or minutes from 90 seconds, tenths under the seconds you choose, outline, colors by time left like the cooldown numbers, and Blizzard's own countdown hidden, so two numbers never overlap.
+- Unit frames: the time left inside each buff and debuff icon, on by default on every frame, also in combat (the game draws it while it keeps auras secret). Per frame, under Auras: look: on or off, position and a size that follows the icons'. Under General > Aura time: a switch for every frame at once, a format (seconds by default: 90, 125 up to 10 minutes, then 85m; or minutes from a minute: 2m), the number only under the seconds you choose, tenths under the seconds you choose, outline, colors by time left like the cooldown numbers, and Blizzard's own countdown hidden, so two numbers never overlap.
 
 ### Fixed
 - Bags: with Blizzard's bags (Eternity's bag window turned off), B after walking away from the bank opens them again instead of closing them at once, and Eternity no longer closes Blizzard's bag frames itself, which ran their code under Eternity's taint.
