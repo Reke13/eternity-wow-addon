@@ -37,6 +37,13 @@ local CARD_GAP = 14
 local LABEL_X = 12 -- the label in its field, as far in as the control's end
 local LABEL_PAD = 10 -- above and below a label of more than one line beside its control
 local ONE_COLUMN = 240 -- a column narrower than this: the card's options go in one
+-- A wide window (an ultrawide screen): a card's options go in up to MAX_COLUMNS columns while each
+-- is at least WIDE_COLUMN wide, and the cards themselves go side by side, up to MAX_CARD_COLUMNS,
+-- while each is at least CARD_MIN wide.
+local WIDE_COLUMN = 300
+local MAX_COLUMNS = 4
+local CARD_MIN = 640
+local MAX_CARD_COLUMNS = 4
 local RANGE_SHARE = 0.48 -- an inline slider takes about this much of its field
 local SLIDER_READOUT = 60 -- a slider's room for its value on the right
 local RESET_ICON = "Interface\\Buttons\\UI-RefreshButton"
@@ -594,13 +601,15 @@ local function fitRow(item, width)
     return rowHeight
 end
 
--- Draws the line between the two columns of a card: from its top to the end of the taller one.
-local function drawDivider(card, x, top, bottom)
-    local divider = card.dividers[1]
+-- Draws a line between two columns of a card (the index-th one): from its top to the end of the
+-- tallest column.
+local function drawDivider(card, x, top, bottom, index)
+    index = index or 1
+    local divider = card.dividers[index]
     if not divider then
         divider = card:CreateTexture(nil, "ARTWORK")
         divider:SetWidth(E.Pixel.Size(card))
-        card.dividers[1] = divider
+        card.dividers[index] = divider
     end
     if not x then
         divider:Hide()
@@ -665,9 +674,72 @@ local function splitOf(blocks)
     return best
 end
 
+-- The height of blocks first..last in one column, with the gaps between them.
+local function heightOf(blocks, first, last)
+    local height = 0
+    for i = first, last do
+        height = height + blocks[i].height + (i > first and LINE_GAP or 0)
+    end
+    return height
+end
+
+-- Where each column but the last ends (the index of its last block), for blocks in `columns`
+-- columns about the same height; blocks keep their order. Two columns as splitOf; more (a wide
+-- window) so the tallest column is as short as it can be, the left ones taller on a tie.
+local function splitsOf(blocks, columns)
+    if columns <= 1 then
+        return {}
+    end
+    if columns == 2 then
+        return { splitOf(blocks) }
+    end
+    local n = #blocks
+    -- best[k][i]: the tallest column with blocks 1..i in k columns (a column may stay empty).
+    local best, cut = {}, {}
+    for k = 1, columns do
+        best[k], cut[k] = {}, {}
+        for i = 0, n do
+            if k == 1 then
+                best[k][i] = i > 0 and heightOf(blocks, 1, i) or 0
+                cut[k][i] = 0
+            else
+                local value, at = math.huge, 0
+                for j = 0, i do
+                    local last = j < i and heightOf(blocks, j + 1, i) or 0
+                    local tallest = math.max(best[k - 1][j], last)
+                    if tallest <= value then
+                        value, at = tallest, j
+                    end
+                end
+                best[k][i], cut[k][i] = value, at
+            end
+        end
+    end
+    local splits, i = {}, n
+    for k = columns, 2, -1 do
+        i = cut[k][i]
+        splits[k - 1] = i
+    end
+    return splits
+end
+
+-- How many columns a card's options can take in `inner` points: two while each is ONE_COLUMN wide,
+-- more while each is WIDE_COLUMN wide.
+local function columnsFor(inner)
+    local columns = 1
+    for n = 2, MAX_COLUMNS do
+        local each = (inner - COLUMN_GAP * (n - 1)) / n
+        if each >= (n == 2 and ONE_COLUMN or WIDE_COLUMN) then
+            columns = n
+        end
+    end
+    return columns
+end
+
 --- Places the cards and their rows from the current values, and hides what visibleWhen hides. A
---- card's options go in two columns about the same height: an option and the ones that depend on
---- it stay together in one column, in the card's order.
+--- card's options go in two columns about the same height (more in a wide window): an option and
+--- the ones that depend on it stay together in one column, in the card's order. In a wide window
+--- the cards go side by side, each in the shortest column of cards.
 ---@param list table
 ---@param module table
 ---@param isVisible fun(module: table, option: table): boolean
@@ -678,17 +750,31 @@ function ListV2.Layout(list, module, isVisible)
     if width < 200 then
         width = 780 -- not sized yet: laid out again when it is
     end
-    local inner = width - PAD * 2
-    local half = (inner - COLUMN_GAP) / 2
-    local columns = half >= ONE_COLUMN and 2 or 1
-    local columnWidth = columns == 2 and half or inner
+    -- Columns of cards, as many as fit (only as many as there are cards).
+    local cardColumns = math.floor((width + CARD_GAP) / (CARD_MIN + CARD_GAP))
+    cardColumns = math.max(1, math.min(cardColumns, MAX_CARD_COLUMNS, #list.cards))
+    local cardWidth = (width - CARD_GAP * (cardColumns - 1)) / cardColumns
+    local inner = cardWidth - PAD * 2
+    local most = columnsFor(inner)
     local basic = level() ~= "advanced"
     local y = list.levelBar and LEVEL_BAR or 0
+    local columnTops = {}
+    for i = 1, cardColumns do
+        columnTops[i] = y
+    end
     local hiddenTotal = 0
     for _, card in ipairs(list.cards) do
         local changed, hidden, any = 0, 0, false
         local collapsed = isCollapsed(card.key)
         card.fold:SetOpen(not collapsed)
+        -- The card goes in the shortest column of cards (the leftmost on a tie).
+        local cardColumn = 1
+        for i = 2, cardColumns do
+            if columnTops[i] < columnTops[cardColumn] then
+                cardColumn = i
+            end
+        end
+        y = columnTops[cardColumn]
         local shown = {}
         for _, item in ipairs(card.items) do
             local isChanged = ListV2.IsChanged(module.name, item.path)
@@ -714,37 +800,53 @@ function ListV2.Layout(list, module, isVisible)
                 end
                 item.row.changed = isChanged
                 item.reset:SetShown(isChanged)
-                local indent = item.indented and INDENT or 0
-                local rowWidth = columnWidth - indent
-                item.row:SetWidth(rowWidth)
-                shown[#shown + 1] = { item = item, indent = indent, height = fitRow(item, rowWidth) }
-                item.row:Paint()
+                shown[#shown + 1] = { item = item, indent = item.indented and INDENT or 0, height = 0 }
             end
         end
 
-        -- The blocks in two columns (one when the page is narrow), the left one first.
-        local blocks = blocksOf(shown)
-        local top = HEADER
         -- One switch that the whole card depends on: it goes across the card, and the options under
-        -- it share the two columns below.
+        -- it share the columns below.
+        local top = HEADER
+        local blocks = blocksOf(shown)
         local lead = blocks[1] and blocks[1].entries[1]
-        if columns == 2 and #blocks == 1 and #blocks[1].entries > 2 and not lead.item.parent then
+        if most >= 2 and #blocks == 1 and #blocks[1].entries > 2 and not lead.item.parent then
             lead.indent = 0
             lead.item.row:SetWidth(inner)
             lead.height = fitRow(lead.item, inner)
+            lead.item.row:Paint()
             lead.item.row:ClearAllPoints()
             lead.item.row:SetPoint("TOPLEFT", card, "TOPLEFT", PAD, -top)
             lead.item.y = y + top
             top = top + lead.height + LINE_GAP
             table.remove(shown, 1)
             blocks = blocksOf(shown, lead.item)
+        else
+            lead = nil
         end
-        local split = columns == 2 and splitOf(blocks) or #blocks
-        local columnY = { top, top }
+        -- Two columns at least while they fit (as before), more only for as many blocks.
+        local columns = most >= 2 and math.min(most, math.max(#blocks, 2)) or 1
+        local columnWidth = (inner - COLUMN_GAP * (columns - 1)) / columns
+        for _, entry in ipairs(shown) do
+            local rowWidth = columnWidth - entry.indent
+            entry.item.row:SetWidth(rowWidth)
+            entry.height = fitRow(entry.item, rowWidth)
+            entry.item.row:Paint()
+        end
+        blocks = blocksOf(shown, lead and lead.item)
+
+        -- The blocks in columns about the same height, the left ones first.
+        local splits = splitsOf(blocks, columns)
+        local columnY = {}
+        for c = 1, columns do
+            columnY[c] = top
+        end
         local tallest = top
+        local column = 1
         for i, block in ipairs(blocks) do
-            local column = i > split and 2 or 1
-            local x = PAD + (column == 2 and half + COLUMN_GAP or 0)
+            while column < columns and splits[column] and i > splits[column] do
+                column = column + 1
+            end
+            local x = PAD + (column - 1) * (columnWidth + COLUMN_GAP)
             for _, entry in ipairs(block.entries) do
                 local rowTop = columnY[column]
                 if rowTop > top then
@@ -757,10 +859,16 @@ function ListV2.Layout(list, module, isVisible)
                 tallest = math.max(tallest, columnY[column])
             end
         end
-        if split < #blocks then
-            drawDivider(card, PAD + half + COLUMN_GAP / 2, top, tallest)
-        else
-            drawDivider(card, nil)
+        -- A line between each two columns that both hold options.
+        local lines = 0
+        for c = 1, columns - 1 do
+            if columnY[c] > top and columnY[c + 1] > top then
+                lines = lines + 1
+                drawDivider(card, PAD + c * columnWidth + (c - 0.5) * COLUMN_GAP, top, tallest, lines)
+            end
+        end
+        for i = lines + 1, math.max(#card.dividers, 1) do
+            drawDivider(card, nil, nil, nil, i)
         end
 
         local cy = tallest
@@ -778,11 +886,15 @@ function ListV2.Layout(list, module, isVisible)
                 cy = cy + MORE
             end
             card:ClearAllPoints()
-            card:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -y)
-            card:SetPoint("TOPRIGHT", child, "TOPRIGHT", 0, -y)
+            card:SetPoint("TOPLEFT", child, "TOPLEFT", (cardColumn - 1) * (cardWidth + CARD_GAP), -y)
+            card:SetWidth(cardWidth)
             card:SetHeight(cy + PAD)
-            y = y + cy + PAD + CARD_GAP
+            columnTops[cardColumn] = y + cy + PAD + CARD_GAP
         end
+    end
+    y = 0
+    for _, bottom in ipairs(columnTops) do
+        y = math.max(y, bottom)
     end
     if list.levelBar then
         list.levelBar.choice:SetValue(basic and "basic" or "advanced")
