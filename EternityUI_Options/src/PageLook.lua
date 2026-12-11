@@ -29,6 +29,12 @@ local THEMES = {
 }
 local ROW = 44
 local NOTE_GAP = 6
+local FIELD_PAD = 12 -- a V2 field's inset on each side (Widgets.Row)
+local LABEL_GAP = 16 -- between a label and its control
+local LABEL_PAD = 16 -- above and below a label on more than one line
+local SLIDER_READOUT = 50 -- a slider's room for its value on the right
+local PREVIEW, PREVIEW_MIN, PREVIEW_GAP = 300, 220, 22 -- the preview's width, and its gap to the tabs
+local TABS_MIN = 460 -- the tabs' width the preview narrows for, down to its least
 
 local controls = {} -- option path -> control
 local tabs = {}
@@ -36,6 +42,8 @@ local stacks = {}
 local rows = {} -- in order, for the search
 local selector
 local startupToggle -- account wide, not in the store: refreshed apart
+local least = {} -- control -> the narrowest it may get when its row is short of room
+local left, right -- the tabs' column and the preview's
 
 local function setter(path)
     return function(value)
@@ -51,9 +59,24 @@ local function factor(value)
     return string.format("%.2f", value)
 end
 
+-- A dropdown that gives way to its label in a narrow window, its choice cut short to fit.
+local function dropdown(tab, choices, onSelect)
+    local control = Widgets.Dropdown(tab, choices, onSelect)
+    control.label:SetPoint("RIGHT", -28, 0)
+    control.label:SetWordWrap(false)
+    least[control] = 160
+    return control
+end
+
 -- A row in a tab. visible (optional) decides from the options whether it shows.
 local function addRow(tab, path, label, control, visible)
     controls[path] = control
+    -- Sliders and text boxes give way to their label in a narrow window (dropdowns: dropdown below).
+    if control.bar then
+        least[control] = 140
+    elseif control:GetObjectType() == "EditBox" then
+        least[control] = 160
+    end
     local row = Widgets.Row(tab, label, control)
     row:SetHeight(ROW)
     stacks[tab] = stacks[tab] or {}
@@ -85,7 +108,7 @@ local function buildGeneral(tab)
         tab,
         "general.optionsVersion",
         L.OPTIONS_VERSION,
-        Widgets.Dropdown(tab, {
+        dropdown(tab, {
             { "v1", L.OPTIONS_V1 },
             { "v2", L.OPTIONS_V2 },
         }, setter("general.optionsVersion"))
@@ -141,12 +164,12 @@ local function buildAppearance(tab)
     for i, key in ipairs(THEMES) do
         themes[i] = { key, L["THEME_" .. key] }
     end
-    addRow(tab, "appearance.theme", L.THEME_LABEL, Widgets.Dropdown(tab, themes, setter("appearance.theme")))
+    addRow(tab, "appearance.theme", L.THEME_LABEL, dropdown(tab, themes, setter("appearance.theme")))
     addRow(
         tab,
         "appearance.corners",
         L.CORNERS,
-        Widgets.Dropdown(tab, {
+        dropdown(tab, {
             { "preset", L.PRESET },
             { "round", L.ROUND },
             { "soft", L.SOFT },
@@ -157,7 +180,7 @@ local function buildAppearance(tab)
         tab,
         "appearance.style",
         L.SURFACE,
-        Widgets.Dropdown(tab, {
+        dropdown(tab, {
             { "preset", L.PRESET },
             { "glass", L.GLASS },
             { "flat", L.FLAT },
@@ -168,7 +191,7 @@ local function buildAppearance(tab)
         tab,
         "appearance.font",
         L.FONT,
-        Widgets.Dropdown(tab, {
+        dropdown(tab, {
             { "preset", L.PRESET },
             { "arialn", "Arial Narrow" },
             { "friz", "Friz Quadrata" },
@@ -281,9 +304,9 @@ end
 local refresh -- below: lays the rows out again when a tab's size changes
 
 local function build(frame)
-    local left = CreateFrame("Frame", nil, frame)
+    left = CreateFrame("Frame", nil, frame)
     left:SetPoint("TOPLEFT")
-    left:SetPoint("BOTTOMRIGHT", -322, 0)
+    left:SetPoint("BOTTOMRIGHT", -(PREVIEW + PREVIEW_GAP), 0)
 
     selector = Widgets.Segmented(left, {
         { "general", L.TAB_GENERAL },
@@ -308,11 +331,40 @@ local function build(frame)
     selector:SetValue("appearance")
     showTab("appearance")
 
-    local right = CreateFrame("Frame", nil, frame)
+    right = CreateFrame("Frame", nil, frame)
     right:SetPoint("TOPRIGHT")
     right:SetPoint("BOTTOMRIGHT")
-    right:SetWidth(300)
+    right:SetWidth(PREVIEW)
     buildPreview(right)
+end
+
+-- Fits a row in the tab's width: a dropdown, text box or slider narrows to leave its label room
+-- (down to its least), and a label that still doesn't fit goes on to more lines, the row growing
+-- to them. Returns the row's height.
+local function fitRow(row, width)
+    local field = E.store:Get(CORE, "general.optionsVersion") == "v2"
+    local room = width - (field and 2 * FIELD_PAD or 0)
+    local label, control = row.label, row.control
+    label:SetWidth(0)
+    local natural = math.ceil(label:GetStringWidth())
+    if control then
+        control.fullWidth = control.fullWidth or control:GetWidth()
+        local size = control.fullWidth
+        if least[control] then
+            size = math.max(least[control], math.min(size, room - LABEL_GAP - natural))
+            control:SetWidth(size)
+            if control.bar then
+                control.bar:GetParent():SetWidth(size - SLIDER_READOUT)
+            end
+        end
+        room = room - LABEL_GAP - size
+    end
+    if natural <= room then
+        return ROW
+    end
+    label:SetJustifyH("LEFT")
+    label:SetWidth(math.max(room, 40))
+    return math.max(ROW, math.ceil(label:GetStringHeight()) + 2 * LABEL_PAD)
 end
 
 function refresh()
@@ -332,6 +384,12 @@ function refresh()
             end
         end
     end
+    -- In a narrow window the preview gives the tabs some of its width.
+    local preview = math.max(PREVIEW_MIN, math.min(PREVIEW, left:GetParent():GetWidth() - PREVIEW_GAP - TABS_MIN))
+    if preview ~= right:GetWidth() then
+        right:SetWidth(preview)
+        left:SetPoint("BOTTOMRIGHT", -(preview + PREVIEW_GAP), 0)
+    end
     for tab, stack in pairs(stacks) do
         -- The content is as wide as its scroll, less the scroll bar (the rows stretch to it).
         local scroll = tab:GetParent()
@@ -345,7 +403,9 @@ function refresh()
                 entry.row:SetPoint("TOPLEFT", tab, "TOPLEFT", 0, y)
                 entry.row:SetPoint("TOPRIGHT", tab, "TOPRIGHT", 0, y)
                 entry.row.offset = -y
-                y = y - ROW
+                local height = fitRow(entry.row, tab:GetWidth())
+                entry.row:SetHeight(height)
+                y = y - height
             end
         end
         local height = -y

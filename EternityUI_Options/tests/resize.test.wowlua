@@ -350,3 +350,35 @@ local function responsive()
 	E.OptionsWindow.Toggle()
 	E.store:Set("EternityUI", "general.optionsVersion", "v1")
 end
+
+@test("in a narrow window Personalization's labels and controls don't cover each other")
+local function narrowLook()
+	for _, version in ipairs({ "v1", "v2" }) do
+		open(version)
+		place(880, 520)
+		local look = pageOf("look")
+		E.OptionsWindow.Show(look)
+		look.Select("appearance")
+		look.Refresh()
+		look.Refresh()
+		for key, scroll in pairs(look.tabs) do
+			look.Select(key)
+			local checked = 0
+			for _, row in ipairs({ scroll.child:GetChildren() }) do
+				if row.label and row.control and row:IsShown() then
+					checked = checked + 1
+					local text, control = row.label, row.control
+					local right = text:GetLeft() + math.min(text:GetWidth(), text:GetStringWidth())
+					expect(right <= control:GetLeft() + 1).toBe(true)
+					expect(control:GetRight() <= row:GetRight() + 1).toBe(true)
+					expect(text:GetStringHeight() <= row:GetHeight()).toBe(true)
+				end
+			end
+			expect(checked > 5).toBe(true)
+		end
+	end
+	expect(#mock.errors()).toBe(0)
+	place(1100, 700)
+	E.OptionsWindow.Toggle()
+	E.store:Set("EternityUI", "general.optionsVersion", "v1")
+end
