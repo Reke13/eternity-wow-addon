@@ -697,3 +697,23 @@ local function narrow()
     m:OnTradeSkillClose()
     restore()
 end
+
+@test("no footer: the panes end a margin above the window's edge, and an open profession says nothing there")
+local function noFooter()
+    local restore = openBlacksmithing()
+    local m = module()
+    m:OnTradeSkillShow()
+    local window = m.window
+    local frame = window.frame
+    expect(frame.footer).toBe(nil)
+    local bottom = frame:GetBottom()
+    expect(math.floor(window.listPane:GetBottom() - bottom + 0.5)).toBe(10)
+    expect(math.floor(window.detail:GetBottom() - bottom + 0.5)).toBe(10)
+    expect(window.status:GetText() or "").toBe("")
+    m:Craft(m.Data:Recipe(2663), 1)
+    expect(window.status:GetText()).toBe("Crafting...")
+    m:OnCraftStopped()
+    expect(window.status:GetText() or "").toBe("")
+    m:OnTradeSkillClose()
+    restore()
+end

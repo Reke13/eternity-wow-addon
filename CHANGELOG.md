@@ -10,6 +10,7 @@ What changed in each release of the Eternity suite, newest first. Every addon sh
 - Unit frames: the time left inside each buff and debuff icon, on by default on every frame, also in combat (the game draws it while it keeps auras secret). Per frame, under Auras: look: on or off, position and a size that follows the icons'. Under General > Aura time: a switch for every frame at once, a format (seconds by default: 90, 125 up to 10 minutes, then 85m; or minutes from a minute: 2m), the number only under the seconds you choose, tenths under the seconds you choose, outline, colors by time left like the cooldown numbers, and Blizzard's own countdown hidden, so two numbers never overlap.
 
 ### Changed
+- Professions: the window has no footer any more: the panes end as close to the bottom edge as to the sides. "Open profession" is gone; "Crafting..." and the age of saved recipes show over the craft buttons, only when they apply.
 - Professions: the window can be made narrower than its filter icons; the profession tabs and the filter icons then scroll sideways, with the mouse wheel or a thin bar under them.
 - Professions: a filter that narrows the recipe list now stands out: the search box with text, each filter in the Filters panel away from its default and the Filters button (with how many are on) get an accent border, and the difficulties light up once one is turned off. Reset clears them all.
 
