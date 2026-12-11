@@ -38,6 +38,26 @@ E:RegisterModule(NAME, {
 	tabs = tabs,
 })
 
+-- Options for a wide window: four cards of six switches, and one card of twelve on a tab.
+local WIDE = "EternityUI_WideTest"
+local wideGroups = {}
+for g = 1, 5 do
+	local options = {}
+	for i = 1, g == 5 and 12 or 6 do
+		options[i] = {
+			id = "o" .. i,
+			type = "toggle",
+			default = true,
+			label = label("Switch " .. g .. "." .. i),
+		}
+	end
+	wideGroups[g] = { id = "w" .. g, label = label("Card " .. g), options = options }
+end
+E:RegisterModule(WIDE, {
+	schema = { format = 1, module = WIDE, title = label("Wide test"), groups = wideGroups },
+	tabs = { { key = "one", text = "One card", groups = { "w5" }, picker = "top" } },
+})
+
 local function pageOf(key)
 	for _, page in ipairs(E.OptionsWindow.pages) do
 		if page.key == key then
@@ -235,5 +255,130 @@ local function combat()
 	mock.player:leaveCombat()
 	expect(#mock.refusals()).toBe(0)
 	expect(#mock.errors()).toBe(0)
+	E.store:Set("EternityUI", "general.optionsVersion", "v1")
+end
+
+-- Lays the open page out for the window's size, as OnSizeChanged does in the game.
+local function relayout(page)
+	for _, list in ipairs(page.lists) do
+		local scroll = list.scroll
+		scroll:GetScript("OnSizeChanged")(scroll, scroll:GetWidth())
+	end
+	page.Refresh()
+end
+
+local function xOf(frame)
+	local _, _, _, x = frame:GetPoint(1)
+	return round(x)
+end
+
+@test("a wide window puts the cards side by side and a card's options in more columns")
+local function responsive()
+	E.store:Set("EternityUI", "general.optionsVersion", "v2")
+	if not E.OptionsWindow.frame:IsShown() then
+		E:ToggleOptions()
+	end
+	local page = pageOf(WIDE)
+	E.OptionsWindow.Show(page)
+	page.ShowTab("general")
+	place(1100, 700)
+	relayout(page)
+	-- The General tab's list (the tab opened first, One card, made its own list before it).
+	local general
+	for _, list in ipairs(page.lists) do
+		if #list.cards == 4 then
+			general = list
+		end
+	end
+	local cards = general.cards
+	-- Narrow: one card under another, each with two columns.
+	for _, card in ipairs(cards) do
+		expect(xOf(card)).toBe(0)
+	end
+	expect(cards[1].dividers[1]:IsShown()).toBe(true)
+	expect(cards[1].dividers[2] == nil or not cards[1].dividers[2]:IsShown()).toBe(true)
+
+	-- Wide: the cards go in columns, each in the shortest one.
+	place(1900, 700)
+	relayout(page)
+	local lefts = {}
+	for _, card in ipairs(cards) do
+		lefts[xOf(card)] = true
+	end
+	expect(lefts[0]).toBe(true)
+	local others = 0
+	for x in pairs(lefts) do
+		if x > 0 then
+			others = others + 1
+		end
+	end
+	expect(others >= 1).toBe(true)
+	expect(round(cards[1]:GetWidth()) < round(general.scroll.child:GetWidth())).toBe(true)
+
+	-- A tab with one card: its twelve switches spread over more columns, with a line between each.
+	page.ShowTab("one")
+	local list = page.pickLists.w5
+	local scroll = list.scroll
+	scroll:GetScript("OnSizeChanged")(scroll, scroll:GetWidth())
+	page.Refresh()
+	local card = list.cards[1]
+	local xs, count = {}, 0
+	for _, item in ipairs(card.items) do
+		local x = xOf(item.row)
+		if not xs[x] then
+			xs[x] = true
+			count = count + 1
+		end
+	end
+	expect(count >= 3).toBe(true)
+	local lines = 0
+	for _, divider in ipairs(card.dividers) do
+		if divider:IsShown() then
+			lines = lines + 1
+		end
+	end
+	expect(lines).toBe(count - 1)
+
+	-- The Modules page takes more than two per line too, without errors.
+	for _, other in ipairs(E.OptionsWindow.pages) do
+		if other.key == "modules" then
+			E.OptionsWindow.Show(other)
+		end
+	end
+	expect(#mock.errors()).toBe(0)
+	place(1100, 700)
+	E.OptionsWindow.Toggle()
+	E.store:Set("EternityUI", "general.optionsVersion", "v1")
+end
+
+@test("in a narrow window Personalization's labels and controls don't cover each other")
+local function narrowLook()
+	for _, version in ipairs({ "v1", "v2" }) do
+		open(version)
+		place(880, 520)
+		local look = pageOf("look")
+		E.OptionsWindow.Show(look)
+		look.Select("appearance")
+		look.Refresh()
+		look.Refresh()
+		for key, scroll in pairs(look.tabs) do
+			look.Select(key)
+			local checked = 0
+			for _, row in ipairs({ scroll.child:GetChildren() }) do
+				if row.label and row.control and row:IsShown() then
+					checked = checked + 1
+					local text, control = row.label, row.control
+					local right = text:GetLeft() + math.min(text:GetWidth(), text:GetStringWidth())
+					expect(right <= control:GetLeft() + 1).toBe(true)
+					expect(control:GetRight() <= row:GetRight() + 1).toBe(true)
+					expect(text:GetStringHeight() <= row:GetHeight()).toBe(true)
+				end
+			end
+			expect(checked > 5).toBe(true)
+		end
+	end
+	expect(#mock.errors()).toBe(0)
+	place(1100, 700)
+	E.OptionsWindow.Toggle()
 	E.store:Set("EternityUI", "general.optionsVersion", "v1")
 end

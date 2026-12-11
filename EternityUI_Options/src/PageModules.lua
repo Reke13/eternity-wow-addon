@@ -1,5 +1,6 @@
 -- Modules: one switch per part of the interface, in a list that scrolls when they don't fit. With
--- the V2 layout (general.optionsVersion) two per line, with a line between the columns.
+-- the V2 layout (general.optionsVersion) two per line, more in a wide window, with a line between
+-- the columns.
 ---@type string, table
 local _, ns = ...
 local L = ns.L
@@ -8,9 +9,12 @@ local Widgets = E.Widgets
 
 local ROW = 40
 local COLUMN_GAP = 24
+local COLUMN_MIN = 300 -- V2: another column while each stays this wide
+local MAX_COLUMNS = 6
 
 local rows = {}
-local scroll, holder, empty, divider
+local scroll, holder, empty
+local dividers = {}
 
 local function row(index)
     if rows[index] then
@@ -29,33 +33,52 @@ local function row(index)
     return entry
 end
 
--- V1: one per line across. V2: two per line in fixed columns.
+-- V1: one per line across. V2: two per line in fixed columns, more while they stay COLUMN_MIN wide.
 local function place(count)
-    local columns = E.store:Get("EternityUI", "general.optionsVersion") == "v2" and 2 or 1
     local width = holder:GetWidth()
     if width < 100 then
         width = math.max(scroll:GetWidth() - 12, 100) -- not sized yet
     end
-    local half = (width - COLUMN_GAP) / 2
+    local columns = 1
+    if E.store:Get("EternityUI", "general.optionsVersion") == "v2" then
+        columns = 2
+        while columns < MAX_COLUMNS and (width - COLUMN_GAP * columns) / (columns + 1) >= COLUMN_MIN do
+            columns = columns + 1
+        end
+    end
+    local each = (width - COLUMN_GAP * (columns - 1)) / columns
     for i = 1, count do
         local frame = rows[i].frame
         frame:ClearAllPoints()
-        if columns == 2 then
-            local column, line = (i - 1) % 2, math.floor((i - 1) / 2)
-            frame:SetPoint("TOPLEFT", column * (half + COLUMN_GAP), -line * ROW)
-            frame:SetWidth(half)
+        if columns > 1 then
+            local column, line = (i - 1) % columns, math.floor((i - 1) / columns)
+            frame:SetPoint("TOPLEFT", column * (each + COLUMN_GAP), -line * ROW)
+            frame:SetWidth(each)
         else
             frame:SetPoint("TOPLEFT", 0, -(i - 1) * ROW)
             frame:SetPoint("TOPRIGHT", 0, -(i - 1) * ROW)
         end
     end
-    local lines = columns == 2 and math.ceil(count / 2) or count
-    divider:SetShown(columns == 2 and count > 1)
-    divider:ClearAllPoints()
-    divider:SetPoint("TOPLEFT", half + COLUMN_GAP / 2, -3)
-    divider:SetPoint("BOTTOMLEFT", holder, "TOPLEFT", half + COLUMN_GAP / 2, -(lines * ROW - 3))
+    local lines = math.ceil(count / columns)
     local c = E.Theme.colors.line
-    divider:SetColorTexture(c[1], c[2], c[3], c[4] or 1)
+    for i = 1, math.max(columns - 1, #dividers) do
+        local divider = dividers[i]
+        if not divider then
+            divider = holder:CreateTexture(nil, "ARTWORK")
+            divider:SetWidth(E.Pixel.Size(holder))
+            dividers[i] = divider
+        end
+        -- Only between two columns that hold a module.
+        local shown = i < columns and count > i
+        divider:SetShown(shown)
+        if shown then
+            local x = i * each + (i - 0.5) * COLUMN_GAP
+            divider:ClearAllPoints()
+            divider:SetPoint("TOPLEFT", x, -3)
+            divider:SetPoint("BOTTOMLEFT", holder, "TOPLEFT", x, -(lines * ROW - 3))
+            divider:SetColorTexture(c[1], c[2], c[3], c[4] or 1)
+        end
+    end
     scroll:SetContentHeight(lines * ROW + 8)
 end
 
@@ -76,8 +99,6 @@ local function build(frame)
     scroll = Widgets.Scroll(frame)
     scroll:SetAllPoints()
     holder = scroll.child
-    divider = holder:CreateTexture(nil, "ARTWORK")
-    divider:SetWidth(E.Pixel.Size(holder))
     -- The columns follow the window's width.
     scroll:HookScript(
         "OnSizeChanged",
