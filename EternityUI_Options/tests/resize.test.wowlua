@@ -351,32 +351,124 @@ local function responsive()
 	E.store:Set("EternityUI", "general.optionsVersion", "v1")
 end
 
-@test("in a narrow window Personalization's labels and controls don't cover each other")
-local function narrowLook()
-	for _, version in ipairs({ "v1", "v2" }) do
-		open(version)
-		place(880, 520)
-		local look = pageOf("look")
-		E.OptionsWindow.Show(look)
-		look.Select("appearance")
-		look.Refresh()
-		look.Refresh()
-		for key, scroll in pairs(look.tabs) do
-			look.Select(key)
-			local checked = 0
-			for _, row in ipairs({ scroll.child:GetChildren() }) do
-				if row.label and row.control and row:IsShown() then
-					checked = checked + 1
-					local text, control = row.label, row.control
-					local right = text:GetLeft() + math.min(text:GetWidth(), text:GetStringWidth())
-					expect(right <= control:GetLeft() + 1).toBe(true)
-					expect(control:GetRight() <= row:GetRight() + 1).toBe(true)
-					expect(text:GetStringHeight() <= row:GetHeight()).toBe(true)
-				end
+-- Options of every kind with long labels, in a picker on the left (less room for the rows).
+local NARROW = "EternityUI_NarrowTest"
+local narrowOptions = {
+	{
+		id = "a",
+		type = "toggle",
+		default = true,
+		label = label("A rather long switch label for a narrow window here"),
+	},
+	{
+		id = "b",
+		type = "range",
+		min = 0,
+		max = 100,
+		step = 1,
+		default = 5,
+		label = label("A long slider label that goes on"),
+	},
+	{
+		id = "c",
+		type = "select",
+		default = "x",
+		values = { { value = "x", label = label("A long choice name indeed") } },
+		label = label("A long dropdown label too"),
+	},
+	{
+		id = "d",
+		type = "text",
+		default = "",
+		label = label("A long text box label as well"),
+		description = label("Info"),
+	},
+	{
+		id = "e",
+		type = "color",
+		default = "ffffff",
+		label = label("A long colour swatch label for the narrow window"),
+	},
+}
+E:RegisterModule(NARROW, {
+	schema = {
+		format = 1,
+		module = NARROW,
+		title = label("Narrow test"),
+		groups = {
+			{ id = "n1", label = label("Group one"), options = narrowOptions },
+			{ id = "n2", label = label("Group two"), options = narrowOptions },
+		},
+	},
+	tabs = { { key = "pick", text = "Pick", groups = { "n1", "n2" } } },
+})
+
+-- The emulator doesn't send OnSizeChanged to anchored frames: scrolls and strips catch up here.
+local function sized(frame)
+	for _, child in ipairs({ frame:GetChildren() }) do
+		if child.SetContentHeight and child.child then
+			child:GetScript("OnSizeChanged")(child, child:GetWidth(), child:GetHeight())
+		elseif child.Update and child.clip then
+			child:Update()
+		end
+		sized(child)
+	end
+end
+
+-- Rows shown whose label and control cover each other, as text.
+local function overlaps(frame, found, where)
+	for _, row in ipairs({ frame:GetChildren() }) do
+		if row.label and row.control and row:IsVisible() and row.control:IsShown() then
+			local text, control = row.label, row.control
+			local width = text:GetWidth() > 0 and
+				math.min(text:GetWidth(), text:GetStringWidth()) or
+				text:GetStringWidth()
+			local left, right = text:GetLeft(), text:GetLeft() + width
+			if right > control:GetLeft() + 1 and left < control:GetRight() - 1 then
+				found[#found + 1] = where .. ": " .. tostring(text:GetText())
 			end
-			expect(checked > 5).toBe(true)
+			if control:GetRight() > row:GetRight() + 1 or
+				text:GetStringHeight() > row:GetHeight() then
+				found[#found + 1] = where .. " (out of its row): " .. tostring(text:GetText())
+			end
+		end
+		overlaps(row, found, where)
+	end
+end
+
+@test("in a narrow window no page's labels and controls cover each other")
+local function narrow()
+	local found = {}
+	for _, version in ipairs({ "v1", "v2" }) do
+		E.store:Set("EternityUI", "general.optionsVersion", version)
+		if not E.OptionsWindow.frame or not E.OptionsWindow.frame:IsShown() then
+			E:ToggleOptions()
+		end
+		local frame = E.OptionsWindow.frame
+		place(880, 520)
+		for _, page in ipairs(E.OptionsWindow.pages) do
+			E.OptionsWindow.Show(page)
+			local keys = { "" }
+			if page.key == "look" then
+				keys = { "general", "appearance" }
+			elseif page.key == NARROW then
+				keys = { "pick" }
+			end
+			for _, key in ipairs(keys) do
+				if page.key == "look" then
+					page.Select(key)
+				elseif key ~= "" then
+					page.ShowTab(key)
+				end
+				for _ = 1, 2 do
+					sized(frame)
+					page.Refresh()
+				end
+				overlaps(frame, found, version .. " " .. page.key .. " " .. key)
+			end
 		end
 	end
+	expect(table.concat(found, "; ")).toBe("")
 	expect(#mock.errors()).toBe(0)
 	place(1100, 700)
 	E.OptionsWindow.Toggle()
