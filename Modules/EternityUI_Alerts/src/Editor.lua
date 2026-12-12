@@ -5,7 +5,7 @@
 local _, ns = ...
 local E = EternityUI
 local Shape, Theme, Widgets = E.Shape, E.Theme, E.Widgets
-local L, Rules, Checks = ns.L, ns.Rules, ns.Checks
+local L, Rules, Checks, Places = ns.L, ns.Rules, ns.Checks, ns.Places
 
 local ROW_HEIGHT = 48
 local ROW_GAP = 4
@@ -37,7 +37,7 @@ local FORM_MARGIN = 12 -- the form inside the tab, on each side
 local Editor = {}
 ns.Editor = Editor
 
-local function summary(rule)
+local function kindSummary(rule)
     if rule.kind == "buff" then
         if rule.spells == "" then
             return L.SUMMARY_buff_EMPTY
@@ -52,6 +52,18 @@ local function summary(rule)
         return L.SUMMARY_slots:format(rule.threshold)
     end
     return rule.item ~= "" and L.SUMMARY_item:format(rule.item, rule.threshold) or L.SUMMARY_item_EMPTY
+end
+
+-- What the rule checks, and where it shows when only in some places.
+local function summary(rule)
+    local text = kindSummary(rule)
+    local only = rule.where == "only" and rule.onlyIn or {}
+    if #only == 1 then
+        return text .. L.SUMMARY_ONE_PLACE:format(Places.Name(only[1]))
+    elseif #only > 1 then
+        return text .. L.SUMMARY_ONLY_IN:format(#only)
+    end
+    return text
 end
 Editor.Summary = summary
 
@@ -333,6 +345,7 @@ local function buildForm(view)
         return row
     end
 
+    heading(L.RULE)
     textField(L.FIELD_NAME, "name")
 
     -- The buff list, with a button that picks from what's on the player now.
@@ -419,6 +432,31 @@ local function buildForm(view)
     slider(L.FIELD_SLOTS, "threshold", 1, 40, tostring, { slots = true })
     slider(L.FIELD_COUNT, "threshold", 1, 200, tostring, { item = true })
 
+    -- A list of places (a rule's onlyIn or notIn) as a combo with a checkbox per place.
+    local function placesField(label, key, when)
+        local combo = ns.PlacePicker.New(form, function()
+            return Editor.current and Editor.current[key]
+        end, function()
+            Rules.Changed()
+            view:RefreshList()
+        end)
+        local row = Widgets.Row(form, label, combo)
+        row.combo = combo
+        add(
+            row,
+            nil,
+            function()
+                combo:Refresh()
+            end,
+            when,
+            "inline",
+            function(width)
+                combo:SetWidth(width and math.max(160, math.floor(width * SPELLS_SHARE)) or (FIELD_WIDTH + PICK_ROOM))
+            end
+        )
+        return row
+    end
+
     heading(L.WHEN)
     -- From and up to level, one after the other so the two columns pair them. Moving one past the
     -- other drags the other along.
@@ -440,7 +478,6 @@ local function buildForm(view)
     form.levelInfo = info(form.maxLevelRow, L.LEVEL_HINT)
     dropdown(L.FIELD_CLASS, "class", Editor.ClassChoices())
     dropdown(L.FIELD_GROUP, "group", choices("GROUP_", { "any", "solo", "group", "raid" }))
-    dropdown(L.FIELD_PLACE, "place", choices("PLACE_", { "any", "instance", "world" }))
     local combatRow = dropdown(L.FIELD_COMBAT, "combat", choices("COMBAT_", { "out", "any", "in" }), nil, function()
         view:Refresh()
     end)
@@ -454,6 +491,18 @@ local function buildForm(view)
     end
     toggle(L.HIDE_RESTING, "hideResting")
     toggle(L.HIDE_MOUNTED, "hideMounted")
+
+    -- Where: in or out of instances, anywhere or only in some places, and some never.
+    heading(L.WHERE)
+    dropdown(L.FIELD_PLACE, "place", choices("PLACE_", { "any", "instance", "world" }))
+    form.whereRow = dropdown(L.FIELD_WHERE, "where", choices("WHERE_", { "any", "only" }), nil, function()
+        view:Refresh()
+    end)
+    form.whereInfo = info(form.whereRow, L.WHERE_HINT)
+    form.onlyInRow = placesField(L.FIELD_ONLY_IN, "onlyIn", function(rule)
+        return rule.where == "only"
+    end)
+    form.notInRow = placesField(L.FIELD_NOT_IN, "notIn")
 
     -- This rule's icon: its own size, name, glow color and icon, over the General tab's look.
     heading(L.LOOK)

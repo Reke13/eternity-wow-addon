@@ -6,7 +6,7 @@
 
 ---@type string, EternityUIAlertsNamespace
 local addonName, ns = ...
-local L = ns.L
+local L, Places = ns.L, ns.Places
 
 ---@class EternityUIAlertsRule
 ---@field id number
@@ -27,6 +27,9 @@ local L = ns.L
 ---@field maxLevel number 0 for no limit; never under minLevel
 ---@field group string "any", "solo", "group" or "raid"
 ---@field place string "any", "instance" or "world"
+---@field where string "any" or "only" (only in the places of onlyIn)
+---@field onlyIn EternityUIAlertsPlace[] the dungeons, raids and zones of where "only"
+---@field notIn EternityUIAlertsPlace[] places it never shows in
 ---@field hideResting boolean
 ---@field hideMounted boolean
 ---@field combat string "out" (only out of combat), "in" (only in combat) or "any"
@@ -66,6 +69,7 @@ local DEFAULTS = {
     maxLevel = 0,
     group = "any",
     place = "any",
+    where = "any",
     hideResting = false,
     hideMounted = false,
     combat = "out",
@@ -114,6 +118,12 @@ local function fill(rule)
     if type(rule.iconOverride) ~= "string" then
         rule.iconOverride = ""
     end
+    -- Place lists are tables of their own (never shared between rules) of valid places.
+    if rule.where ~= "only" then
+        rule.where = "any"
+    end
+    rule.onlyIn = Places.Clean(rule.onlyIn)
+    rule.notIn = Places.Clean(rule.notIn)
     return rule
 end
 

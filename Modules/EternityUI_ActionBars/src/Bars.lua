@@ -8,8 +8,7 @@
 -- are plain frames that can re-flow at any time (Arrange).
 
 ---@type string, EternityUIActionBarsNamespace
-local addonName, ns = ...
-local E = EternityUI
+local _, ns = ...
 local Style, Paging, Icons = ns.Style, ns.Paging, ns.Icons
 local LAB = LibStub("LibActionButton-1.0")
 
@@ -61,9 +60,6 @@ for _, bar in ipairs(Bars.LIST) do
     Bars.byId[bar.id] = bar
 end
 
--- Action pages bar 1 can show: 1-6 Blizzard's pages, 7-10 forms and stances, 11 the flying
--- mount, the rest vehicle, possess, override and temporary shapeshift bars.
-local PAGES = 18
 -- Size of an empty holder, so Edit Mode can still place it.
 local EMPTY_HOLDER = 40
 
@@ -72,7 +68,7 @@ hidden:Hide()
 Bars.hidden = hidden
 
 local function opt(path)
-    return E.store:Get(addonName, path)
+    return ns.Settings.Get(path)
 end
 
 --- Page driver of bar 1, from its options (Paging.Driver).
@@ -111,7 +107,10 @@ function Bars.VisibilityDriver(bar)
         prefix = prefix .. "[nopet] hide; "
     end
     if id ~= "bar1" and not bar.noVehicle and opt(id .. ".hideVehicle") then
-        prefix = prefix .. "[vehicleui][overridebar][possessbar] hide; "
+        -- The pet bar holds the actions of a possessed creature (mind control, remote-controlled
+        -- toys), as Blizzard's does, so it stays shown while possessing.
+        local possess = bar.kind == "pet" and "" or "[possessbar]"
+        prefix = prefix .. "[vehicleui][overridebar]" .. possess .. " hide; "
     end
     local mode = opt(id .. ".visibility")
     if mode == "combat" then
@@ -153,7 +152,8 @@ local function createActionButtons(bar)
         ns.Cooldown.Attach(button, bar)
         button.eternityCommand = bar.binding .. i
         if bar.paged then
-            for page = 1, PAGES do
+            -- Every page bar 1 may show, vehicle and override pages included (Paging.LastPage).
+            for page = 1, Paging.LastPage() do
                 button:SetState(page, "action", (page - 1) * 12 + i)
             end
         else
@@ -420,9 +420,7 @@ function Bars:LayoutBar(bar)
     RegisterStateDriver(frame, "visibility", Bars.VisibilityDriver(bar))
 end
 
---- Creates what's missing and applies every option. In combat it waits (Bars.pending).
----@return boolean applied false if it was left for after combat
-function Bars:Build()
+local function build(self)
     if InCombatLockdown() then
         self.pending = true
         return false
@@ -448,6 +446,13 @@ function Bars:Build()
     self:UpdateFader()
     ns.Cooldown:Refresh()
     return true
+end
+
+--- Creates what's missing and applies every option, reading each option once. In combat it
+--- waits (Bars.pending).
+---@return boolean applied false if it was left for after combat
+function Bars:Build()
+    return ns.Settings.Pass(build, self)
 end
 
 --- Hides every bar and gives Blizzard's frames back (out of combat).

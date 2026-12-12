@@ -9,6 +9,7 @@
 --     (windows.sortMode). Padlock (footer): while it's on, a click on an item locks its slot.
 --     Blizzard's sort can't skip a slot, so with it the padlock is greyed out and the slots'
 --     padlocks are hidden (the locks are kept); clicking it switches to Eternity's sort.
+--     With Eternity's, a small icon beside Sort sorts the Blizzard way all the same.
 --   * The item buttons are Blizzard's (ContainerFrameItemButtonTemplate): clicks, drag, use,
 --     sell, split and tooltips work exactly as in Blizzard's bags; only their look changes.
 --   * Blizzard decides when bags open and close (vendor, mailbox, bank, keys...): its frames
@@ -29,6 +30,7 @@ local LOCK_ICON = "Interface\\PetBattles\\PetBattle-LockIcon"
 local SET_ATLAS = "bags-icon-equipment"
 local SET_ICON = "Interface\\Icons\\INV_Chest_Chain"
 local SET_ICON_SIZE = 14
+local BLIZZARD_SORT_ATLAS = "bags-button-autosort-up" -- the icon of Blizzard's own sort button
 
 local QUALITY_FROM = { poor = 0, common = 1, uncommon = 2, rare = 3, epic = 4 }
 local QUEST_COLOR = { 1, 0.82, 0.2, 1 }
@@ -71,8 +73,11 @@ local RELAYOUT = {
 ---@field bankHidden table? BankFrame's original parent while it's hidden
 ---@field bankOpen boolean?
 ---@field blizzardBank boolean? this bank visit uses Blizzard's window
+---@field blizzardNext boolean? the next bank visit uses Blizzard's window ("Blizzard's bank")
 ---@field guildOpen boolean?
 ---@field bankBags boolean? the bags window is open because a bank opened it
+---@field togglePending boolean? a bag key press is waiting a frame to be told from a window's opening
+---@field openedForWindow boolean? Blizzard opened the bags for a window (OpenAllBags) since then
 ---@field userClosedAt number? GetTime() of the player's last Esc, B or close button
 ---@field guildHooked boolean?
 ---@field bags EternityUIBagsGrid?
@@ -562,6 +567,7 @@ function Grid:LayoutSaved()
         self.tabs:SetValue(self.place)
     end
     self.sort:Hide()
+    self.blizzardSort:Hide()
     self:LayoutChrome(width, height)
     self.dirty = false
 end
@@ -624,6 +630,8 @@ function Grid:Layout()
     end
     self.empty:SetText(L.NO_TABS)
     self.sort:Show()
+    -- Sort is Blizzard's already when that's the mode: the icon would do the same.
+    self.blizzardSort:SetShown(ownSort() and self:HasBlizzardSort())
     local size, gap = opt("slots.size"), opt("slots.spacing")
     local columns = opt(self.kind == "bank" and "slots.bankColumns" or "slots.columns")
     local used, y, titleIndex = {}, 0, 0
@@ -698,6 +706,7 @@ function Grid:LayoutChrome(width, height)
     self.search:SetHeight(control)
     self.sort:SetHeight(control)
     self.menu:SetSize(control, control)
+    self.blizzardSort:SetSize(control, control)
     w.close:SetSize(control, control)
     local left = 0
     if self.tabs then
@@ -715,9 +724,17 @@ function Grid:LayoutChrome(width, height)
     self.menu:SetPoint("RIGHT", w.close, "LEFT", -4, 0)
     self.sort:ClearAllPoints()
     self.sort:SetPoint("RIGHT", self.menu, "LEFT", -8, 0)
+    self.blizzardSort:ClearAllPoints()
+    self.blizzardSort:SetPoint("RIGHT", self.sort, "LEFT", -4, 0)
+    local leftmost = self.menu
+    if self.blizzardSort:IsShown() then
+        leftmost = self.blizzardSort
+    elseif self.sort:IsShown() then
+        leftmost = self.sort
+    end
     self.search:ClearAllPoints()
     self.search:SetPoint("LEFT", toolbar, "LEFT", left, 0)
-    self.search:SetPoint("RIGHT", self.sort:IsShown() and self.sort or self.menu, "LEFT", -8, 0)
+    self.search:SetPoint("RIGHT", leftmost, "LEFT", -8, 0)
     self.content:ClearAllPoints()
     self.content:SetPoint("TOPLEFT", toolbar, "BOTTOMLEFT", 0, -pad)
     -- Wide enough for everything in the footer.
@@ -912,28 +929,40 @@ function Grid:UpdateFooter()
     end
 end
 
+--- Whether the client has Blizzard's sort for this window.
+function Grid:HasBlizzardSort()
+    if self.kind == "bank" then
+        return (C_Container.SortBank ~= nil and self.bankType ~= nil) or C_Container.SortBankBags ~= nil
+    end
+    return C_Container.SortBags ~= nil
+end
+
+--- Sort, by the mode chosen: Eternity's (Locks.lua) by default; Blizzard's can't skip a locked slot.
 function Grid:Sort()
-    -- Eternity's sort (Locks.lua) by default; Blizzard's can't skip a locked slot.
     if ownSort() then
         Locks.Sort(self)
         return
     end
+    self:BlizzardSort()
+end
+
+--- Blizzard's sort (C_Container.SortBags / SortBank / SortBankBags), not in combat; Eternity's
+--- where the client lacks it.
+function Grid:BlizzardSort()
     if InCombatLockdown() then
         print("|cff8b5cf6Eternity Bags|r: " .. L.SORT_COMBAT)
+        return
+    end
+    if not self:HasBlizzardSort() then
+        Locks.Sort(self)
         return
     end
     if self.kind == "bank" then
         if C_Container.SortBank and self.bankType then
             C_Container.SortBank(self.bankType)
-        elseif C_Container.SortBankBags then
-            C_Container.SortBankBags()
         else
-            Locks.Sort(self)
+            C_Container.SortBankBags()
         end
-        return
-    end
-    if not C_Container.SortBags then
-        Locks.Sort(self)
         return
     end
     -- Blizzard's direction setting just for this sort; the player's own is put back.
@@ -1281,6 +1310,16 @@ function Grid.New(module, kind)
         tip:AddLine(ownSort() and L.SORT_HINT_ETERNITY or L.SORT_HINT, "textMuted")
     end)
     self.sort:SetShown(not saved)
+    -- With Eternity's sort, Blizzard's is one click away too (shown by Layout).
+    self.blizzardSort = Widgets.Button(self.toolbar, "", "ghost", function()
+        self:BlizzardSort()
+    end)
+    self.blizzardSort.icon = self.blizzardSort:CreateTexture(nil, "ARTWORK")
+    self.blizzardSort.icon:SetAtlas(BLIZZARD_SORT_ATLAS)
+    self.blizzardSort.icon:SetPoint("TOPLEFT", 4, -4)
+    self.blizzardSort.icon:SetPoint("BOTTOMRIGHT", -4, 4)
+    hint(self.blizzardSort, L.SORT_BLIZZARD, L.SORT_BLIZZARD_HINT)
+    self.blizzardSort:Hide()
 
     self.content = CreateFrame("Frame", nil, w.body)
     self.empty = Widgets.Text(self.content, 12, "muted")
@@ -1501,6 +1540,9 @@ function Module:ApplyBags()
         end
         self:SyncBags()
     elseif not want and self.bagsHidden then
+        -- Closed first, inside our hidden parent (no Blizzard code runs). Given back open, they'd
+        -- show from here and run their OnShow under our taint.
+        self:CloseBlizzardBags()
         local hidden = self.bagsHidden
         self.bagsHidden = nil
         self.bankBags = false
@@ -1538,7 +1580,9 @@ local function bankFrame()
 end
 
 --- Hides BankFrame inside our hidden parent (only while it's not visible: hiding it while
---- visible fires its OnHide, which ends the bank session) or gives it back.
+--- visible fires its OnHide, which ends the bank session) or gives it back (only while it's not
+--- shown: given back during a visit, it would show from our code and run its OnShow under our
+--- taint, which opens the bags and sets the bank type that every item use from the bags reads).
 function Module:ApplyBank()
     local frame = bankFrame()
     if not frame then
@@ -1548,7 +1592,7 @@ function Module:ApplyBank()
     if want and not self.bankHidden and not frame:IsVisible() then
         self.bankHidden = frame:GetParent()
         frame:SetParent(hider)
-    elseif not want and self.bankHidden then
+    elseif not want and self.bankHidden and not frame:IsShown() then
         frame:SetParent(self.bankHidden)
         self.bankHidden = nil
     end
@@ -1571,10 +1615,12 @@ function Module:SyncBank()
     end
 end
 
---- "Blizzard's bank" button: Blizzard's window for the rest of this visit.
+--- "Blizzard's bank" button: this visit ends and the next one uses Blizzard's window. Showing it
+--- now would show BankFrame from our code (see ApplyBank); the game closes it as when the player
+--- walks away, and it's given back while it's hidden.
 function Module:UseBlizzardBank()
-    self.blizzardBank = true
-    self:ApplyBank()
+    self.blizzardNext = true
+    self:CloseBank()
 end
 
 --- The player closed one of our windows (close button). Escape goes through Blizzard, which
@@ -1636,7 +1682,26 @@ end
 --- B (or the backpack key) while the bank holds the bags open: it closes them, and the bank
 --- too ("windows.bankWithBags"). Blizzard's toggle has just opened its own bags (ours looked
 --- open, Blizzard's weren't), so they're closed again.
+--- Blizzard's OpenAllBags goes through ToggleBackpack as well, when a window opens the bags (its
+--- own bank window, a vendor, the mailbox...). That isn't the player: it's told apart a frame
+--- later (OpenAllBags was hooked meanwhile) and left alone. Closing there closed the window that
+--- was opening, and ran Blizzard's closing code (BankFrame's OnHide: CloseAllBags) from ours.
 function Module:OnBagsToggled()
+    if not (self.running and self.bankBags) or self.togglePending then
+        return
+    end
+    self.togglePending = true
+    self.openedForWindow = false
+    C_Timer.After(0, function()
+        self.togglePending = false
+        if not self.openedForWindow then
+            self:CloseBankBags()
+        end
+    end)
+end
+
+--- The player toggled the bags while the bank held them open (OnBagsToggled).
+function Module:CloseBankBags()
     if not (self.running and self.bankBags) then
         return
     end
@@ -1737,7 +1802,9 @@ function Module:OnEvent(event)
         return
     elseif event == "BANKFRAME_CLOSED" then
         self.bankOpen = false
-        self.blizzardBank = false
+        -- "Blizzard's bank" closed this visit: the next one is Blizzard's.
+        self.blizzardBank = self.blizzardNext == true
+        self.blizzardNext = nil
         self:ApplyBank()
         self:OnBankClosed()
         return
@@ -1792,6 +1859,13 @@ function Module:InstallHooks()
                 self:ApplyBank()
             end
         end)
+        -- Inside our hidden parent it closes with no OnHide: once Blizzard hides it, it can be
+        -- given back (ApplyBank waits for that).
+        hooksecurefunc(frame, "Hide", function()
+            if self.bankHidden then
+                self:ApplyBank()
+            end
+        end)
     end
     for _, name in ipairs({ "ToggleAllBags", "ToggleBackpack" }) do
         if _G[name] then
@@ -1799,6 +1873,11 @@ function Module:InstallHooks()
                 self:OnBagsToggled()
             end)
         end
+    end
+    if _G.OpenAllBags then
+        hooksecurefunc("OpenAllBags", function()
+            self.openedForWindow = true
+        end)
     end
     if _G.CloseAllWindows then
         hooksecurefunc("CloseAllWindows", function()

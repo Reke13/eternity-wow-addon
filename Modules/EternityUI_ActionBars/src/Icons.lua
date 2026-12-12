@@ -4,8 +4,7 @@
 -- Action textures and spell IDs aren't secret on Forever (only cooldowns and charges are).
 
 ---@type string, EternityUIActionBarsNamespace
-local addonName, ns = ...
-local E = EternityUI
+local _, ns = ...
 
 ---@class EternityUIActionBarsIcons
 ---@field source string? option text the maps were built from
@@ -87,6 +86,6 @@ end
 ---@return boolean
 function Icons:Refresh()
     local before = self.source
-    self:Parse(E.store:Get(addonName, "icons.replace"))
+    self:Parse(ns.Settings.Get("icons.replace"))
     return before ~= self.source
 end

@@ -4,8 +4,7 @@
 -- follow ElvUI's defaults for Classic-style clients (Forever has the nine Classic classes).
 
 ---@type string, EternityUIActionBarsNamespace
-local addonName, ns = ...
-local E = EternityUI
+local _, ns = ...
 
 ---@class EternityUIActionBarsPaging
 local Paging = {}
@@ -45,7 +44,27 @@ Paging.ON_PAGE = [[
 ]]
 
 local function opt(path)
-    return E.store:Get(addonName, path)
+    return ns.Settings.Get(path)
+end
+
+-- Pages 1-6 are Blizzard's, 7-10 forms and stances, 11 the flying mount; the client's vehicle,
+-- override and temporary shapeshift pages come after the multi bars' and differ between clients
+-- (Forever puts them past page 30), so they're asked for.
+Paging.PAGES = 18
+Paging.SPECIAL = { "GetVehicleBarIndex", "GetOverrideBarIndex", "GetTempShapeshiftBarIndex" }
+
+--- Last action page bar 1 can show: its buttons get an action on every page up to it.
+---@return integer
+function Paging.LastPage()
+    local last = Paging.PAGES
+    for _, name in ipairs(Paging.SPECIAL) do
+        local get = C_ActionBar and C_ActionBar[name]
+        local page = get and get()
+        if type(page) == "number" and page > last then
+            last = page
+        end
+    end
+    return last
 end
 
 --- Form and stance pages of a class.

@@ -1,0 +1,166 @@
+-- The target of target's health in class color, as the other frames: on by default, the same
+-- option, reaction for NPCs, and a class the game gives as a secret (its chain has an NPC).
+import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
+
+local NAME = "EternityUI_UnitFrames"
+
+local function module()
+    return EternityUI:GetModule(NAME)
+end
+
+local function set(path, value)
+    EternityUI.store:Set(NAME, path, value)
+end
+
+-- Runs `body` with some globals replaced, restoring them afterwards.
+local function with(globals, body)
+    local saved = {}
+    for name, value in pairs(globals) do
+        saved[name] = _G[name]
+        _G[name] = value
+    end
+    local ok, err = pcall(body, module())
+    for name in pairs(globals) do
+        _G[name] = saved[name]
+    end
+    if not ok then
+        error(err)
+    end
+end
+
+-- What the game says about every unit: alive and connected, a player of `class` or an NPC of
+-- `reaction` (`wrap` may turn the class into a secret).
+local function unitIs(player, class, reaction, wrap)
+    wrap = wrap or function(value)
+        return value
+    end
+    return {
+        UnitExists = function()
+            return true
+        end,
+        UnitIsConnected = function()
+            return true
+        end,
+        UnitIsDeadOrGhost = function()
+            return false
+        end,
+        UnitIsTapDenied = function()
+            return false
+        end,
+        UnitIsPlayer = function()
+            return player
+        end,
+        UnitClass = function()
+            if not class then
+                return nil
+            end
+            return wrap(class), wrap(class)
+        end,
+        UnitReaction = function()
+            return reaction
+        end,
+    }
+end
+
+local function same(a, b)
+    expect(a[1]).toBe(b[1])
+    expect(a[2]).toBe(b[2])
+    expect(a[3]).toBe(b[3])
+end
+
+local function reset()
+    set("colors.classHealth", true)
+    set("colors.reactionHealth", true)
+end
+
+@test("players' class color is on by default and the target of target has a frame")
+local function defaults()
+    local m = module()
+    expect(m.Style.Opt("colors.classHealth")).toBe(true)
+    expect(m.Style.Opt("colors.reactionHealth")).toBe(true)
+    expect(m.holders.targettarget ~= nil).toBe(true)
+end
+
+@test("a player as target of target: its class color, as on the target's frame")
+local function player()
+    reset()
+    with(unitIs(true, "MAGE", 5), function(m)
+        local mage = RAID_CLASS_COLORS.MAGE
+        local color = m.Elements.HealthColor("targettarget")
+        same(color, { mage.r, mage.g, mage.b })
+        same(color, m.Elements.HealthColor("target"))
+        local f = m.holders.targettarget.button
+        f.unit = "targettarget"
+        m.Elements.UpdateHealth(f)
+    end)
+end
+
+@test("an NPC as target of target: its reaction, as on the target's frame")
+local function npc()
+    reset()
+    with(unitIs(false, "WARRIOR", 2), function(m)
+        local color = m.Elements.HealthColor("targettarget")
+        same(color, m.Style.Color("hostile"))
+        same(color, m.Elements.HealthColor("target"))
+    end)
+    with(unitIs(false, "WARRIOR", 4), function(m)
+        same(m.Elements.HealthColor("targettarget"), m.Style.Color("neutral"))
+    end)
+    set("colors.reactionHealth", false)
+    with(unitIs(false, "WARRIOR", 2), function(m)
+        same(m.Elements.HealthColor("targettarget"), m.Style.Color("health"))
+    end)
+    reset()
+end
+
+@test("with the option off, a player as target of target has the health color")
+local function off()
+    reset()
+    set("colors.classHealth", false)
+    with(unitIs(true, "MAGE", 5), function(m)
+        same(m.Elements.HealthColor("targettarget"), m.Style.Color("health"))
+        same(m.Elements.HealthColor("target"), m.Style.Color("health"))
+    end)
+    reset()
+end
+
+@test("in combat, a secret class still colors the bar, through Blizzard's class color")
+local function secretClass()
+    reset()
+    local f = module().holders.targettarget.button
+    local before = #mock.errors()
+    local asked
+    mock.player:enterCombat()
+    with(unitIs(true, "PRIEST", 5, mock.secret), function(m)
+        local real = C_ClassColor
+        _G.C_ClassColor = {
+            GetClassColor = function(class)
+                asked = issecretvalue(class)
+                return { r = mock.secret(1), g = mock.secret(1), b = mock.secret(1) }
+            end,
+        }
+        local ok, err = pcall(function()
+            local color = m.Elements.HealthColor("targettarget")
+            expect(issecretvalue(color[1])).toBe(true)
+            f.unit = "targettarget"
+            m.Elements.UpdateHealth(f)
+        end)
+        _G.C_ClassColor = real
+        if not ok then
+            error(err)
+        end
+    end)
+    expect(asked).toBe(true)
+    -- Without Blizzard's answer: the health color, no error.
+    with(unitIs(true, "PRIEST", 5, mock.secret), function(m)
+        local real = C_ClassColor
+        _G.C_ClassColor = nil
+        local ok, color = pcall(m.Elements.HealthColor, "targettarget")
+        _G.C_ClassColor = real
+        expect(ok).toBe(true)
+        same(color, m.Style.Color("health"))
+    end)
+    mock.player:leaveCombat()
+    expect(#mock.errors()).toBe(before)
+end

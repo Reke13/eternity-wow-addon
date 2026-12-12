@@ -143,6 +143,42 @@ local function lower(text)
     return string.lower(text or "")
 end
 
+--- The search text, trimmed and in lower case ("" when there's none).
+---@param state EternityUIProfessionsFilterState
+---@return string
+local function needleOf(state)
+    return (lower(state.search):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+--- Which settings narrow the list now, by key (true each), for the window to mark their
+--- controls: the search when it has text, searchReagents when off with a search, each difficulty
+--- turned off (difficulty.<key>), and any other filter away from its default. The source and the
+--- order never narrow it.
+---@param state EternityUIProfessionsFilterState
+---@return table<string, boolean>
+function Filters.Narrowing(state)
+    local on = {}
+    local searching = needleOf(state) ~= ""
+    on.search = searching or nil
+    on.searchReagents = (searching and not state.searchReagents) or nil
+    for key, value in pairs(state.difficulty or {}) do
+        if value == false then
+            on["difficulty." .. key] = true
+            on.difficulty = true
+        end
+    end
+    for _, key in ipairs({ "craftable", "skillUp", "favorites", "noCooldown" }) do
+        on[key] = state[key] and true or nil
+    end
+    for _, key in ipairs({ "category", "itemClass", "slot" }) do
+        on[key] = state[key] ~= nil or nil
+    end
+    for _, key in ipairs({ "minCount", "ilvlMin", "ilvlMax", "reqMin", "reqMax" }) do
+        on[key] = (state[key] or 0) > 0 or nil
+    end
+    return on
+end
+
 local function contains(haystack, needle)
     return haystack ~= nil and string.find(lower(haystack), needle, 1, true) ~= nil
 end
@@ -171,7 +207,7 @@ end
 ---@param ctx EternityUIProfessionsFilterContext
 ---@return boolean
 function Filters.MatchesSearch(recipe, state, ctx)
-    local needle = lower(state.search):gsub("^%s+", ""):gsub("%s+$", "")
+    local needle = needleOf(state)
     if needle == "" then
         return true
     end

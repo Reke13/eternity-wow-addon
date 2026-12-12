@@ -55,7 +55,8 @@ local function v2()
     local form = view.form
     local spellsRow = form.spellsInfo:GetParent()
     local combatRow = form.combatInfo:GetParent()
-    local nameRow = form.fields[1].frame
+    -- The first field is the "Rule" heading; the name comes next.
+    local nameRow = form.fields[2].frame
     -- Every field sits beside its label, all of one height: they pair in order, with no gaps.
     -- The name and the buffs share the first line.
     expect(top(nameRow)).toBe(top(spellsRow))

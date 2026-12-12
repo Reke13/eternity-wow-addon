@@ -2,8 +2,7 @@
 -- professions as tabs with the skill bar, a row of quick filters (icons), the recipes on the left
 -- (by category and slot, colored by difficulty) and the selected recipe on the right, with its
 -- reagents and the craft buttons. The rest of the filters open in a popup. It can be resized from
--- its corner (the size is saved) and moved by its header or with the Mover; the queue is docked
--- to its right side (QueueUi.lua).
+-- its corner (the size is saved) and moved by its header or with the Mover.
 -- Everything is drawn with the core's widgets; nothing of Blizzard's is touched here.
 
 ---@type string, EternityUIProfessionsNamespace
@@ -14,7 +13,7 @@ local Data, Filters, Prices = ns.Data, ns.Filters, ns.Prices
 local Theme, Widgets, Shape = E.Theme, E.Widgets, E.Shape
 
 local KEY = addonName .. ".window"
-local MIN_WIDTH, MIN_HEIGHT = 720, 460
+local MIN_WIDTH, MIN_HEIGHT = 600, 460
 local MAX_WIDTH, MAX_HEIGHT = 1800, 1200
 local DEFAULT_WIDTH, DEFAULT_HEIGHT = 860, 560
 local ROW = 22
@@ -178,9 +177,12 @@ local function iconToggle(parent, spec, onClick)
     function button:Paint()
         local radius = math.min(Theme.radius, 5)
         local accent = Theme.accent
-        local fill = self.isActive and { accent[1], accent[2], accent[3], 0.25 }
+        -- The accent box marks a filter that narrows the list. A plain button (a difficulty while
+        -- all of them are on, the default) shows its state by its dot alone.
+        local lit = self.isActive and not self.plain
+        local fill = lit and { accent[1], accent[2], accent[3], 0.25 }
             or (self:IsMouseOver() and Theme.colors.hover or nil)
-        Shape.Paint(self.shape, radius, fill, self.isActive and accent or Theme.colors.line)
+        Shape.Paint(self.shape, radius, fill, lit and accent or Theme.colors.line)
         if self.dot then
             local c = spec.color
             Shape.Paint(self.dot.shape, 6, { c[1], c[2], c[3], self.isActive and 1 or 0.3 }, nil)
@@ -199,6 +201,45 @@ local function iconToggle(parent, spec, onClick)
     return Widgets.Track(button)
 end
 
+--- Gives a control the mark of a filter that narrows the list: the accent border and soft fill
+--- the quick filters show when on, over the control's own look. outset grows it past the control
+--- (for those without a box of their own, like sliders). control:SetFiltered(on) shows or hides it.
+---@param control table
+---@param outset number?
+---@return table control
+local function markable(control, outset)
+    local mark = Shape.New(control, "BORDER", 5)
+    if outset then
+        for _, texture in ipairs({ mark.fill, mark.border }) do
+            texture:ClearAllPoints()
+            texture:SetPoint("TOPLEFT", -outset, outset)
+            texture:SetPoint("BOTTOMRIGHT", outset, -outset)
+        end
+    end
+    control.filterMark = mark
+    local function paint()
+        if control.filtered then
+            Shape.Paint(mark, math.min(Theme.radius, 5), Theme.colors.accentSoft, Theme.accent)
+        else
+            Shape.Paint(mark, 0, nil, nil)
+        end
+    end
+    -- Repainted with the control when the theme changes.
+    local own = control.Paint
+    function control:Paint(...)
+        if own then
+            own(self, ...)
+        end
+        paint()
+    end
+    function control:SetFiltered(on)
+        self.filtered = on and true or false
+        paint()
+    end
+    paint()
+    return control
+end
+
 function Window:BuildHeader(w)
     local module = self.module
     w.blizzard = Widgets.Button(w.header, L.BLIZZARD, "ghost", function()
@@ -210,17 +251,12 @@ function Window:BuildHeader(w)
         tip:SetTitle(L.BLIZZARD)
         tip:AddHint(L.BLIZZARD_HINT)
     end, "BOTTOM")
-    w.queueButton = Widgets.Button(w.header, L.QUEUE, "ghost", function()
-        module:ToggleQueue()
-    end)
-    w.queueButton:SetHeight(26)
-    w.queueButton:SetPoint("RIGHT", w.blizzard, "LEFT", -6, 0)
 
     -- The profession's skill, as a bar between the title and the buttons, its points on it.
     local bar = CreateFrame("Frame", nil, w.header)
     bar:SetHeight(16)
     bar:SetPoint("LEFT", w.title, "RIGHT", 16, 0)
-    bar:SetPoint("RIGHT", w.queueButton, "LEFT", -16, 0)
+    bar:SetPoint("RIGHT", w.blizzard, "LEFT", -16, 0)
     bar.shape = Shape.New(bar)
     bar.fill = CreateFrame("Frame", nil, bar)
     bar.fill:SetPoint("TOPLEFT")
@@ -288,11 +324,98 @@ function Window:PlaceSkillFill()
     bar.fill:SetWidth(math.max(2, width * ratio))
 end
 
+--- A row that scrolls sideways when its content is wider than it: the mouse wheel scrolls it,
+--- and a thin bar under it, shown only then, says where it is and can be dragged. Put the
+--- content in .child and call SetContentWidth.
+---@param parent table
+---@param height number
+---@return table
+local function sideScroll(parent, height)
+    local strip = CreateFrame("Frame", nil, parent)
+    strip:SetHeight(height)
+    local scroll = CreateFrame("ScrollFrame", nil, strip)
+    scroll:SetAllPoints()
+    local child = CreateFrame("Frame", nil, scroll)
+    child:SetSize(1, height)
+    scroll:SetScrollChild(child)
+    strip.scroll, strip.child = scroll, child
+    -- The bar sits in the gap under the row; a taller frame than its line, to be easy to grab.
+    local bar = CreateFrame("Button", nil, strip)
+    bar:SetHeight(6)
+    bar:Hide()
+    bar.line = bar:CreateTexture(nil, "OVERLAY")
+    bar.line:SetPoint("LEFT")
+    bar.line:SetPoint("RIGHT")
+    bar.line:SetHeight(4)
+    strip.bar = bar
+
+    -- How far it can scroll, and its visible width (0, 0 while its width can't be read).
+    local function range()
+        local width = scroll:GetWidth()
+        if not width or (E.Secret and E.Secret.Is and E.Secret.Is(width)) or width <= 0 then
+            return 0, 0
+        end
+        return math.max(child:GetWidth() - width, 0), width
+    end
+    local function place()
+        local reach, width = range()
+        local offset = math.max(0, math.min(scroll:GetHorizontalScroll(), reach))
+        scroll:SetHorizontalScroll(offset)
+        bar:SetShown(reach > 0)
+        if reach > 0 then
+            local size = math.max(width * width / child:GetWidth(), 24)
+            bar:SetWidth(size)
+            bar:ClearAllPoints()
+            bar:SetPoint("TOPLEFT", strip, "BOTTOMLEFT", (width - size) * offset / reach, 0)
+        end
+    end
+
+    function strip:SetContentWidth(width)
+        child:SetWidth(math.max(width, 1))
+        place()
+    end
+
+    --- Scrolls to an offset, within the content.
+    ---@param offset number
+    function strip:ScrollTo(offset)
+        scroll:SetHorizontalScroll(math.max(0, math.min(offset, (range()))))
+        place()
+    end
+
+    function strip:Paint()
+        local c = Theme.colors.lineStrong
+        bar.line:SetColorTexture(c[1], c[2], c[3], c[4])
+    end
+
+    scroll:EnableMouseWheel(true)
+    scroll:SetScript("OnMouseWheel", function(_, delta)
+        strip:ScrollTo(scroll:GetHorizontalScroll() - delta * 64)
+    end)
+    scroll:SetScript("OnSizeChanged", place)
+    local function release()
+        bar:SetScript("OnUpdate", nil)
+    end
+    bar:SetScript("OnMouseDown", function()
+        local scale = bar:GetEffectiveScale()
+        local from, start = GetCursorPosition() / scale, scroll:GetHorizontalScroll()
+        bar:SetScript("OnUpdate", function()
+            local reach, width = range()
+            local track = width - bar:GetWidth()
+            if reach > 0 and track > 0 then
+                strip:ScrollTo(start + (GetCursorPosition() / scale - from) * reach / track)
+            end
+        end)
+    end)
+    bar:SetScript("OnMouseUp", release)
+    bar:SetScript("OnHide", release)
+    return strip
+end
+
 function Window:BuildTop(body)
-    local top = CreateFrame("Frame", nil, body)
+    -- The profession tabs; they scroll sideways when they don't fit.
+    local top = sideScroll(body, 30)
     top:SetPoint("TOPLEFT", PAD, -8)
     top:SetPoint("TOPRIGHT", -PAD, -8)
-    top:SetHeight(30)
     self.top = top
     self.tabs = {}
 end
@@ -331,11 +454,12 @@ local QUICK = {
 
 function Window:BuildQuick(body)
     local module = self.module
-    local bar = CreateFrame("Frame", nil, body)
-    bar:SetPoint("TOPLEFT", self.top, "BOTTOMLEFT", 0, -6)
-    bar:SetPoint("TOPRIGHT", self.top, "BOTTOMRIGHT", 0, -6)
-    bar:SetHeight(28)
-    self.quick = bar
+    -- They scroll sideways when the window is narrower than they are.
+    local strip = sideScroll(body, 28)
+    strip:SetPoint("TOPLEFT", self.top, "BOTTOMLEFT", 0, -7)
+    strip:SetPoint("TOPRIGHT", self.top, "BOTTOMRIGHT", 0, -7)
+    self.quick = strip
+    local bar = strip.child
     self.quickButtons = {}
     local x = 0
     for _, spec in ipairs(QUICK) do
@@ -353,6 +477,7 @@ function Window:BuildQuick(body)
                 button.isOn = function()
                     return module:FilterState().difficulty[key] ~= false
                 end
+                button.difficulty = key
                 button.title = L["DIFF_" .. string.upper(key)]
                 button.hint = L["DIFFICULTY_" .. string.upper(key)] .. "\n" .. L.QUICK_DIFFICULTY
             elseif spec.source then
@@ -401,7 +526,7 @@ function Window:SlotButton(index)
         return button
     end
     local module = self.module
-    button = iconToggle(self.quick, { icon = 134400 }, function(owner)
+    button = iconToggle(self.quick.child, { icon = 134400 }, function(owner)
         local state = module:FilterState()
         state.slot = state.slot ~= owner.slot and owner.slot or nil
         self:Refresh()
@@ -426,7 +551,10 @@ function Window:SlotButton(index)
 end
 
 function Window:SyncQuick()
+    -- The difficulties narrow the list only once one is off: then those still on light up.
+    local narrowing = Filters.Narrowing(self.module:FilterState())
     for _, button in ipairs(self.quickButtons) do
+        button.plain = button.difficulty ~= nil and not narrowing.difficulty
         button:SetActive(button.isOn())
     end
     -- The slots of the viewed profession, head to feet; those that don't fit stay hidden.
@@ -438,8 +566,6 @@ function Window:SyncQuick()
         end
         return a.value < b.value
     end)
-    local width = self.quick:GetWidth()
-    local room = (width and not (E.Secret and E.Secret.Is and E.Secret.Is(width))) and width or 9999
     local selected = self.module:FilterState().slot
     local x = self.slotsStart
     for index, slot in ipairs(slots) do
@@ -450,13 +576,14 @@ function Window:SyncQuick()
         button.glow:SetTexture(icon)
         button:ClearAllPoints()
         button:SetPoint("LEFT", x, 0)
-        button:SetShown(x + 28 <= room)
+        button:Show()
         button:SetActive(selected == slot.value)
         x = x + 28 + 4
     end
     for index = #slots + 1, #self.slotButtons do
         self.slotButtons[index]:Hide()
     end
+    self.quick:SetContentWidth(#slots > 0 and x - 4 or self.slotsStart - 12)
 end
 
 --- The recipe's tooltip: how to make it (what it makes, its reagents with what you have, its
@@ -537,7 +664,7 @@ function Window:BuildToolbar(body)
     bar:SetPoint("TOPRIGHT", self.quick, "BOTTOMRIGHT", 0, -8)
     bar:SetHeight(30)
     self.toolbar = bar
-    self.search = Widgets.Input(bar, nil, L.SEARCH)
+    self.search = markable(Widgets.Input(bar, nil, L.SEARCH))
     self.search:SetPoint("LEFT")
     self.search:HookScript("OnTextChanged", function(box, user)
         if user then
@@ -545,9 +672,9 @@ function Window:BuildToolbar(body)
             self:Refresh()
         end
     end)
-    self.filterButton = Widgets.Button(bar, L.FILTERS, "ghost", function()
+    self.filterButton = markable(Widgets.Button(bar, L.FILTERS, "ghost", function()
         self:SetFiltersOpen(not self.filtersOpen)
-    end)
+    end))
     self.filterButton:SetPoint("LEFT", self.search, "RIGHT", 8, 0)
     self.resetButton = Widgets.Button(bar, L.RESET, "ghost", function()
         Filters.Reset(module:FilterState())
@@ -562,7 +689,7 @@ end
 function Window:BuildList(body)
     local pane = CreateFrame("Frame", nil, body)
     pane:SetPoint("TOPLEFT", self.toolbar, "BOTTOMLEFT", 0, -8)
-    pane:SetPoint("BOTTOMLEFT", PAD, 8)
+    pane:SetPoint("BOTTOMLEFT", PAD, PAD)
     self.listPane = pane
     pane.shape = Shape.New(pane)
     self.list = Widgets.Scroll(pane)
@@ -639,7 +766,6 @@ function Window:OnRowClick(row, mouse)
     end
     local recipe = data.recipe
     if mouse == "RightButton" then
-        local module = self.module
         local favorite = Data:IsFavorite(recipe.id)
         Widgets.Menu(row, {
             {
@@ -647,18 +773,6 @@ function Window:OnRowClick(row, mouse)
                 onClick = function()
                     Data:SetFavorite(recipe.id, not favorite)
                     self:Refresh()
-                end,
-            },
-            {
-                text = L.QUEUE_ONE,
-                onClick = function()
-                    module:Enqueue(recipe, 1)
-                end,
-            },
-            {
-                text = L.QUEUE_ALL,
-                onClick = function()
-                    module:Enqueue(recipe, math.max(module:CountFor(recipe), 1))
                 end,
             },
         }, 220)
@@ -698,7 +812,7 @@ function Window:BuildDetail(body)
     local module = self.module
     local pane = CreateFrame("Frame", nil, body)
     pane:SetPoint("TOPLEFT", self.listPane, "TOPRIGHT", 10, 0)
-    pane:SetPoint("BOTTOMRIGHT", -PAD, 8)
+    pane:SetPoint("BOTTOMRIGHT", -PAD, PAD)
     self.detail = pane
 
     local icon = CreateFrame("Button", nil, pane)
@@ -791,13 +905,6 @@ function Window:BuildDetail(body)
     end)
     self.plus:SetSize(30, 30)
     self.plus:SetPoint("LEFT", self.amount, "RIGHT", 4, 0)
-    self.enqueue = Widgets.Button(controls, L.ADD_QUEUE, "ghost", function()
-        local recipe = self:SelectedRecipe()
-        if recipe then
-            module:Enqueue(recipe, self:Amount())
-        end
-    end)
-    self.enqueue:SetPoint("LEFT", self.plus, "RIGHT", 10, 0)
     self.create = Widgets.Button(controls, L.CREATE, "primary", function()
         local recipe = self:SelectedRecipe()
         if recipe then
@@ -943,7 +1050,7 @@ function Window:BuildFilters()
             Widgets.Menu(owner, entries(), 240)
         end)
         button:SetWidth(170)
-        controls[key] = button
+        controls[key] = markable(button)
         place(Widgets.Row(child, label, button))
     end
     local function pick(key, value)
@@ -959,7 +1066,7 @@ function Window:BuildFilters()
             module:FilterState()[key] = value
             changed()
         end)
-        controls[key] = control
+        controls[key] = markable(control, 4)
         return control
     end
 
@@ -987,10 +1094,13 @@ function Window:BuildFilters()
 
     title(L.FILTER_RECIPE)
     place(Widgets.Row(child, L.AT_LEAST, slider("minCount", 50)))
-    controls.searchReagents = Widgets.Toggle(child, function(value)
-        module:FilterState().searchReagents = value
-        changed()
-    end)
+    controls.searchReagents = markable(
+        Widgets.Toggle(child, function(value)
+            module:FilterState().searchReagents = value
+            changed()
+        end),
+        3
+    )
     place(Widgets.Row(child, L.SEARCH_REAGENTS, controls.searchReagents))
     menuRow(L.CATEGORY, "category", function()
         local entries = { { text = L.ALL, onClick = pick("category", nil) } }
@@ -1033,6 +1143,7 @@ function Window:BuildFilters()
         changed()
     end)
     reset:SetPoint("TOPLEFT", 0, -(y + 12))
+    self.filterReset = reset
     y = y + 54
     scroll:SetContentHeight(y)
 end
@@ -1052,6 +1163,21 @@ function Window:SyncFilterControls()
     for _, key in ipairs({ "ilvlMin", "ilvlMax", "reqMin", "reqMax" }) do
         controls[key]:SetValue(state[key] or 0)
     end
+    -- Each control that narrows the list now is marked; back at its default, it isn't.
+    local narrowing = Filters.Narrowing(state)
+    for _, key in ipairs({
+        "minCount",
+        "searchReagents",
+        "category",
+        "itemClass",
+        "slot",
+        "ilvlMin",
+        "ilvlMax",
+        "reqMin",
+        "reqMax",
+    }) do
+        controls[key]:SetFiltered(narrowing[key])
+    end
 end
 
 function Window:SetFiltersOpen(open)
@@ -1066,7 +1192,7 @@ end
 ---@return EternityUIProfessionsWindow
 function Window.New(module)
     local self = setmetatable({ module = module, rows = {}, collapsed = {} }, Window)
-    local w = Widgets.Window("EternityUIProfessionsWindow", L.TITLE, true)
+    local w = Widgets.Window("EternityUIProfessionsWindow", L.TITLE)
     self.frame = w
     w:SetFrameStrata("HIGH")
     w:SetToplevel(true)
@@ -1098,28 +1224,44 @@ function Window.New(module)
     end)
     w:HookScript("OnSizeChanged", function()
         if w:IsShown() then
-            self:Layout()
+            -- While the corner is dragged only the panes follow; the rest redraws on release.
+            self:Layout(self.sizing ~= nil)
         end
     end)
 
-    -- The corner that resizes it; the top left corner stays put while it's dragged.
+    -- The corner that resizes it; the top left corner stays put while it's dragged. The size
+    -- follows the cursor through its own OnUpdate rather than StartSizing, so the corner stays
+    -- under the cursor at any window scale.
     local grip = CreateFrame("Button", nil, w)
-    grip:SetSize(16, 16)
-    grip:SetPoint("BOTTOMRIGHT", -2, 2)
+    -- Small and in the very corner: the margin under the panes is as thin as the others.
+    grip:SetSize(12, 12)
+    grip:SetPoint("BOTTOMRIGHT")
     grip:SetFrameLevel(w:GetFrameLevel() + 20)
     grip.mark = grip:CreateTexture(nil, "ARTWORK")
     grip.mark:SetAllPoints()
     grip.mark:SetTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
-    grip:SetScript("OnMouseDown", function()
-        local left, top = w:GetLeft(), w:GetTop()
-        if left and top then
-            w:ClearAllPoints()
-            w:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+    self.grip = grip
+    local function follow()
+        local sizing = self.sizing
+        if not sizing then
+            return
         end
-        w:StartSizing("BOTTOMRIGHT")
-    end)
-    grip:SetScript("OnMouseUp", function()
-        w:StopMovingOrSizing()
+        local x, y = GetCursorPosition()
+        local scale = w:GetEffectiveScale()
+        local width = math.max(MIN_WIDTH, math.min(x / scale + sizing.dx - sizing.left, MAX_WIDTH))
+        local height = math.max(MIN_HEIGHT, math.min(sizing.top - (y / scale - sizing.dy), MAX_HEIGHT))
+        width, height = math.floor(width + 0.5), math.floor(height + 0.5)
+        if width ~= sizing.width or height ~= sizing.height then
+            sizing.width, sizing.height = width, height
+            w:SetSize(width, height)
+        end
+    end
+    local function stop()
+        if not self.sizing then
+            return
+        end
+        grip:SetScript("OnUpdate", nil)
+        self.sizing = nil
         w:SetUserPlaced(false)
         local width, height = math.floor(w:GetWidth() + 0.5), math.floor(w:GetHeight() + 0.5)
         w:SetSize(width, height)
@@ -1127,7 +1269,25 @@ function Window.New(module)
         saved.w, saved.h = width, height
         E.Mover.SaveFromFrame(KEY)
         self:Layout()
+    end
+    grip:SetScript("OnMouseDown", function(_, button)
+        if button and button ~= "LeftButton" then
+            return
+        end
+        local left, top, right, bottom = w:GetLeft(), w:GetTop(), w:GetRight(), w:GetBottom()
+        if not (left and top and right and bottom) then
+            return
+        end
+        w:ClearAllPoints()
+        w:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+        local x, y = GetCursorPosition()
+        local scale = w:GetEffectiveScale()
+        -- Where the cursor grabbed the corner, so the window doesn't jump to it.
+        self.sizing = { left = left, top = top, dx = right - x / scale, dy = y / scale - bottom }
+        grip:SetScript("OnUpdate", follow)
     end)
+    grip:SetScript("OnMouseUp", stop)
+    grip:SetScript("OnHide", stop)
 
     self:BuildHeader(w)
     self:BuildTop(w.body)
@@ -1137,18 +1297,13 @@ function Window.New(module)
     self:BuildDetail(w.body)
     self:BuildFilters()
 
-    -- Footer: what the list shows, where the data comes from, and the queue.
-    self.status = Widgets.Text(w.footer, 12, "muted")
-    self.status:SetPoint("LEFT", 12, 0)
-    self.status:SetJustifyH("LEFT")
-    self.next = Widgets.Button(w.footer, L.CRAFT_NEXT, "primary", function()
-        module:CraftNext()
-    end)
-    self.next:SetHeight(28)
-    self.next:SetPoint("RIGHT", -24, 0)
-    self.queueText = Widgets.Text(w.footer, 12, "muted")
-    self.queueText:SetPoint("RIGHT", self.next, "LEFT", -10, 0)
-    self.status:SetPoint("RIGHT", self.queueText, "LEFT", -10, 0)
+    -- Over the craft buttons, only when there's something to say: a batch being crafted, or how
+    -- old the saved recipes shown are.
+    self.status = Widgets.Text(self.detail, 12, "muted")
+    self.status:SetPoint("BOTTOMLEFT", self.controls, "TOPLEFT", 0, 8)
+    self.status:SetPoint("BOTTOMRIGHT", self.controls, "TOPRIGHT", 0, 8)
+    self.status:SetJustifyH("RIGHT")
+    self.status:SetWordWrap(false)
 
     function w.onPaint()
         -- No drop shadow unless asked: Eternity's options window has none.
@@ -1159,6 +1314,8 @@ function Window.New(module)
         local track = Theme.colors.track or Theme.colors.line
         Shape.Paint(self.skillBar.shape, radius, track, Theme.colors.line)
         Shape.Paint(self.listPane.shape, math.min(Theme.radius, 6), Theme.colors.surface, Theme.colors.line)
+        self.top:Paint()
+        self.quick:Paint()
         if w:IsShown() then
             self:Refresh()
         end
@@ -1186,18 +1343,22 @@ function Window:Register()
     })
 end
 
---- Sizes the panes for the window's width: the list takes about 40%.
-function Window:Layout()
+--- Sizes the panes for the window's width: the list takes about 40%. With quick set it only
+--- sizes them (while the corner is dragged); otherwise it redraws the window too.
+---@param quick boolean?
+function Window:Layout(quick)
     local width = self.frame:GetWidth()
     if E.Secret and E.Secret.Is and E.Secret.Is(width) then
         return
     end
-    local listWidth = math.max(280, math.floor((width - PAD * 2) * 0.4))
+    local listWidth = math.max(240, math.floor((width - PAD * 2) * 0.4))
     self.listPane:SetWidth(listWidth)
     self.search:SetWidth(math.max(140, listWidth - 190))
     -- The scroll areas' content follows their width (as Widgets.Scroll does on OnSizeChanged).
     self.list.child:SetWidth(listWidth - 8 - 12)
-    self:Refresh()
+    if not quick then
+        self:Refresh()
+    end
 end
 
 -- Drawing ------------------------------------------------------------------------------------
@@ -1249,7 +1410,7 @@ function Window:DrawTabs()
     for i, profession in ipairs(professions) do
         local tab = self.tabs[i]
         if not tab then
-            tab = Widgets.Button(self.top, "", "nav", function(button)
+            tab = Widgets.Button(self.top.child, "", "nav", function(button)
                 module:SelectProfession(button.professionID)
             end)
             tab:SetHeight(30)
@@ -1288,6 +1449,11 @@ function Window:DrawTabs()
     for i = #professions + 1, #self.tabs do
         self.tabs[i]:Hide()
     end
+    local width = 0
+    for i = 1, #professions do
+        width = width + self.tabs[i]:GetWidth() + (i > 1 and 4 or 0)
+    end
+    self.top:SetContentWidth(width)
 end
 
 function Window:DrawSkill(snapshot)
@@ -1452,16 +1618,16 @@ function Window:DrawDetail(recipe, ctx, live)
     end
     self:DrawPrices(recipe)
 
-    -- Craft controls: only for the open profession; a saved one offers to open it.
-    local open = live and not module.crafting
+    -- Craft controls: only for the open profession; a saved one offers to open it. As in
+    -- Blizzard's window, a batch being crafted doesn't lock them: only the reagents do.
     for _, button in ipairs({ self.create, self.createAll }) do
         button:SetShown(live)
     end
     self.open:SetShown(not live)
     if live then
         local now = module:CraftableNow(recipe)
-        setEnabled(self.create, open and now > 0)
-        setEnabled(self.createAll, open and now > 0)
+        setEnabled(self.create, now > 0)
+        setEnabled(self.createAll, now > 0)
         self.createAll.label:SetText(L.CREATE_ALL .. (now > 0 and (" (" .. now .. ")") or ""))
         self.createAll:SetWidth(math.max(90, self.createAll.label:GetStringWidth() + 28))
     else
@@ -1497,9 +1663,11 @@ function Window:Refresh()
     local active = Filters.ActiveCount(state)
     self.filterButton.label:SetText(active > 0 and L.FILTERS_ON:format(active) or L.FILTERS)
     self.filterButton:SetActive(self.filtersOpen)
+    self.filterButton:SetFiltered(active > 0)
     if self.search:GetText() ~= (state.search or "") then
         self.search:SetText(state.search or "")
     end
+    self.search:SetFiltered(Filters.Narrowing(state).search)
     if not snapshot then
         self.empty:SetText(L.EMPTY_NO_DATA)
     elseif #recipes == 0 then
@@ -1516,29 +1684,13 @@ function Window:Refresh()
     end
     self:DrawDetail(self:SelectedRecipe(), ctx, live)
 
-    -- Footer.
     local status
     if live then
-        status = module.crafting and L.STATUS_CRAFTING or L.STATUS_LIVE
+        status = module.crafting and L.STATUS_CRAFTING or ""
     elseif snapshot and snapshot.updated then
         status = L.STATUS_SAVED:format(ns.Ago(time() - snapshot.updated))
     else
         status = ""
     end
     self.status:SetText(status)
-    self:DrawQueueButton()
-end
-
---- The footer's "Craft next" button and queue summary.
-function Window:DrawQueueButton()
-    local module = self.module
-    local plan, queue = module:Plan(), module:QueueList()
-    -- With the queue docked beside it, its own button is the one to use.
-    local docked = module.queueWindow ~= nil and module.queueWindow.frame:IsShown()
-    self.next:SetShown(not docked)
-    self.queueText:SetShown(not docked)
-    self.queueText:SetText(#queue > 0 and L.QUEUE_SUMMARY:format(#queue, ns.Queue.Total(queue)) or L.QUEUE_EMPTY)
-    self.next.label:SetText(module:PlanLabel(plan))
-    self.next:SetWidth(math.max(120, self.next.label:GetStringWidth() + 28))
-    setEnabled(self.next, plan.action == "craft" or plan.action == "open")
 end

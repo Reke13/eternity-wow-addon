@@ -50,19 +50,20 @@ local function newControl(parent, option, onChange)
     if option.type == "toggle" then
         return Widgets.Toggle(parent, onChange)
     elseif option.type == "range" then
-        return Widgets.Slider(parent, option.min, option.max, option.step, format(option), onChange)
+        local slider = Widgets.Slider(parent, option.min, option.max, option.step, format(option), onChange)
+        return ns.RowFit.Flexible(slider, "slider")
     elseif option.type == "select" then
         local choices = {}
         for i, entry in ipairs(option.values) do
             choices[i] = { entry.value, E.Localize(entry.label) }
         end
-        return Widgets.Dropdown(parent, choices, onChange)
+        return ns.RowFit.Flexible(Widgets.Dropdown(parent, choices, onChange), "dropdown")
     elseif option.type == "color" then
         return Widgets.Color(parent, onChange)
     end
     local box = Widgets.Input(parent, onChange)
     box:SetWidth(240)
-    return box
+    return ns.RowFit.Flexible(box, "text")
 end
 
 -- The options of a group as { path, option, advanced } entries. `advanced` on an option or on its
@@ -126,6 +127,8 @@ local function fillRows(list, child, page, sections)
     end
 end
 
+local refreshList -- below
+
 -- (Re)makes a list's scroll and items in the layout in use. The scroll fills the list's parent and
 -- keeps whether it was shown; the old one is hidden. Only the layout changes: values stay stored.
 local function fillList(list)
@@ -142,6 +145,17 @@ local function fillList(list)
         ns.ListV2.Fill(list, list.scroll.child, list.page, list.sections, controlFor)
     else
         fillRows(list, list.scroll.child, list.page, list.sections)
+        -- The rows fit the window's width: laid out again when the scroll gets its size (once the
+        -- window's corner is let go, while it's resized).
+        local scroll = list.scroll
+        scroll:HookScript(
+            "OnSizeChanged",
+            ns.Window.Later(function()
+                if list.module and list.scroll == scroll then
+                    refreshList(list, list.module)
+                end
+            end)
+        )
     end
 end
 
@@ -153,7 +167,8 @@ local function newList(parent, page, sections)
     return list
 end
 
-local function refreshList(list, module)
+function refreshList(list, module)
+    list.module = module
     if list.version ~= ModulePage.Version() then
         fillList(list)
     end
@@ -181,7 +196,10 @@ local function refreshList(list, module)
                 item.row:SetPoint("TOPLEFT", 0, y)
                 item.row:SetPoint("TOPRIGHT", 0, y)
                 item.y = -y
-                y = y - ROW
+                -- In a narrow window the control narrows, or the label goes on to more lines.
+                local height = ns.RowFit.Fit(item.row, list.scroll.child:GetWidth(), ROW)
+                item.row:SetHeight(height)
+                y = y - height
             end
         end
     end
@@ -251,7 +269,7 @@ local function buildPicked(tab, frame, page, views)
             button:SetActive(key == id)
         end
         if segmented then
-            segmented:SetValue(id)
+            segmented.row:SetValue(id)
         end
         if not page.pickLists[id] then
             local list = newList(holder, page, byView[id].sections)
@@ -272,7 +290,8 @@ local function buildPicked(tab, frame, page, views)
         for _, view in ipairs(views) do
             choices[#choices + 1] = { view.id, view.text }
         end
-        segmented = Widgets.Segmented(frame, choices, page.Pick)
+        -- In a strip that scrolls sideways when there are more views than fit (Unit frames).
+        segmented = ns.HScroll.Wrap(frame, Widgets.Segmented(frame, choices, page.Pick))
     else
         for _, view in ipairs(views) do
             page.pickButtons[view.id] = Widgets.Button(frame, view.text, "nav", function()
@@ -361,6 +380,7 @@ local function buildPicked(tab, frame, page, views)
         if onTop then
             segmented:ClearAllPoints()
             segmented:SetPoint("TOPLEFT", 0, top)
+            segmented:SetPoint("TOPRIGHT", 0, top)
             holder:SetPoint("TOPLEFT", 0, top - TOP_PICKER)
             return
         end
@@ -474,6 +494,7 @@ local function applyLayout(page)
         place()
     end
     page.selector:SetShown(not v2)
+    page.selectorStrip:SetShown(not v2)
     page.tabBar:SetShown(v2)
     for _, entry in pairs(page.tabs) do
         entry.frame:SetPoint("TOPLEFT", 0, -TAB_TOP[v2 and "v2" or "v1"])
@@ -540,7 +561,8 @@ local function build(page, frame)
     end
 
     page.selector = Widgets.Segmented(frame, choices, page.ShowTab)
-    page.selector:SetPoint("TOPLEFT")
+    page.selectorStrip = ns.HScroll.Wrap(frame, page.selector)
+    page.selectorStrip:SetPoint("TOPLEFT")
     page.tabBar = ns.ListV2.Tabs(frame, choices, page.ShowTab)
     page.tabBar:SetPoint("TOPLEFT")
     page.tabBar:SetPoint("TOPRIGHT")
@@ -565,10 +587,27 @@ local function build(page, frame)
 
     -- Buttons the module adds beside the switch: { text, onClick }.
     local anchor = page.mover
+    local actions = {}
     for _, action in ipairs(module.actions or {}) do
         local button = Widgets.Button(frame, action.text, "ghost", action.onClick)
         button:SetPoint("RIGHT", anchor, "LEFT", -14, 0)
         anchor = button
+        actions[#actions + 1] = button
+    end
+
+    -- The tabs share their line with the switch and the buttons: they end before them, and
+    -- scroll sideways when they don't fit in what's left.
+    function page.PlaceTabs()
+        local inset = page.enabled:GetWidth() + 10 + label:GetStringWidth()
+        if page.mover:IsShown() or #actions > 0 then
+            inset = inset + 14 + page.mover:GetWidth()
+        end
+        for _, button in ipairs(actions) do
+            inset = inset + 14 + button:GetWidth()
+        end
+        inset = math.ceil(inset) + 16
+        page.tabBar:SetRightInset(inset)
+        page.selectorStrip:SetPoint("TOPRIGHT", -inset, 0)
     end
 
     -- The module's chosen tab first, or the last one.
@@ -643,6 +682,7 @@ function ModulePage.AddAll()
                 applyLayout(page)
                 page.enabled:SetValue(E.store:IsModuleEnabled(module.name))
                 page.mover:SetShown(ns.MoverSession.HasElements(module.name))
+                page.PlaceTabs()
                 for _, list in ipairs(page.lists) do
                     refreshList(list, module)
                 end

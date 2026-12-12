@@ -27,6 +27,11 @@ local EVENTS = {
     "PLAYER_MOUNT_DISPLAY_CHANGED",
     "GROUP_ROSTER_UPDATE",
     "ZONE_CHANGED_NEW_AREA",
+    -- Rules limited to places: a subzone's own map (a city floor, a cave) and loading screens.
+    "ZONE_CHANGED",
+    "ZONE_CHANGED_INDOORS",
+    "LOADING_SCREEN_ENABLED",
+    "LOADING_SCREEN_DISABLED",
     "UPDATE_INVENTORY_DURABILITY",
     "BAG_UPDATE_DELAYED",
 }
@@ -43,6 +48,7 @@ local WAKE_MARGIN = 0.05
 ---@field armed boolean? sounds may play: the first evaluation is silent
 ---@field wakeTimer table? the timer of SetWake
 ---@field wakeAt number? when it goes off
+---@field loading boolean? a loading screen is up: the place is unknown, the row stays as it was
 local Module = {
     schema = ns.OptionsSchema,
     state = {},
@@ -60,9 +66,13 @@ ns.Module = Module
 -- Internals reachable from the tests.
 Module.Rules, Module.Conditions, Module.Checks, Module.Display, Module.Editor =
     Rules, Conditions, Checks, Display, Editor
+Module.Places, Module.L = ns.Places, L
 
 --- Checks every rule now and redraws the row.
 function Module:Evaluate()
+    if self.loading then
+        return
+    end
     local context = Conditions.Context()
     local items = {}
     local sound
@@ -170,6 +180,11 @@ function Module:OnEvent(event, ...)
     elseif event == "PLAYER_REGEN_ENABLED" and self.combatTicker then
         self.combatTicker:Cancel()
         self.combatTicker = nil
+    elseif event == "LOADING_SCREEN_ENABLED" then
+        self.loading = true
+        return
+    elseif event == "LOADING_SCREEN_DISABLED" or event == "PLAYER_ENTERING_WORLD" then
+        self.loading = false
     end
     self:Schedule()
 end
@@ -211,6 +226,7 @@ end
 
 function Module:OnDisable()
     self.running = false
+    self.loading = false
     self.state = {}
     if self.ticker then
         self.ticker:Cancel()
@@ -262,6 +278,9 @@ function Module:Report()
             Checks.known and L.YES or L.NO
         )
     )
+    -- The IDs the place lists compare with.
+    local here = context.here
+    print(L.DEBUG_PLACE:format(tostring(here.instance or "-"), tostring(here.map or "-"), tostring(here.zone or "-")))
     local now = GetTime()
     for _, rule in ipairs(Rules.List()) do
         if rule.kind == "buff" then

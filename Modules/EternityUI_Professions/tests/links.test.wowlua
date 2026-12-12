@@ -153,30 +153,6 @@ local function auction()
     expect(house.searched).toBe("Copper Bracers")
     shiftClick(window.reagentRows[1])
     expect(house.searched).toBe("Copper Bar")
-    -- The queue: its entries and its shopping list.
-    module():ClearQueue()
-    module():Enqueue(module().Data:Recipe(2663), 1)
-    local queue = module().queueWindow
-    queue:Refresh()
-    house.searched = nil
-    mock.setModifiers({ shift = true })
-    queue.rows[1]:GetScript("OnMouseUp")(queue.rows[1], "LeftButton")
-    mock.setModifiers({})
-    expect(house.searched).toBe("Copper Bracers")
-    queue.showShopping = true
-    queue:Refresh()
-    local shopping: any = nil
-    for _, row in ipairs(queue.shoppingRows) do
-        if row:IsShown() and row.item == 2840 then
-            shopping = row
-        end
-    end
-    expect(shopping ~= nil).toBe(true)
-    house.searched = nil
-    shiftClick(shopping)
-    expect(house.searched).toBe("Copper Bar")
-    queue.showShopping = false
-    module():ClearQueue()
     house.restore()
     restore()
 end

@@ -373,10 +373,22 @@ function ChatSkin:ApplyEditBox(box, frame)
     decor:ClearAllPoints()
     -- As wide as the chat's background: the box's own edges stick out past it by a few units.
     local pad = opt("background.style") == "eternity" and opt("background.padding") or 0
+    -- A chat window showing secret lines (an instance, combat) can answer its edges as secrets:
+    -- then the default inset stays.
     local left, right = 4, -4
-    if frame and frame:GetLeft() and box:GetLeft() then
-        left = frame:GetLeft() - pad - box:GetLeft()
-        right = frame:GetRight() + pad - box:GetRight()
+    if frame then
+        local frameLeft, frameRight = frame:GetLeft(), frame:GetRight()
+        local boxLeft, boxRight = box:GetLeft(), box:GetRight()
+        if
+            frameLeft
+            and frameRight
+            and boxLeft
+            and boxRight
+            and E.Secret.Known(frameLeft, frameRight, boxLeft, boxRight)
+        then
+            left = frameLeft - pad - boxLeft
+            right = frameRight + pad - boxRight
+        end
     end
     decor:SetPoint("TOPLEFT", box, "TOPLEFT", left, -3)
     decor:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", right, 3)
@@ -473,7 +485,7 @@ function ChatSkin:ApplyPlacements()
             -- and they aren't the same width, so the button's arrow sat off the bar's. Both are
             -- anchored by their centers on the column where Blizzard puts the bar (just right of the
             -- frame); the button goes down to our background's bottom edge.
-            local half = (bar:GetWidth() or 0) / 2
+            local half = (E.Secret.Plain(bar:GetWidth(), 0) or 0) / 2
             local inset = math.min(backgroundPadding(), 2)
             self:Place(button, function(scroll)
                 scroll:SetPoint("BOTTOM", frame, "BOTTOMRIGHT", half, inset - backgroundPadding())

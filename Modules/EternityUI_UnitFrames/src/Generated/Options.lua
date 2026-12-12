@@ -1144,6 +1144,181 @@ ns.OptionsSchema = {
             },
         },
         {
+            id = "auraTime",
+            label = {
+                enUS = "Aura time",
+                esES = "Tiempo de las auras",
+            },
+            options = {
+                {
+                    id = "enabled",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Show the time left",
+                        esES = "Mostrar el tiempo restante",
+                    },
+                    description = {
+                        enUS = "On every frame. Each frame can turn it off under Auras: look.",
+                        esES = "En todos los marcos. Cada marco puede apagarlo en Auras: aspecto.",
+                    },
+                },
+                {
+                    id = "hideBlizzard",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Hide Blizzard's numbers",
+                        esES = "Ocultar los números de Blizzard",
+                    },
+                    description = {
+                        enUS = "For frames without the time left. With it on they're always hidden: never two numbers.",
+                        esES = "Para los marcos sin el tiempo restante. Con él, siempre se ocultan: nunca dos números.",
+                    },
+                },
+                {
+                    id = "showBelow",
+                    type = "range",
+                    default = 0,
+                    min = 0,
+                    max = 600,
+                    step = 5,
+                    label = {
+                        enUS = "Only under (s)",
+                        esES = "Solo por debajo de (s)",
+                    },
+                    description = {
+                        enUS = "The number shows only when less than this is left. 0 always shows it.",
+                        esES = "El número solo se ve cuando queda menos que esto. Con 0 siempre se ve.",
+                    },
+                },
+                {
+                    id = "decimals",
+                    type = "range",
+                    default = 3,
+                    min = 0,
+                    max = 10,
+                    step = 1,
+                    label = {
+                        enUS = "Decimals below (s)",
+                        esES = "Decimales por debajo de (s)",
+                    },
+                    description = {
+                        enUS = "0 never shows decimals.",
+                        esES = "Con 0 nunca se ven decimales.",
+                    },
+                },
+                {
+                    id = "format",
+                    type = "select",
+                    default = "seconds",
+                    label = {
+                        enUS = "Format",
+                        esES = "Formato",
+                    },
+                    description = {
+                        enUS = "Seconds: 90, 125, up to 10 minutes, then minutes (85m). Minutes: from a minute (2m), then hours.",
+                        esES = "Segundos: 90, 125, hasta 10 minutos, luego minutos (85m). Minutos: desde un minuto (2m), luego horas.",
+                    },
+                    values = {
+                        {
+                            value = "seconds",
+                            label = {
+                                enUS = "Seconds (90, 125)",
+                                esES = "Segundos (90, 125)",
+                            },
+                        },
+                        {
+                            value = "minutes",
+                            label = {
+                                enUS = "Minutes (2m, 3m)",
+                                esES = "Minutos (2m, 3m)",
+                            },
+                        },
+                    },
+                },
+                {
+                    id = "outline",
+                    type = "select",
+                    default = "OUTLINE",
+                    label = {
+                        enUS = "Text outline",
+                        esES = "Contorno del texto",
+                    },
+                    description = {
+                        enUS = "The font is the frames' (Look > Font).",
+                        esES = "La fuente es la de los marcos (Aspecto > Fuente).",
+                    },
+                    values = {
+                        {
+                            value = "NONE",
+                            label = {
+                                enUS = "None",
+                                esES = "Ninguno",
+                            },
+                        },
+                        {
+                            value = "OUTLINE",
+                            label = {
+                                enUS = "Outline",
+                                esES = "Contorno",
+                            },
+                        },
+                        {
+                            value = "THICKOUTLINE",
+                            label = {
+                                enUS = "Thick outline",
+                                esES = "Contorno grueso",
+                            },
+                        },
+                    },
+                },
+                {
+                    id = "colorMinutes",
+                    type = "color",
+                    default = "#FFFFFF",
+                    label = {
+                        enUS = "Color over a minute",
+                        esES = "Color de más de un minuto",
+                    },
+                },
+                {
+                    id = "colorSeconds",
+                    type = "color",
+                    default = "#FFE14D",
+                    label = {
+                        enUS = "Color under a minute",
+                        esES = "Color de menos de un minuto",
+                    },
+                },
+                {
+                    id = "colorExpiring",
+                    type = "color",
+                    default = "#FF4D4D",
+                    label = {
+                        enUS = "Color when about to end",
+                        esES = "Color al terminar",
+                    },
+                },
+                {
+                    id = "expiring",
+                    type = "range",
+                    default = 5,
+                    min = 0,
+                    max = 30,
+                    step = 1,
+                    label = {
+                        enUS = "About to end below (s)",
+                        esES = "Al terminar por debajo de (s)",
+                    },
+                    description = {
+                        enUS = "0 never uses that color.",
+                        esES = "Con 0 nunca se usa ese color.",
+                    },
+                },
+            },
+        },
+        {
             id = "player",
             label = {
                 enUS = "Frame",
@@ -2050,6 +2225,109 @@ ns.OptionsSchema = {
                     description = {
                         enUS = "Magic blue, curse purple, disease brown, poison green; red without a type.",
                         esES = "Magia azul, maldición morada, enfermedad marrón, veneno verde; rojo sin tipo.",
+                    },
+                },
+                {
+                    id = "timeText",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Time left inside the icons",
+                        esES = "Tiempo restante dentro de los iconos",
+                    },
+                    description = {
+                        enUS = "Seconds left on each buff and debuff. Colors and format under General > Aura time.",
+                        esES = "Los segundos que le quedan a cada bufo y perjuicio. Colores y formato en General > Tiempo de las auras.",
+                    },
+                },
+                {
+                    id = "timePosition",
+                    type = "select",
+                    default = "center",
+                    label = {
+                        enUS = "Time: where",
+                        esES = "Tiempo: dónde",
+                    },
+                    values = {
+                        {
+                            value = "center",
+                            label = {
+                                enUS = "Center",
+                                esES = "Centro",
+                            },
+                        },
+                        {
+                            value = "top",
+                            label = {
+                                enUS = "Top",
+                                esES = "Arriba",
+                            },
+                        },
+                        {
+                            value = "bottom",
+                            label = {
+                                enUS = "Bottom",
+                                esES = "Abajo",
+                            },
+                        },
+                        {
+                            value = "topleft",
+                            label = {
+                                enUS = "Top left",
+                                esES = "Arriba a la izquierda",
+                            },
+                        },
+                        {
+                            value = "topright",
+                            label = {
+                                enUS = "Top right",
+                                esES = "Arriba a la derecha",
+                            },
+                        },
+                        {
+                            value = "bottomleft",
+                            label = {
+                                enUS = "Bottom left",
+                                esES = "Abajo a la izquierda",
+                            },
+                        },
+                        {
+                            value = "bottomright",
+                            label = {
+                                enUS = "Bottom right",
+                                esES = "Abajo a la derecha",
+                            },
+                        },
+                        {
+                            value = "below",
+                            label = {
+                                enUS = "Under the icon",
+                                esES = "Debajo del icono",
+                            },
+                        },
+                        {
+                            value = "above",
+                            label = {
+                                enUS = "Over the icon",
+                                esES = "Encima del icono",
+                            },
+                        },
+                    },
+                },
+                {
+                    id = "timeSize",
+                    type = "range",
+                    default = 50,
+                    min = 20,
+                    max = 100,
+                    step = 5,
+                    label = {
+                        enUS = "Time: size (% of the icon)",
+                        esES = "Tiempo: tamaño (% del icono)",
+                    },
+                    description = {
+                        enUS = "The number follows the icons' size.",
+                        esES = "El número sigue el tamaño de los iconos.",
                     },
                 },
             },
@@ -3647,6 +3925,109 @@ ns.OptionsSchema = {
                     description = {
                         enUS = "Magic blue, curse purple, disease brown, poison green; red without a type.",
                         esES = "Magia azul, maldición morada, enfermedad marrón, veneno verde; rojo sin tipo.",
+                    },
+                },
+                {
+                    id = "timeText",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Time left inside the icons",
+                        esES = "Tiempo restante dentro de los iconos",
+                    },
+                    description = {
+                        enUS = "Seconds left on each buff and debuff. Colors and format under General > Aura time.",
+                        esES = "Los segundos que le quedan a cada bufo y perjuicio. Colores y formato en General > Tiempo de las auras.",
+                    },
+                },
+                {
+                    id = "timePosition",
+                    type = "select",
+                    default = "center",
+                    label = {
+                        enUS = "Time: where",
+                        esES = "Tiempo: dónde",
+                    },
+                    values = {
+                        {
+                            value = "center",
+                            label = {
+                                enUS = "Center",
+                                esES = "Centro",
+                            },
+                        },
+                        {
+                            value = "top",
+                            label = {
+                                enUS = "Top",
+                                esES = "Arriba",
+                            },
+                        },
+                        {
+                            value = "bottom",
+                            label = {
+                                enUS = "Bottom",
+                                esES = "Abajo",
+                            },
+                        },
+                        {
+                            value = "topleft",
+                            label = {
+                                enUS = "Top left",
+                                esES = "Arriba a la izquierda",
+                            },
+                        },
+                        {
+                            value = "topright",
+                            label = {
+                                enUS = "Top right",
+                                esES = "Arriba a la derecha",
+                            },
+                        },
+                        {
+                            value = "bottomleft",
+                            label = {
+                                enUS = "Bottom left",
+                                esES = "Abajo a la izquierda",
+                            },
+                        },
+                        {
+                            value = "bottomright",
+                            label = {
+                                enUS = "Bottom right",
+                                esES = "Abajo a la derecha",
+                            },
+                        },
+                        {
+                            value = "below",
+                            label = {
+                                enUS = "Under the icon",
+                                esES = "Debajo del icono",
+                            },
+                        },
+                        {
+                            value = "above",
+                            label = {
+                                enUS = "Over the icon",
+                                esES = "Encima del icono",
+                            },
+                        },
+                    },
+                },
+                {
+                    id = "timeSize",
+                    type = "range",
+                    default = 50,
+                    min = 20,
+                    max = 100,
+                    step = 5,
+                    label = {
+                        enUS = "Time: size (% of the icon)",
+                        esES = "Tiempo: tamaño (% del icono)",
+                    },
+                    description = {
+                        enUS = "The number follows the icons' size.",
+                        esES = "El número sigue el tamaño de los iconos.",
                     },
                 },
             },
@@ -5256,6 +5637,109 @@ ns.OptionsSchema = {
                         esES = "Magia azul, maldición morada, enfermedad marrón, veneno verde; rojo sin tipo.",
                     },
                 },
+                {
+                    id = "timeText",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Time left inside the icons",
+                        esES = "Tiempo restante dentro de los iconos",
+                    },
+                    description = {
+                        enUS = "Seconds left on each buff and debuff. Colors and format under General > Aura time.",
+                        esES = "Los segundos que le quedan a cada bufo y perjuicio. Colores y formato en General > Tiempo de las auras.",
+                    },
+                },
+                {
+                    id = "timePosition",
+                    type = "select",
+                    default = "center",
+                    label = {
+                        enUS = "Time: where",
+                        esES = "Tiempo: dónde",
+                    },
+                    values = {
+                        {
+                            value = "center",
+                            label = {
+                                enUS = "Center",
+                                esES = "Centro",
+                            },
+                        },
+                        {
+                            value = "top",
+                            label = {
+                                enUS = "Top",
+                                esES = "Arriba",
+                            },
+                        },
+                        {
+                            value = "bottom",
+                            label = {
+                                enUS = "Bottom",
+                                esES = "Abajo",
+                            },
+                        },
+                        {
+                            value = "topleft",
+                            label = {
+                                enUS = "Top left",
+                                esES = "Arriba a la izquierda",
+                            },
+                        },
+                        {
+                            value = "topright",
+                            label = {
+                                enUS = "Top right",
+                                esES = "Arriba a la derecha",
+                            },
+                        },
+                        {
+                            value = "bottomleft",
+                            label = {
+                                enUS = "Bottom left",
+                                esES = "Abajo a la izquierda",
+                            },
+                        },
+                        {
+                            value = "bottomright",
+                            label = {
+                                enUS = "Bottom right",
+                                esES = "Abajo a la derecha",
+                            },
+                        },
+                        {
+                            value = "below",
+                            label = {
+                                enUS = "Under the icon",
+                                esES = "Debajo del icono",
+                            },
+                        },
+                        {
+                            value = "above",
+                            label = {
+                                enUS = "Over the icon",
+                                esES = "Encima del icono",
+                            },
+                        },
+                    },
+                },
+                {
+                    id = "timeSize",
+                    type = "range",
+                    default = 50,
+                    min = 20,
+                    max = 100,
+                    step = 5,
+                    label = {
+                        enUS = "Time: size (% of the icon)",
+                        esES = "Tiempo: tamaño (% del icono)",
+                    },
+                    description = {
+                        enUS = "The number follows the icons' size.",
+                        esES = "El número sigue el tamaño de los iconos.",
+                    },
+                },
             },
         },
         {
@@ -6825,6 +7309,109 @@ ns.OptionsSchema = {
                     description = {
                         enUS = "Magic blue, curse purple, disease brown, poison green; red without a type.",
                         esES = "Magia azul, maldición morada, enfermedad marrón, veneno verde; rojo sin tipo.",
+                    },
+                },
+                {
+                    id = "timeText",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Time left inside the icons",
+                        esES = "Tiempo restante dentro de los iconos",
+                    },
+                    description = {
+                        enUS = "Seconds left on each buff and debuff. Colors and format under General > Aura time.",
+                        esES = "Los segundos que le quedan a cada bufo y perjuicio. Colores y formato en General > Tiempo de las auras.",
+                    },
+                },
+                {
+                    id = "timePosition",
+                    type = "select",
+                    default = "center",
+                    label = {
+                        enUS = "Time: where",
+                        esES = "Tiempo: dónde",
+                    },
+                    values = {
+                        {
+                            value = "center",
+                            label = {
+                                enUS = "Center",
+                                esES = "Centro",
+                            },
+                        },
+                        {
+                            value = "top",
+                            label = {
+                                enUS = "Top",
+                                esES = "Arriba",
+                            },
+                        },
+                        {
+                            value = "bottom",
+                            label = {
+                                enUS = "Bottom",
+                                esES = "Abajo",
+                            },
+                        },
+                        {
+                            value = "topleft",
+                            label = {
+                                enUS = "Top left",
+                                esES = "Arriba a la izquierda",
+                            },
+                        },
+                        {
+                            value = "topright",
+                            label = {
+                                enUS = "Top right",
+                                esES = "Arriba a la derecha",
+                            },
+                        },
+                        {
+                            value = "bottomleft",
+                            label = {
+                                enUS = "Bottom left",
+                                esES = "Abajo a la izquierda",
+                            },
+                        },
+                        {
+                            value = "bottomright",
+                            label = {
+                                enUS = "Bottom right",
+                                esES = "Abajo a la derecha",
+                            },
+                        },
+                        {
+                            value = "below",
+                            label = {
+                                enUS = "Under the icon",
+                                esES = "Debajo del icono",
+                            },
+                        },
+                        {
+                            value = "above",
+                            label = {
+                                enUS = "Over the icon",
+                                esES = "Encima del icono",
+                            },
+                        },
+                    },
+                },
+                {
+                    id = "timeSize",
+                    type = "range",
+                    default = 50,
+                    min = 20,
+                    max = 100,
+                    step = 5,
+                    label = {
+                        enUS = "Time: size (% of the icon)",
+                        esES = "Tiempo: tamaño (% del icono)",
+                    },
+                    description = {
+                        enUS = "The number follows the icons' size.",
+                        esES = "El número sigue el tamaño de los iconos.",
                     },
                 },
             },
@@ -8432,6 +9019,109 @@ ns.OptionsSchema = {
                     description = {
                         enUS = "Magic blue, curse purple, disease brown, poison green; red without a type.",
                         esES = "Magia azul, maldición morada, enfermedad marrón, veneno verde; rojo sin tipo.",
+                    },
+                },
+                {
+                    id = "timeText",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Time left inside the icons",
+                        esES = "Tiempo restante dentro de los iconos",
+                    },
+                    description = {
+                        enUS = "Seconds left on each buff and debuff. Colors and format under General > Aura time.",
+                        esES = "Los segundos que le quedan a cada bufo y perjuicio. Colores y formato en General > Tiempo de las auras.",
+                    },
+                },
+                {
+                    id = "timePosition",
+                    type = "select",
+                    default = "center",
+                    label = {
+                        enUS = "Time: where",
+                        esES = "Tiempo: dónde",
+                    },
+                    values = {
+                        {
+                            value = "center",
+                            label = {
+                                enUS = "Center",
+                                esES = "Centro",
+                            },
+                        },
+                        {
+                            value = "top",
+                            label = {
+                                enUS = "Top",
+                                esES = "Arriba",
+                            },
+                        },
+                        {
+                            value = "bottom",
+                            label = {
+                                enUS = "Bottom",
+                                esES = "Abajo",
+                            },
+                        },
+                        {
+                            value = "topleft",
+                            label = {
+                                enUS = "Top left",
+                                esES = "Arriba a la izquierda",
+                            },
+                        },
+                        {
+                            value = "topright",
+                            label = {
+                                enUS = "Top right",
+                                esES = "Arriba a la derecha",
+                            },
+                        },
+                        {
+                            value = "bottomleft",
+                            label = {
+                                enUS = "Bottom left",
+                                esES = "Abajo a la izquierda",
+                            },
+                        },
+                        {
+                            value = "bottomright",
+                            label = {
+                                enUS = "Bottom right",
+                                esES = "Abajo a la derecha",
+                            },
+                        },
+                        {
+                            value = "below",
+                            label = {
+                                enUS = "Under the icon",
+                                esES = "Debajo del icono",
+                            },
+                        },
+                        {
+                            value = "above",
+                            label = {
+                                enUS = "Over the icon",
+                                esES = "Encima del icono",
+                            },
+                        },
+                    },
+                },
+                {
+                    id = "timeSize",
+                    type = "range",
+                    default = 50,
+                    min = 20,
+                    max = 100,
+                    step = 5,
+                    label = {
+                        enUS = "Time: size (% of the icon)",
+                        esES = "Tiempo: tamaño (% del icono)",
+                    },
+                    description = {
+                        enUS = "The number follows the icons' size.",
+                        esES = "El número sigue el tamaño de los iconos.",
                     },
                 },
             },
@@ -10072,6 +10762,109 @@ ns.OptionsSchema = {
                     description = {
                         enUS = "Magic blue, curse purple, disease brown, poison green; red without a type.",
                         esES = "Magia azul, maldición morada, enfermedad marrón, veneno verde; rojo sin tipo.",
+                    },
+                },
+                {
+                    id = "timeText",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Time left inside the icons",
+                        esES = "Tiempo restante dentro de los iconos",
+                    },
+                    description = {
+                        enUS = "Seconds left on each buff and debuff. Colors and format under General > Aura time.",
+                        esES = "Los segundos que le quedan a cada bufo y perjuicio. Colores y formato en General > Tiempo de las auras.",
+                    },
+                },
+                {
+                    id = "timePosition",
+                    type = "select",
+                    default = "center",
+                    label = {
+                        enUS = "Time: where",
+                        esES = "Tiempo: dónde",
+                    },
+                    values = {
+                        {
+                            value = "center",
+                            label = {
+                                enUS = "Center",
+                                esES = "Centro",
+                            },
+                        },
+                        {
+                            value = "top",
+                            label = {
+                                enUS = "Top",
+                                esES = "Arriba",
+                            },
+                        },
+                        {
+                            value = "bottom",
+                            label = {
+                                enUS = "Bottom",
+                                esES = "Abajo",
+                            },
+                        },
+                        {
+                            value = "topleft",
+                            label = {
+                                enUS = "Top left",
+                                esES = "Arriba a la izquierda",
+                            },
+                        },
+                        {
+                            value = "topright",
+                            label = {
+                                enUS = "Top right",
+                                esES = "Arriba a la derecha",
+                            },
+                        },
+                        {
+                            value = "bottomleft",
+                            label = {
+                                enUS = "Bottom left",
+                                esES = "Abajo a la izquierda",
+                            },
+                        },
+                        {
+                            value = "bottomright",
+                            label = {
+                                enUS = "Bottom right",
+                                esES = "Abajo a la derecha",
+                            },
+                        },
+                        {
+                            value = "below",
+                            label = {
+                                enUS = "Under the icon",
+                                esES = "Debajo del icono",
+                            },
+                        },
+                        {
+                            value = "above",
+                            label = {
+                                enUS = "Over the icon",
+                                esES = "Encima del icono",
+                            },
+                        },
+                    },
+                },
+                {
+                    id = "timeSize",
+                    type = "range",
+                    default = 50,
+                    min = 20,
+                    max = 100,
+                    step = 5,
+                    label = {
+                        enUS = "Time: size (% of the icon)",
+                        esES = "Tiempo: tamaño (% del icono)",
+                    },
+                    description = {
+                        enUS = "The number follows the icons' size.",
+                        esES = "El número sigue el tamaño de los iconos.",
                     },
                 },
             },
@@ -12151,6 +12944,109 @@ ns.OptionsSchema = {
                         esES = "Magia azul, maldición morada, enfermedad marrón, veneno verde; rojo sin tipo.",
                     },
                 },
+                {
+                    id = "timeText",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Time left inside the icons",
+                        esES = "Tiempo restante dentro de los iconos",
+                    },
+                    description = {
+                        enUS = "Seconds left on each buff and debuff. Colors and format under General > Aura time.",
+                        esES = "Los segundos que le quedan a cada bufo y perjuicio. Colores y formato en General > Tiempo de las auras.",
+                    },
+                },
+                {
+                    id = "timePosition",
+                    type = "select",
+                    default = "center",
+                    label = {
+                        enUS = "Time: where",
+                        esES = "Tiempo: dónde",
+                    },
+                    values = {
+                        {
+                            value = "center",
+                            label = {
+                                enUS = "Center",
+                                esES = "Centro",
+                            },
+                        },
+                        {
+                            value = "top",
+                            label = {
+                                enUS = "Top",
+                                esES = "Arriba",
+                            },
+                        },
+                        {
+                            value = "bottom",
+                            label = {
+                                enUS = "Bottom",
+                                esES = "Abajo",
+                            },
+                        },
+                        {
+                            value = "topleft",
+                            label = {
+                                enUS = "Top left",
+                                esES = "Arriba a la izquierda",
+                            },
+                        },
+                        {
+                            value = "topright",
+                            label = {
+                                enUS = "Top right",
+                                esES = "Arriba a la derecha",
+                            },
+                        },
+                        {
+                            value = "bottomleft",
+                            label = {
+                                enUS = "Bottom left",
+                                esES = "Abajo a la izquierda",
+                            },
+                        },
+                        {
+                            value = "bottomright",
+                            label = {
+                                enUS = "Bottom right",
+                                esES = "Abajo a la derecha",
+                            },
+                        },
+                        {
+                            value = "below",
+                            label = {
+                                enUS = "Under the icon",
+                                esES = "Debajo del icono",
+                            },
+                        },
+                        {
+                            value = "above",
+                            label = {
+                                enUS = "Over the icon",
+                                esES = "Encima del icono",
+                            },
+                        },
+                    },
+                },
+                {
+                    id = "timeSize",
+                    type = "range",
+                    default = 50,
+                    min = 20,
+                    max = 100,
+                    step = 5,
+                    label = {
+                        enUS = "Time: size (% of the icon)",
+                        esES = "Tiempo: tamaño (% del icono)",
+                    },
+                    description = {
+                        enUS = "The number follows the icons' size.",
+                        esES = "El número sigue el tamaño de los iconos.",
+                    },
+                },
             },
         },
         {
@@ -13944,6 +14840,109 @@ ns.OptionsSchema = {
                         esES = "Magia azul, maldición morada, enfermedad marrón, veneno verde; rojo sin tipo.",
                     },
                 },
+                {
+                    id = "timeText",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Time left inside the icons",
+                        esES = "Tiempo restante dentro de los iconos",
+                    },
+                    description = {
+                        enUS = "Seconds left on each buff and debuff. Colors and format under General > Aura time.",
+                        esES = "Los segundos que le quedan a cada bufo y perjuicio. Colores y formato en General > Tiempo de las auras.",
+                    },
+                },
+                {
+                    id = "timePosition",
+                    type = "select",
+                    default = "center",
+                    label = {
+                        enUS = "Time: where",
+                        esES = "Tiempo: dónde",
+                    },
+                    values = {
+                        {
+                            value = "center",
+                            label = {
+                                enUS = "Center",
+                                esES = "Centro",
+                            },
+                        },
+                        {
+                            value = "top",
+                            label = {
+                                enUS = "Top",
+                                esES = "Arriba",
+                            },
+                        },
+                        {
+                            value = "bottom",
+                            label = {
+                                enUS = "Bottom",
+                                esES = "Abajo",
+                            },
+                        },
+                        {
+                            value = "topleft",
+                            label = {
+                                enUS = "Top left",
+                                esES = "Arriba a la izquierda",
+                            },
+                        },
+                        {
+                            value = "topright",
+                            label = {
+                                enUS = "Top right",
+                                esES = "Arriba a la derecha",
+                            },
+                        },
+                        {
+                            value = "bottomleft",
+                            label = {
+                                enUS = "Bottom left",
+                                esES = "Abajo a la izquierda",
+                            },
+                        },
+                        {
+                            value = "bottomright",
+                            label = {
+                                enUS = "Bottom right",
+                                esES = "Abajo a la derecha",
+                            },
+                        },
+                        {
+                            value = "below",
+                            label = {
+                                enUS = "Under the icon",
+                                esES = "Debajo del icono",
+                            },
+                        },
+                        {
+                            value = "above",
+                            label = {
+                                enUS = "Over the icon",
+                                esES = "Encima del icono",
+                            },
+                        },
+                    },
+                },
+                {
+                    id = "timeSize",
+                    type = "range",
+                    default = 50,
+                    min = 20,
+                    max = 100,
+                    step = 5,
+                    label = {
+                        enUS = "Time: size (% of the icon)",
+                        esES = "Tiempo: tamaño (% del icono)",
+                    },
+                    description = {
+                        enUS = "The number follows the icons' size.",
+                        esES = "El número sigue el tamaño de los iconos.",
+                    },
+                },
             },
         },
         {
@@ -15577,6 +16576,109 @@ ns.OptionsSchema = {
                     description = {
                         enUS = "Magic blue, curse purple, disease brown, poison green; red without a type.",
                         esES = "Magia azul, maldición morada, enfermedad marrón, veneno verde; rojo sin tipo.",
+                    },
+                },
+                {
+                    id = "timeText",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Time left inside the icons",
+                        esES = "Tiempo restante dentro de los iconos",
+                    },
+                    description = {
+                        enUS = "Seconds left on each buff and debuff. Colors and format under General > Aura time.",
+                        esES = "Los segundos que le quedan a cada bufo y perjuicio. Colores y formato en General > Tiempo de las auras.",
+                    },
+                },
+                {
+                    id = "timePosition",
+                    type = "select",
+                    default = "center",
+                    label = {
+                        enUS = "Time: where",
+                        esES = "Tiempo: dónde",
+                    },
+                    values = {
+                        {
+                            value = "center",
+                            label = {
+                                enUS = "Center",
+                                esES = "Centro",
+                            },
+                        },
+                        {
+                            value = "top",
+                            label = {
+                                enUS = "Top",
+                                esES = "Arriba",
+                            },
+                        },
+                        {
+                            value = "bottom",
+                            label = {
+                                enUS = "Bottom",
+                                esES = "Abajo",
+                            },
+                        },
+                        {
+                            value = "topleft",
+                            label = {
+                                enUS = "Top left",
+                                esES = "Arriba a la izquierda",
+                            },
+                        },
+                        {
+                            value = "topright",
+                            label = {
+                                enUS = "Top right",
+                                esES = "Arriba a la derecha",
+                            },
+                        },
+                        {
+                            value = "bottomleft",
+                            label = {
+                                enUS = "Bottom left",
+                                esES = "Abajo a la izquierda",
+                            },
+                        },
+                        {
+                            value = "bottomright",
+                            label = {
+                                enUS = "Bottom right",
+                                esES = "Abajo a la derecha",
+                            },
+                        },
+                        {
+                            value = "below",
+                            label = {
+                                enUS = "Under the icon",
+                                esES = "Debajo del icono",
+                            },
+                        },
+                        {
+                            value = "above",
+                            label = {
+                                enUS = "Over the icon",
+                                esES = "Encima del icono",
+                            },
+                        },
+                    },
+                },
+                {
+                    id = "timeSize",
+                    type = "range",
+                    default = 50,
+                    min = 20,
+                    max = 100,
+                    step = 5,
+                    label = {
+                        enUS = "Time: size (% of the icon)",
+                        esES = "Tiempo: tamaño (% del icono)",
+                    },
+                    description = {
+                        enUS = "The number follows the icons' size.",
+                        esES = "El número sigue el tamaño de los iconos.",
                     },
                 },
             },

@@ -2,7 +2,7 @@
 -- (Style:Apply: shape, border, backdrop, zoom, inner shadow, gloss, tint...), showing the icons of
 -- your first action slots. The first buttons show sample cooldown numbers, one per color band.
 ---@type string, EternityUIActionBarsNamespace
-local addonName, ns = ...
+local _, ns = ...
 local E = EternityUI
 
 local HEIGHT = 120
@@ -13,7 +13,7 @@ local SAMPLES = { 95, 24, 2.4 }
 local EMPTY_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 
 local function opt(path)
-    return E.store:Get(addonName, path)
+    return ns.Settings.Get(path)
 end
 
 -- The icon of an action slot, or the question mark for an empty one.
@@ -62,6 +62,10 @@ function ns.Preview(parent)
     --- Draws a bar of the option group `id`.
     ---@param id string
     function frame:Refresh(id)
+        ns.Settings.Pass(self.Draw, self, id)
+    end
+
+    function frame:Draw(id)
         self.id = id
         -- "All bars" has no count or grid of its own: a full row of 12.
         local count = math.min(opt(id .. ".buttons") or SLOTS, SLOTS)

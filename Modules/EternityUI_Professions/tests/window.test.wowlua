@@ -1,5 +1,5 @@
 -- The module with a profession open: a stand-in C_TradeSkillUI (the emulator has no trade
--- skills), the window, crafting from it and from the queue.
+-- skills), the window and crafting from it.
 import test, expect from "wowlua:test"
 import * as mock from "wowlua:mock"
 
@@ -111,75 +111,189 @@ local function opens()
     end
     -- Armor splits by slot (Wrist, Legs); Materials has one kind, so no subheader.
     expect(shown).toBe(7)
-    -- The queue is docked to its right, and the quick filters show their state.
-    expect(m.queueWindow ~= nil and m.queueWindow.frame:IsShown()).toBe(true)
-    expect(m.queueWindow.frame:GetParent() == window.frame).toBe(true)
-    -- The queue's shadow follows the window's option: none by default.
-    expect(m.queueWindow.frame.shadow:IsShown()).toBe(false)
-    EternityUI.store:Set(NAME, "window.shadow", true)
-    expect(m.queueWindow.frame.shadow:IsShown()).toBe(true)
-    EternityUI.store:Set(NAME, "window.shadow", false)
-    expect(m.queueWindow.frame.shadow:IsShown()).toBe(false)
-    m:ShowQueue(false)
-    expect(m.queueWindow.frame:IsShown()).toBe(false)
-    m:ShowQueue(true)
     m:OnTradeSkillClose()
     expect(window.frame:IsShown()).toBe(false)
     restore()
 end
 
-@test("Create crafts the selected recipe of the open profession, and waits until it ends")
+-- Whether the window's Create and Create all buttons can be clicked.
+local function usable(window: any): boolean
+    return window.create:IsShown() and window.create:IsEnabled() and window.createAll:IsShown() and window.createAll:IsEnabled()
+end
+
+@test("Create crafts the selected recipe, and stays usable while it crafts, as Blizzard's")
 local function create()
     local restore = openBlacksmithing()
     local m = module()
     calls = {}
     m:OnTradeSkillShow()
-    local recipe = m.Data:Recipe(2663)
-    m:Craft(recipe, 10)
+    local window = m.window
+    window.selected = 2663
+    window:Refresh()
+    expect(usable(window)).toBe(true)
+    window:SetAmount(10)
+    window.create:Click()
+    -- No more than the reagents allow.
     expect(calls[1]).toBe("craft 2663 x3")
     expect(m.crafting).toBe(true)
-    -- While it crafts, nothing else starts.
-    m:Craft(recipe, 1)
-    expect(#calls).toBe(1)
+    expect(window.status:GetText()).toBe("Crafting...")
+    -- While it crafts, Create and Create all can still be clicked: the game takes the new craft.
+    expect(usable(window)).toBe(true)
+    window:SetAmount(1)
+    window.create:Click()
+    expect(calls[2]).toBe("craft 2663 x1")
+    window.createAll:Click()
+    expect(calls[3]).toBe("craft 2663 x3")
     m:OnCraftStopped()
     expect(m.crafting).toBe(false)
+    expect(usable(window)).toBe(true)
+    -- With no reagents they are shown but can't be clicked, crafting or not.
+    window.selected = 2662
+    window:Refresh()
+    expect(window.create:IsShown() and window.create:IsEnabled()).toBe(false)
+    expect(window.createAll:IsEnabled()).toBe(false)
+    window.create:Click()
+    expect(#calls).toBe(3)
     m:OnTradeSkillClose()
     restore()
 end
 
-@test("the queue crafts what it can, then opens the profession of the rest")
-local function queue()
+@test("a batch keeps Create and Create all usable while it crafts and after it ends")
+local function batch()
     local restore = openBlacksmithing()
     local m = module()
     calls = {}
-    m:ClearQueue()
     m:OnTradeSkillShow()
-    m:Enqueue(m.Data:Recipe(2663), 2)
-    -- A saved recipe of another profession (mining).
-    local char = m.Data:Char()
-    char.professions[186] = {
-        id = 186,
-        name = "Mining",
-        recipes = { { id = 2657, name = "Smelt Copper", reagents = {}, order = 1 } },
-        categories = {},
-    }
-    m.Queue.Add(m:QueueList(), char.professions[186].recipes[1], 186, 5)
-    expect(m:Plan().action).toBe("craft")
-    m:CraftNext()
-    expect(calls[1]).toBe("craft 2663 x2")
-    m:OnSpellcast("UNIT_SPELLCAST_SUCCEEDED", "player", nil, 2663)
-    m:OnSpellcast("UNIT_SPELLCAST_SUCCEEDED", "player", nil, 2663)
-    m:OnCraftStopped()
-    expect(#m:QueueList()).toBe(1)
-    m:CraftNext()
-    expect(calls[2]).toBe("open 186")
-    -- The switch closes Blizzard's profession first: the window stays.
+    local window = m.window
+    window.selected = 2663
+    window:Refresh()
+    window.createAll:Click()
+    expect(calls[1]).toBe("craft 2663 x3")
+    -- Each craft of the batch: its cast, its success, the events Blizzard's window sees.
+    remaining = 2
+    for left = 2, 0, -1 do
+        remaining = left
+        mock.fireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 2663)
+        mock.fireEvent("TRADE_SKILL_LIST_UPDATE")
+        mock.fireEvent("BAG_UPDATE_DELAYED")
+        -- A craft takes a while; the last one ends with the stop event.
+        if left > 0 then
+            mock.advanceTime(1.5)
+            expect(m.crafting).toBe(true)
+        end
+        expect(usable(window)).toBe(true)
+    end
+    mock.fireEvent("UPDATE_TRADESKILL_CAST_STOPPED", false)
+    mock.advanceTime(0.3)
+    expect(m.crafting).toBe(false)
+    expect(usable(window)).toBe(true)
+    expect(window.status:GetText() ~= "Crafting...").toBe(true)
+    expect(#mock.errors()).toBe(0)
     m:OnTradeSkillClose()
-    expect(m.window.frame:IsShown()).toBe(true)
-    m.switchingUntil = nil
+    restore()
+end
+
+@test("an interrupted or failed craft leaves the buttons usable; a new click mid-batch keeps crafting")
+local function interrupted()
+    local restore = openBlacksmithing()
+    local m = module()
+    calls = {}
+    m:OnTradeSkillShow()
+    local window = m.window
+    window.selected = 2663
+    window:Refresh()
+    -- The cast's payload: UNIT_SPELLCAST_INTERRUPTED also says who interrupted it.
+    local function stopped(event: string, unit: string)
+        if event == "UNIT_SPELLCAST_INTERRUPTED" then
+            mock.fireEvent(event, unit, "cast", 2663, "Player-1-00000001", 1)
+        else
+            mock.fireEvent(event, unit, "cast", 2663, 1)
+        end
+    end
+    for _, event in ipairs({ "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_FAILED" }) do
+        remaining = 2
+        window.create:Click()
+        expect(m.crafting).toBe(true)
+        mock.advanceTime(2)
+        stopped(event, "player")
+        expect(m.crafting).toBe(false)
+        expect(usable(window)).toBe(true)
+        -- Another player's casts don't count.
+        window.create:Click()
+        mock.advanceTime(2)
+        stopped(event, "target")
+        expect(m.crafting).toBe(true)
+        m:OnCraftStopped()
+    end
+    -- Create again in the middle of a batch: the old batch's stop comes after the click, and the
+    -- new batch is still followed until it ends.
+    remaining = 2
+    window.createAll:Click()
+    mock.advanceTime(2)
+    window.create:Click()
+    stopped("UNIT_SPELLCAST_INTERRUPTED", "player")
+    mock.fireEvent("UPDATE_TRADESKILL_CAST_STOPPED", false)
+    expect(m.crafting).toBe(true)
+    expect(usable(window)).toBe(true)
+    mock.advanceTime(3)
+    expect(m.crafting).toBe(true)
+    remaining = 0
+    mock.advanceTime(1.5)
+    expect(m.crafting).toBe(false)
+    expect(usable(window)).toBe(true)
+    expect(#mock.errors()).toBe(0)
     m:OnTradeSkillClose()
-    m:ClearQueue()
-    char.professions[186] = nil
+    restore()
+end
+
+@test("the crafting queue is gone: no queue panel, buttons, menu entries or saved queue")
+local function noQueue()
+    local restore = openBlacksmithing()
+    local m = module()
+    -- A queue saved by 0.11 or 0.12, on this character and another, is dropped without errors.
+    local Data = m.Data
+    local db: any = Data:Bind()
+    local char = Data:Char()
+    char.queue = { { recipe = 2663, profession = 164, count = 2 } }
+    db.chars["Realm/Other"] = { professions = {}, queue = { { recipe = 1, count = 1 } } }
+    db.window.queue = true
+    Data.db = nil
+    Data:Bind()
+    expect(char.queue).toBe(nil)
+    expect(db.chars["Realm/Other"].queue).toBe(nil)
+    expect(db.window.queue).toBe(nil)
+    db.chars["Realm/Other"] = nil
+    m:OnTradeSkillShow()
+    local window = m.window
+    expect(m.queueWindow).toBe(nil)
+    expect(m.Queue).toBe(nil)
+    expect(m.ShowQueue).toBe(nil)
+    expect(m.Enqueue).toBe(nil)
+    expect(window.frame.queueButton).toBe(nil)
+    expect(window.enqueue).toBe(nil)
+    expect(window.next).toBe(nil)
+    expect(window.queueText).toBe(nil)
+    expect(_G.EternityUIProfessionsQueue).toBe(nil)
+    expect(_G.EternityUIProfessionsCraftNext).toBe(nil)
+    -- Its options are gone; "don't close the profession while crafting" stays, with the window's.
+    local groups = {}
+    for _, group in ipairs(m.schema.groups) do
+        groups[group.id] = group
+    end
+    expect(groups.queue).toBe(nil)
+    local keepOpen = false
+    for _, option in ipairs(groups.window.options) do
+        keepOpen = keepOpen or option.id == "keepOpen"
+    end
+    expect(keepOpen).toBe(true)
+    -- The skill bar takes the queue button's place, beside "Blizzard's window".
+    local _, anchor = window.skillBar:GetPoint(2)
+    expect(anchor == window.frame.blizzard).toBe(true)
+    -- /etprof opens and closes the window, with no queue argument left.
+    SlashCmdList.ETERNITYPROFESSIONS("queue")
+    expect(window.frame:IsShown()).toBe(false)
+    expect(#mock.errors()).toBe(0)
+    m:OnTradeSkillClose()
     restore()
 end
 
@@ -234,6 +348,110 @@ local function filters()
     restore()
 end
 
+@test("each filter that narrows the list marks its control, live, and a reset clears every mark")
+local function filterMarks()
+    local restore = openBlacksmithing()
+    local m = module()
+    m:OnTradeSkillShow()
+    local window = m.window
+    local state = m:FilterState()
+    m.Filters.Reset(state)
+    window:SetFiltersOpen(true)
+    local controls = window.filterControls
+    local PANEL = { "minCount", "searchReagents", "category", "itemClass", "slot", "ilvlMin", "ilvlMax", "reqMin", "reqMax" }
+    local function marked(control: any): boolean
+        return control.filtered == true and control.filterMark.border:IsShown()
+    end
+    local function noMarks()
+        expect(marked(window.search)).toBe(false)
+        expect(marked(window.filterButton)).toBe(false)
+        expect(window.filterButton.label:GetText()).toBe("Filters")
+        for _, key in ipairs(PANEL) do
+            expect(marked(controls[key])).toBe(false)
+        end
+        -- The difficulties, all on by default, show their dots without the accent box.
+        for _, button in ipairs(window.quickButtons) do
+            if button.difficulty then
+                expect(button.isActive).toBe(true)
+                expect(button.plain).toBe(true)
+            end
+        end
+    end
+    noMarks()
+
+    -- The search box, while it has text.
+    state.search = "bracers"
+    window:Refresh()
+    expect(marked(window.search)).toBe(true)
+    -- Reagent names off narrow a search too.
+    controls.searchReagents:Click()
+    expect(state.searchReagents).toBe(false)
+    expect(marked(controls.searchReagents)).toBe(true)
+    controls.searchReagents:Click()
+    expect(marked(controls.searchReagents)).toBe(false)
+    state.search = ""
+    window:Refresh()
+    expect(marked(window.search)).toBe(false)
+
+    -- Each panel filter, on and back off; the Filters button counts them.
+    local VALUES: any = { minCount = 2, category = 2, itemClass = 4, slot = "INVTYPE_WRIST", ilvlMin = 10, ilvlMax = 50, reqMin = 5, reqMax = 40 }
+    for key, value in pairs(VALUES) do
+        state[key] = value
+        window:Refresh()
+        expect(marked(controls[key])).toBe(true)
+        expect(marked(window.filterButton)).toBe(true)
+        expect(window.filterButton.label:GetText()).toBe("Filters (1)")
+        state[key] = m.Filters.Defaults()[key]
+        window:Refresh()
+        expect(marked(controls[key])).toBe(false)
+        expect(marked(window.filterButton)).toBe(false)
+    end
+
+    -- A quick filter lights up when clicked; the slot's menu follows its icon.
+    local craftable = window.quickButtons[1]
+    craftable:Click()
+    expect(craftable.isActive and not craftable.plain).toBe(true)
+    expect(marked(window.filterButton)).toBe(true)
+    window.slotButtons[1]:Click()
+    expect(marked(controls.slot)).toBe(true)
+    expect(window.filterButton.label:GetText()).toBe("Filters (2)")
+
+    -- A difficulty turned off: the ones still on get the accent box.
+    local trivial
+    for _, button in ipairs(window.quickButtons) do
+        if button.difficulty == "trivial" then
+            trivial = button
+        end
+    end
+    trivial:Click()
+    for _, button in ipairs(window.quickButtons) do
+        if button.difficulty then
+            expect(button.plain).toBe(false)
+            expect(button.isActive).toBe(button ~= trivial)
+        end
+    end
+
+    -- Reset (the toolbar's) clears everything at once.
+    state.search, state.ilvlMin = "copper", 20
+    window:Refresh()
+    expect(marked(window.search)).toBe(true)
+    window.resetButton:Click()
+    noMarks()
+    expect(craftable.isActive).toBe(false)
+    expect(window.search:GetText()).toBe("")
+
+    -- And the panel's own reset.
+    state.reqMax, state.favorites = 30, true
+    window:Refresh()
+    expect(marked(controls.reqMax)).toBe(true)
+    window.filterReset:Click()
+    noMarks()
+
+    window:SetFiltersOpen(false)
+    m:OnTradeSkillClose()
+    restore()
+end
+
 @test("Blizzard's window, parked, isn't left shown: its close reaches those who follow it")
 local function parked()
     local restore = openBlacksmithing()
@@ -271,7 +489,7 @@ local function parked()
     restore()
 end
 
-@test("a batch that ends with no stop event frees the Create buttons, in combat too")
+@test("a batch that ends with no stop event ends the crafting state, the buttons usable throughout, in combat too")
 local function unannounced()
     local restore = openBlacksmithing()
     local m = module()
@@ -286,7 +504,7 @@ local function unannounced()
         end
         m:Craft(m.Data:Recipe(2663), 3)
         expect(m.crafting).toBe(true)
-        expect(window.create:IsEnabled()).toBe(false)
+        expect(usable(window)).toBe(true)
         crafting = window.status:GetText()
         -- Recasts left: still crafting, however long it takes.
         remaining = 2
@@ -298,7 +516,7 @@ local function unannounced()
         expect(m.crafting).toBe(true)
         mock.advanceTime(1)
         expect(m.crafting).toBe(false)
-        expect(window.create:IsEnabled()).toBe(true)
+        expect(usable(window)).toBe(true)
         expect(window.status:GetText() ~= crafting).toBe(true)
         if combat then
             mock.player:leaveCombat()
@@ -367,6 +585,135 @@ local function auctionPrices()
     P.override = nil
     window:Refresh()
     expect(window.prices:IsShown()).toBe(false)
+    m:OnTradeSkillClose()
+    restore()
+end
+
+@test("the resize corner follows the cursor at any window scale, and redraws the window only on release")
+local function resize()
+    local restore = openBlacksmithing()
+    local m = module()
+    m:OnTradeSkillShow()
+    local window = m.window
+    local frame, grip = window.frame, window.grip
+    frame:SetScale(0.8)
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 100, 700)
+    frame:SetSize(800, 500)
+    local scale = frame:GetEffectiveScale()
+    local cursor = _G.GetCursorPosition
+    -- Grabbed 4 points inside the corner.
+    local cx, cy = (frame:GetRight() - 4) * scale, (frame:GetBottom() + 4) * scale
+    _G.GetCursorPosition = function()
+        return cx, cy
+    end
+    local refreshes = 0
+    local refresh = window.Refresh
+    window.Refresh = function(...)
+        refreshes = refreshes + 1
+        return refresh(...)
+    end
+    local function drag(x: number, y: number)
+        cx, cy = cx + x * scale, cy + y * scale
+        grip:GetScript("OnUpdate")(grip, 0.016)
+    end
+
+    grip:GetScript("OnMouseDown")(grip, "LeftButton")
+    drag(100, -50)
+    expect(math.floor(frame:GetWidth() + 0.5)).toBe(900)
+    expect(math.floor(frame:GetHeight() + 0.5)).toBe(550)
+    -- The top left corner stays put, and the window isn't redrawn while it's dragged.
+    expect(math.floor(frame:GetLeft() + 0.5)).toBe(100)
+    expect(math.floor(frame:GetTop() + 0.5)).toBe(700)
+    drag(-140, 30)
+    expect(math.floor(frame:GetWidth() + 0.5)).toBe(760)
+    expect(math.floor(frame:GetHeight() + 0.5)).toBe(520)
+    -- Past the smallest size it stops there, and follows the cursor again on its way back.
+    drag(-500, 500)
+    expect(math.floor(frame:GetWidth() + 0.5)).toBe(600)
+    expect(math.floor(frame:GetHeight() + 0.5)).toBe(460)
+    drag(500, -500)
+    expect(math.floor(frame:GetWidth() + 0.5)).toBe(760)
+    expect(math.floor(frame:GetHeight() + 0.5)).toBe(520)
+    expect(refreshes).toBe(0)
+
+    grip:GetScript("OnMouseUp")(grip, "LeftButton")
+    expect(refreshes >= 1).toBe(true)
+    expect(grip:GetScript("OnUpdate")).toBe(nil)
+    local saved = m.Data:Bind().window
+    expect(saved.w).toBe(760)
+    expect(saved.h).toBe(520)
+
+    _G.GetCursorPosition = cursor
+    window.Refresh = nil
+    frame:SetScale(1)
+    m:OnTradeSkillClose()
+    restore()
+end
+
+@test("the window narrows past its filter icons and tabs, which then scroll sideways")
+local function narrow()
+    local restore = openBlacksmithing()
+    local m = module()
+    m:OnTradeSkillShow()
+    local window = m.window
+    local frame = window.frame
+    local minWidth = frame:GetResizeBounds()
+    expect(minWidth).toBe(600)
+    frame:SetSize(1400, 560)
+    window:Layout()
+    local quick, top = window.quick, window.top
+    -- Wide enough: no scroll bars.
+    expect(quick.bar:IsShown()).toBe(false)
+    expect(top.bar:IsShown()).toBe(false)
+
+    -- Narrower than the icons: a bar shows, and the wheel scrolls them within their width.
+    frame:SetSize(600, 560)
+    window:Layout()
+    -- (A blacksmith's icons with every slot: wider than the narrowest window.)
+    quick:SetContentWidth(900)
+    expect(quick.bar:IsShown()).toBe(true)
+    local reach = quick.child:GetWidth() - quick.scroll:GetWidth()
+    expect(reach > 0).toBe(true)
+    quick.scroll:GetScript("OnMouseWheel")(quick.scroll, -1)
+    expect(quick.scroll:GetHorizontalScroll() > 0).toBe(true)
+    for _ = 1, 40 do
+        quick.scroll:GetScript("OnMouseWheel")(quick.scroll, -1)
+    end
+    expect(math.floor(quick.scroll:GetHorizontalScroll() + 0.5)).toBe(math.floor(reach + 0.5))
+    for _ = 1, 40 do
+        quick.scroll:GetScript("OnMouseWheel")(quick.scroll, 1)
+    end
+    expect(quick.scroll:GetHorizontalScroll()).toBe(0)
+
+    -- Wide again: the bar goes and the icons are back in place.
+    quick:ScrollTo(100)
+    frame:SetSize(1400, 560)
+    quick:SetContentWidth(900)
+    expect(quick.bar:IsShown()).toBe(false)
+    expect(quick.scroll:GetHorizontalScroll()).toBe(0)
+
+    frame:SetSize(860, 560)
+    m:OnTradeSkillClose()
+    restore()
+end
+
+@test("no footer: the panes end a margin above the window's edge, and an open profession says nothing there")
+local function noFooter()
+    local restore = openBlacksmithing()
+    local m = module()
+    m:OnTradeSkillShow()
+    local window = m.window
+    local frame = window.frame
+    expect(frame.footer).toBe(nil)
+    local bottom = frame:GetBottom()
+    expect(math.floor(window.listPane:GetBottom() - bottom + 0.5)).toBe(10)
+    expect(math.floor(window.detail:GetBottom() - bottom + 0.5)).toBe(10)
+    expect(window.status:GetText() or "").toBe("")
+    m:Craft(m.Data:Recipe(2663), 1)
+    expect(window.status:GetText()).toBe("Crafting...")
+    m:OnCraftStopped()
+    expect(window.status:GetText() or "").toBe("")
     m:OnTradeSkillClose()
     restore()
 end

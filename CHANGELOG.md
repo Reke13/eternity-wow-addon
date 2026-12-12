@@ -4,8 +4,31 @@ What changed in each release of the Eternity suite, newest first. Every addon sh
 
 ## Unreleased
 
+### Added
+- Alerts: each rule can show anywhere (as before), only in some dungeons, raids or zones, and never in others. One rule can mix several zones, dungeons and raids, ticked in a list with checkboxes by section (where you are, dungeons, raids, each continent's zones), a whole section at once if you like. The rule's form is grouped into Rule, When, Where and Look. They are saved by ID, so they work in any language.
+- Bags: with Eternity's sort, a small icon beside Sort (bags and bank) sorts the Blizzard way in one click; it moves locked items too and, like Sort, does nothing in combat.
+- Unit frames: the time left inside each buff and debuff icon, on by default on every frame, also in combat (the game draws it while it keeps auras secret). Per frame, under Auras: look: on or off, position and a size that follows the icons'. Under General > Aura time: a switch for every frame at once, a format (seconds by default: 90, 125 up to 10 minutes, then 85m; or minutes from a minute: 2m), the number only under the seconds you choose, tenths under the seconds you choose, outline, colors by time left like the cooldown numbers, and Blizzard's own countdown hidden, so two numbers never overlap.
+
+### Changed
+- Professions: the window has no footer any more: the panes end as close to the bottom edge as to the sides. "Open profession" is gone; "Crafting..." and the age of saved recipes show over the craft buttons, only when they apply.
+- Professions: the window can be made narrower than its filter icons; the profession tabs and the filter icons then scroll sideways, with the mouse wheel or a thin bar under them.
+- Professions: a filter that narrows the recipe list now stands out: the search box with text, each filter in the Filters panel away from its default and the Filters button (with how many are on) get an accent border, and the difficulties light up once one is turned off. Reset clears them all.
+
+### Removed
+- Professions: the crafting queue, with its panel, its "Add to queue" button and menu entries, its reagent list, `/etprof queue` and the `/click EternityUIProfessionsCraftNext` macro button, for a cleaner window. A saved queue is dropped. "Don't close the profession while crafting" moves to the Window options.
+- Options: the window can be resized by its bottom right corner, and keeps its size. Rows of tabs or choices too long for it (Unit frames' frames, a module's many tabs) scroll sideways with the mouse wheel or the arrows at their ends instead of being cut off.
+- Options: the window can be resized by its bottom right corner, as large as the screen (ultrawide ones too), and keeps its size. In the V2 layout a wider window puts the cards side by side and a card's options in more columns, and the Modules page more per line. Rows of tabs or choices too long for it (Unit frames' frames, a module's many tabs) scroll sideways with the mouse wheel or the arrows at their ends instead of being cut off. In a narrow window Personalization's controls and preview narrow so labels aren't covered, and a long label goes on to more lines.
+- Options: the window can be resized by its bottom right corner, as large as the screen (ultrawide ones too), and keeps its size. In the V2 layout a wider window puts the cards side by side and a card's options in more columns, and the Modules page more per line. Rows of tabs or choices too long for it (Unit frames' frames, a module's many tabs) scroll sideways with the mouse wheel or the arrows at their ends instead of being cut off. In a narrow window the controls of Personalization and of V1's module pages (and Personalization's preview) narrow so labels aren't covered, and a long label goes on to more lines.
+
 ### Fixed
+- Professions: Create and Create all no longer lock up while a recipe is being crafted. As in the game's own window, they stay usable whenever you have the reagents: clicking again in the middle of a batch hands the new craft to the game.
+- Professions: resizing the window from its corner is smooth again, and the corner stays under the cursor at any window scale.
 - Bags: with Blizzard's bags (Eternity's bag window turned off), B after walking away from the bank opens them again instead of closing them at once, and Eternity no longer closes Blizzard's bag frames itself, which ran their code under Eternity's taint.
+- Bags: a window that opens the bags (a vendor, the mailbox, Blizzard's bank window) no longer counts as pressing B: the bags the bank left open stay open at a vendor, and Blizzard's bank window no longer closes as soon as it opens. Closing it from there ran Blizzard's bank and bag code under Eternity's taint, a likely cause of "EternityUI_Bags was forbidden to call UNKNOWN()" when using the Hearthstone or a potion from the bags.
+- Bags: the "Blizzard's bank" button closes the bank and the next visit opens Blizzard's window, instead of showing it from Eternity's code (which ran its code under Eternity's taint). Turning off "Replace bags" closes the bags first for the same reason.
+- Chat: no more "secret number" error from the input box's look when the chat window shows protected lines (in an instance or in combat); the box keeps its default width then.
+- Unit frames: the target of target's health shows a player's class color also when your target is an NPC (a boss on its tank), where the game hides the class and the bar stayed green; it follows "Players' health in their class color", on by default, as the other frames.
+- Action Bars: in a vehicle, on an override bar, while possessing or with a remote-controlled toy, the main bar shows its actions again (they were empty), and a button beside it gets you out, also in combat. The pet bar stays shown while possessing, with the controlled creature's actions.
 
 ## 0.12.0 (2026-12-04)
 

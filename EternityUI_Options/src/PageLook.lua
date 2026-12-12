@@ -29,6 +29,8 @@ local THEMES = {
 }
 local ROW = 44
 local NOTE_GAP = 6
+local PREVIEW, PREVIEW_MIN, PREVIEW_GAP = 300, 220, 22 -- the preview's width, and its gap to the tabs
+local TABS_MIN = 460 -- the tabs' width the preview narrows for, down to its least
 
 local controls = {} -- option path -> control
 local tabs = {}
@@ -36,6 +38,7 @@ local stacks = {}
 local rows = {} -- in order, for the search
 local selector
 local startupToggle -- account wide, not in the store: refreshed apart
+local left, right -- the tabs' column and the preview's
 
 local function setter(path)
     return function(value)
@@ -51,9 +54,20 @@ local function factor(value)
     return string.format("%.2f", value)
 end
 
+-- A dropdown that gives way to its label in a narrow window (RowFit.lua).
+local function dropdown(tab, choices, onSelect)
+    return ns.RowFit.Flexible(Widgets.Dropdown(tab, choices, onSelect), "dropdown")
+end
+
 -- A row in a tab. visible (optional) decides from the options whether it shows.
 local function addRow(tab, path, label, control, visible)
     controls[path] = control
+    -- Sliders and text boxes give way to their label in a narrow window (dropdowns: dropdown above).
+    if control.bar then
+        ns.RowFit.Flexible(control, "slider")
+    elseif control:GetObjectType() == "EditBox" then
+        ns.RowFit.Flexible(control, "text")
+    end
     local row = Widgets.Row(tab, label, control)
     row:SetHeight(ROW)
     stacks[tab] = stacks[tab] or {}
@@ -85,7 +99,7 @@ local function buildGeneral(tab)
         tab,
         "general.optionsVersion",
         L.OPTIONS_VERSION,
-        Widgets.Dropdown(tab, {
+        dropdown(tab, {
             { "v1", L.OPTIONS_V1 },
             { "v2", L.OPTIONS_V2 },
         }, setter("general.optionsVersion"))
@@ -141,12 +155,12 @@ local function buildAppearance(tab)
     for i, key in ipairs(THEMES) do
         themes[i] = { key, L["THEME_" .. key] }
     end
-    addRow(tab, "appearance.theme", L.THEME_LABEL, Widgets.Dropdown(tab, themes, setter("appearance.theme")))
+    addRow(tab, "appearance.theme", L.THEME_LABEL, dropdown(tab, themes, setter("appearance.theme")))
     addRow(
         tab,
         "appearance.corners",
         L.CORNERS,
-        Widgets.Dropdown(tab, {
+        dropdown(tab, {
             { "preset", L.PRESET },
             { "round", L.ROUND },
             { "soft", L.SOFT },
@@ -157,7 +171,7 @@ local function buildAppearance(tab)
         tab,
         "appearance.style",
         L.SURFACE,
-        Widgets.Dropdown(tab, {
+        dropdown(tab, {
             { "preset", L.PRESET },
             { "glass", L.GLASS },
             { "flat", L.FLAT },
@@ -168,7 +182,7 @@ local function buildAppearance(tab)
         tab,
         "appearance.font",
         L.FONT,
-        Widgets.Dropdown(tab, {
+        dropdown(tab, {
             { "preset", L.PRESET },
             { "arialn", "Arial Narrow" },
             { "friz", "Friz Quadrata" },
@@ -281,9 +295,9 @@ end
 local refresh -- below: lays the rows out again when a tab's size changes
 
 local function build(frame)
-    local left = CreateFrame("Frame", nil, frame)
+    left = CreateFrame("Frame", nil, frame)
     left:SetPoint("TOPLEFT")
-    left:SetPoint("BOTTOMRIGHT", -322, 0)
+    left:SetPoint("BOTTOMRIGHT", -(PREVIEW + PREVIEW_GAP), 0)
 
     selector = Widgets.Segmented(left, {
         { "general", L.TAB_GENERAL },
@@ -298,15 +312,20 @@ local function build(frame)
         scroll:SetPoint("BOTTOMRIGHT")
         tabs[key] = scroll
         buildTab(scroll.child)
-        scroll:HookScript("OnSizeChanged", refresh)
+        scroll:HookScript(
+            "OnSizeChanged",
+            ns.Window.Later(function()
+                refresh()
+            end)
+        )
     end
     selector:SetValue("appearance")
     showTab("appearance")
 
-    local right = CreateFrame("Frame", nil, frame)
+    right = CreateFrame("Frame", nil, frame)
     right:SetPoint("TOPRIGHT")
     right:SetPoint("BOTTOMRIGHT")
-    right:SetWidth(300)
+    right:SetWidth(PREVIEW)
     buildPreview(right)
 end
 
@@ -327,6 +346,12 @@ function refresh()
             end
         end
     end
+    -- In a narrow window the preview gives the tabs some of its width.
+    local preview = math.max(PREVIEW_MIN, math.min(PREVIEW, left:GetParent():GetWidth() - PREVIEW_GAP - TABS_MIN))
+    if preview ~= right:GetWidth() then
+        right:SetWidth(preview)
+        left:SetPoint("BOTTOMRIGHT", -(preview + PREVIEW_GAP), 0)
+    end
     for tab, stack in pairs(stacks) do
         -- The content is as wide as its scroll, less the scroll bar (the rows stretch to it).
         local scroll = tab:GetParent()
@@ -340,7 +365,9 @@ function refresh()
                 entry.row:SetPoint("TOPLEFT", tab, "TOPLEFT", 0, y)
                 entry.row:SetPoint("TOPRIGHT", tab, "TOPRIGHT", 0, y)
                 entry.row.offset = -y
-                y = y - ROW
+                local height = ns.RowFit.Fit(entry.row, tab:GetWidth(), ROW)
+                entry.row:SetHeight(height)
+                y = y - height
             end
         end
         local height = -y

@@ -1,0 +1,213 @@
+-- Vehicles, override bars, possess and remote-controlled toys: bar 1 pages to the client's pages
+-- for them (out of combat and in combat, through the secure state driver) and our leave button
+-- gets the player out. The emulator can't put the player in a vehicle, so the tests drive bar 1's
+-- page state with the pages the client gives for each case, and fake the leave checks.
+import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
+
+local function module()
+    return EternityUI:GetModule("EternityUI_ActionBars")
+end
+
+local function bar1()
+    return module().Bars.byId.bar1
+end
+
+-- The page bar 1 shows and the action slot of its first button.
+local function shown()
+    local bar = bar1()
+    return tonumber(bar.frame:GetAttribute("state")), bar.buttons[1]._state_action
+end
+
+-- Pushes a page state through bar 1's header, as its state driver does.
+local function page(state)
+    bar1().frame:SetAttribute("state-page", tostring(state))
+end
+
+-- The pages the client puts vehicle, override and temporary shapeshift actions on.
+local function specialPages()
+    return {
+        vehicle = C_ActionBar.GetVehicleBarIndex(),
+        override = C_ActionBar.GetOverrideBarIndex(),
+        shapeshift = C_ActionBar.GetTempShapeshiftBarIndex(),
+    }
+end
+
+local function vehicleUI()
+    return module().Vehicle.button
+end
+
+@test("bar 1 has an action on every page the client can put it on")
+local function everyPage()
+    local Paging = module().Paging
+    expect(Paging.LastPage() >= 18).toBe(true)
+    for _, index in pairs(specialPages()) do
+        expect(Paging.LastPage() >= index).toBe(true)
+        for i, button in ipairs(bar1().buttons) do
+            expect(button:GetAttribute("labtype-" .. index)).toBe("action")
+            expect(button:GetAttribute("labaction-" .. index)).toBe((index - 1) * 12 + i)
+        end
+    end
+end
+
+@test("vehicle, override and possess come first in bar 1's page driver")
+local function driverFirst()
+    local driver = module().Bars.PageDriver()
+    expect(driver:find("[overridebar][vehicleui][possessbar][shapeshift] special;", 1, true)).toBe(1)
+end
+
+@test("entering and leaving a vehicle, an override bar or a temporary shapeshift pages bar 1")
+local function entersAndLeaves()
+    for _, index in pairs(specialPages()) do
+        page(index)
+        local state, action = shown()
+        expect(state).toBe(index)
+        expect(action).toBe((index - 1) * 12 + 1)
+        expect(bar1().buttons[1]:GetAttribute("action")).toBe(action)
+        page(1)
+        state, action = shown()
+        expect(state).toBe(1)
+        expect(action).toBe(1)
+    end
+end
+
+@test("possess and remote-controlled toys without a bar of their own keep the player's page")
+local function possessFallback()
+    -- [possessbar] gives "special"; with no vehicle, override or bonus bar it resolves as
+    -- Blizzard's main bar does: the player's own page.
+    page("special")
+    local state = shown()
+    expect(state).toBe(1)
+end
+
+@test("the pet bar stays shown while possessing; the other bars still hide")
+local function petWhilePossessing()
+    local Bars = module().Bars
+    local pet = Bars.VisibilityDriver(Bars.byId.pet)
+    expect(pet:find("[possessbar]", 1, true)).toBe(nil)
+    expect(pet:find("[vehicleui][overridebar] hide;", 1, true) ~= nil).toBe(true)
+    local bar2 = Bars.VisibilityDriver(Bars.byId.bar2)
+    expect(bar2:find("[vehicleui][overridebar][possessbar] hide;", 1, true) ~= nil).toBe(true)
+end
+
+@test("in combat the state driver still pages bar 1 to the vehicle and back")
+local function inCombat()
+    local frame = bar1().frame
+    local index = C_ActionBar.GetVehicleBarIndex()
+    -- [combat] stands for [vehicleui]: the emulator can enter combat but not a vehicle.
+    RegisterStateDriver(frame, "page", "[combat] " .. index .. "; 1")
+    mock.player:enterCombat()
+    mock.waitUntil(function()
+        return shown() == index
+    end)
+    local state, action = shown()
+    expect(InCombatLockdown()).toBe(true)
+    expect(state).toBe(index)
+    expect(action).toBe((index - 1) * 12 + 1)
+    mock.player:leaveCombat()
+    mock.waitUntil(function()
+        return shown() == 1
+    end)
+    expect(shown()).toBe(1)
+    RegisterStateDriver(frame, "page", module().Bars.PageDriver())
+end
+
+@test("Blizzard's override and possess bars and its leave button step aside for ours")
+local function blizzardAside()
+    local Hider = EternityUI.Hider
+    expect(Hider.IsHidden(OverrideActionBar)).toBe(true)
+    expect(Hider.IsHidden(PossessActionBar)).toBe(true)
+    expect(Hider.IsHidden(MainMenuBarVehicleLeaveButton)).toBe(true)
+    expect(module().Vehicle.active).toBe(true)
+    expect(vehicleUI() ~= nil).toBe(true)
+    expect(vehicleUI():IsShown()).toBe(false)
+end
+
+@test("the leave button shows in a vehicle and exits it")
+local function leaveVehicle()
+    local exited = mock.fake("VehicleExit", function() end)
+    mock.fake("CanExitVehicle", function()
+        return true
+    end)
+    mock.fireEvent("VEHICLE_UPDATE")
+    expect(vehicleUI():IsShown()).toBe(true)
+    mock.click(vehicleUI())
+    expect(exited).toHaveBeenCalledTimes(1)
+    mock.fake("CanExitVehicle", function()
+        return false
+    end)
+    mock.fireEvent("UNIT_EXITED_VEHICLE", "player")
+    expect(vehicleUI():IsShown()).toBe(false)
+end
+
+@test("in combat the leave button shows and works")
+local function leaveInCombat()
+    local exited = mock.fake("VehicleExit", function() end)
+    mock.player:enterCombat()
+    mock.fake("CanExitVehicle", function()
+        return true
+    end)
+    mock.fireEvent("UPDATE_OVERRIDE_ACTIONBAR")
+    expect(InCombatLockdown()).toBe(true)
+    expect(vehicleUI():IsShown()).toBe(true)
+    mock.click(vehicleUI())
+    expect(exited).toHaveBeenCalledTimes(1)
+    mock.fake("CanExitVehicle", function()
+        return false
+    end)
+    mock.fireEvent("UPDATE_OVERRIDE_ACTIONBAR")
+    expect(vehicleUI():IsShown()).toBe(false)
+    mock.player:leaveCombat()
+end
+
+@test("on a taxi the leave button asks to land")
+local function taxi()
+    local landed = mock.fake("TaxiRequestEarlyLanding", function() end)
+    mock.fake("UnitOnTaxi", function()
+        return true
+    end)
+    mock.fake("CanExitVehicle", function()
+        return true
+    end)
+    mock.fireEvent("VEHICLE_UPDATE")
+    mock.click(vehicleUI())
+    expect(landed).toHaveBeenCalledTimes(1)
+end
+
+@test("turning bar 1's vehicle actions off gives Blizzard its bars back and hides ours")
+local function optionOff()
+    local store, name = EternityUI.store, "EternityUI_ActionBars"
+    store:Set(name, "bar1.vehicle", false)
+    module():Apply(true)
+    expect(EternityUI.Hider.IsHidden(OverrideActionBar)).toBe(false)
+    expect(EternityUI.Hider.IsHidden(PossessActionBar)).toBe(false)
+    expect(module().Vehicle.active).toBe(false)
+    expect(vehicleUI():IsShown()).toBe(false)
+    store:Set(name, "bar1.vehicle", true)
+    module():Apply(true)
+    expect(EternityUI.Hider.IsHidden(OverrideActionBar)).toBe(true)
+    expect(module().Vehicle.active).toBe(true)
+end
+
+-- Last: faking C_ActionBar taints the table for Blizzard's action bar code for the rest of the file.
+@test("the leave button cancels a possess or a remote-controlled toy")
+local function leavePossess()
+    local cancelled = mock.fake("CancelPetPossess", function() end)
+    local exited = mock.fake("VehicleExit", function() end)
+    mock.fake("CanExitVehicle", function()
+        return false
+    end)
+    mock.fake("C_ActionBar.IsPossessBarVisible", function()
+        return true
+    end)
+    mock.fireEvent("UPDATE_POSSESS_BAR")
+    expect(vehicleUI():IsShown()).toBe(true)
+    mock.click(vehicleUI())
+    expect(cancelled).toHaveBeenCalledTimes(1)
+    expect(exited).never.toHaveBeenCalled()
+    mock.fake("C_ActionBar.IsPossessBarVisible", function()
+        return false
+    end)
+    mock.fireEvent("UPDATE_POSSESS_BAR")
+    expect(vehicleUI():IsShown()).toBe(false)
+end

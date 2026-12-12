@@ -11,8 +11,8 @@
 --     spell ID lists. Spell IDs can only be tested on buffs of friendly units and debuffs of
 --     enemies (the container's own rule, AuraContainerUtil.CanApplyIdentityCandidateFilters);
 --     elsewhere a list matches nothing and an exclusion is ignored.
---   * The buttons get our regions (icon, time shadow, stacks, dispel border); the container fills
---     them.
+--   * The buttons get our regions (icon, time shadow, time left, stacks, dispel border); the
+--     container fills them.
 
 ---@type string, EternityUIUnitFramesNamespace
 local addonName, ns = ...
@@ -266,6 +266,7 @@ local function paintButton(f, button)
     Shape.Paint(button.etBack, 0, { 0, 0, 0, 0.6 }, Theme.colors.lineStrong or { 0, 0, 0, 1 })
     button.etCooldown:SetDrawSwipe(U(key, "Auras", "swipe") and true or false)
     Style.Font(button.etCount, math.max(8, math.floor(size * 0.5)))
+    ns.AuraTime.Apply(button, key, size)
     -- Debuffs: our own square behind the icon, tinted by the container with the dispel type's
     -- color (PreserveAsset keeps our texture and only colors it); untyped ones too, in red.
     pcall(function()
@@ -310,6 +311,10 @@ local function initializeButton(f, button, kind)
     button.etCount = texts:CreateFontString(nil, "OVERLAY")
     button.etCount:SetPoint("BOTTOMRIGHT", 1, 0)
     Style.Font(button.etCount, 10)
+    -- The time left (AuraTime.lua), over the shadow; the container fills it.
+    button.etTime = texts:CreateFontString(nil, "OVERLAY")
+    button.etTime:SetPoint("CENTER", button.etIcon, "CENTER")
+    Style.Font(button.etTime, 10)
     -- Behind the icon, over the plain back: the icon's inset leaves it as a border.
     button.etDispel = button:CreateTexture(nil, "BACKGROUND", nil, -5)
     button.etDispel:SetTexture("Interface\\Buttons\\WHITE8X8")

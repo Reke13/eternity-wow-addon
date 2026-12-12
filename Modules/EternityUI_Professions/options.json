@@ -6,8 +6,8 @@
     "esES": "Profesiones"
   },
   "description": {
-    "enUS": "Your professions in a window you can resize, with many more recipe filters (craftable now, difficulty, category, item type, slot, level, reagents in the bank or on your other characters, reagent names, favorites) and a crafting queue across professions. Recipes of a profession are remembered from the last time you opened it.",
-    "esES": "Tus profesiones en una ventana que puedes redimensionar, con muchos más filtros de recetas (se puede fabricar ahora, dificultad, categoría, tipo de objeto, ranura, nivel, reactivos en el banco o en tus otros personajes, nombre de reactivo, favoritas) y una cola de producción con recetas de varias profesiones. Las recetas de cada profesión se recuerdan de la última vez que la abriste."
+    "enUS": "Your professions in a window you can resize, with many more recipe filters (craftable now, difficulty, category, item type, slot, level, reagents in the bank or on your other characters, reagent names, favorites). Recipes of a profession are remembered from the last time you opened it.",
+    "esES": "Tus profesiones en una ventana que puedes redimensionar, con muchos más filtros de recetas (se puede fabricar ahora, dificultad, categoría, tipo de objeto, ranura, nivel, reactivos en el banco o en tus otros personajes, nombre de reactivo, favoritas). Las recetas de cada profesión se recuerdan de la última vez que la abriste."
   },
   "groups": [
     {
@@ -31,6 +31,19 @@
           }
         },
         {
+          "id": "keepOpen",
+          "type": "toggle",
+          "default": true,
+          "label": {
+            "enUS": "Don't close the profession while crafting",
+            "esES": "No cerrar la profesión mientras fabrica"
+          },
+          "description": {
+            "enUS": "Closing the window in the middle of a batch waits for it to finish before closing the profession, so the batch isn't cut short.",
+            "esES": "Si cierras la ventana a mitad de una tanda, la profesión se cierra al terminar, para no cortarla."
+          }
+        },
+        {
           "id": "shadow",
           "type": "toggle",
           "default": false,
@@ -39,8 +52,8 @@
             "esES": "Sombra"
           },
           "description": {
-            "enUS": "A soft shadow around the window and the queue. Off, they look like Eternity's options window, which has none.",
-            "esES": "Una sombra suave alrededor de la ventana y de la cola. Desactivada, se ven como la ventana de opciones de Eternity, que no tiene."
+            "enUS": "A soft shadow around the window. Off, it looks like Eternity's options window, which has none.",
+            "esES": "Una sombra suave alrededor de la ventana. Desactivada, se ve como la ventana de opciones de Eternity, que no tiene."
           }
         },
         {
@@ -124,41 +137,6 @@
           "label": {
             "enUS": "Show how many you can make",
             "esES": "Mostrar cuántas puedes fabricar"
-          }
-        }
-      ]
-    },
-    {
-      "id": "queue",
-      "label": {
-        "enUS": "Queue",
-        "esES": "Cola"
-      },
-      "options": [
-        {
-          "id": "window",
-          "type": "toggle",
-          "default": true,
-          "label": {
-            "enUS": "Show the queue docked to the window",
-            "esES": "Mostrar la cola acoplada a la ventana"
-          },
-          "description": {
-            "enUS": "On the right side of the professions window; its \"Queue\" button hides and shows it. Its \"Craft next\" button can also be clicked from a macro: /click EternityUIProfessionsCraftNext",
-            "esES": "A la derecha de la ventana de profesiones; su botón «Cola» la oculta y la muestra. Su botón «Fabricar siguiente» también se puede pulsar desde una macro: /click EternityUIProfessionsCraftNext"
-          }
-        },
-        {
-          "id": "keepOpen",
-          "type": "toggle",
-          "default": true,
-          "label": {
-            "enUS": "Don't close the profession while crafting",
-            "esES": "No cerrar la profesión mientras fabrica"
-          },
-          "description": {
-            "enUS": "Closing the window in the middle of a batch waits for it to finish before closing the profession, so the batch isn't cut short.",
-            "esES": "Si cierras la ventana a mitad de una tanda, la profesión se cierra al terminar, para no cortarla."
           }
         }
       ]
