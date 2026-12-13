@@ -180,25 +180,111 @@ local function fullRaid()
     end)
 end
 
-@test("with fewer columns the blocks wrap into rows, and growing up or left flips the corner")
+-- Runs `body` with these raid options, then puts the old ones back.
+local function withOptions(options, body)
+    local saved = {}
+    for id, value in pairs(options) do
+        saved[id] = get("raid." .. id)
+        set("raid." .. id, value)
+    end
+    local ok, err = pcall(body)
+    for id, value in pairs(saved) do
+        set("raid." .. id, value)
+    end
+    if not ok then
+        error(err)
+    end
+end
+
+local function near(a, b)
+    return math.abs(a - b) < 0.01
+end
+
+@test("with fewer columns the blocks wrap into lines, and growing up or left flips the corner")
 local function wrap()
     local m = module()
-    local saved = { get("raid.columns"), get("raid.growth"), get("raid.columnGrowth") }
-    set("raid.columns", 4)
-    set("raid.growth", "up")
-    set("raid.columnGrowth", "left")
     local holder = m.holders.raid
-    local layout = m.Groups.SubgroupLayout("raid")
-    expect(layout.rows).toBe(2)
-    local point, _, _, x, y = holder.groups[6]:GetPoint(1)
-    expect(point).toBe("BOTTOMRIGHT")
-    expect(x).toBe(-(layout.blockW + layout.blockGap))
-    expect(y).toBe(layout.blockH + layout.blockGap)
-    expect(holder.groups[6]:GetAttribute("point")).toBe("BOTTOM")
-    expect(holder.groups[6]:GetAttribute("columnAnchorPoint")).toBe("RIGHT")
-    set("raid.columns", saved[1])
-    set("raid.growth", saved[2])
-    set("raid.columnGrowth", saved[3])
+    withOptions({ columns = 4, growth = "up", columnGrowth = "left" }, function()
+        local layout = m.Groups.SubgroupLayout("raid")
+        expect(layout.lines).toBe(2)
+        local point, _, _, x, y = holder.groups[6]:GetPoint(1)
+        expect(point).toBe("BOTTOMRIGHT")
+        expect(x).toBe(-(layout.blockW + layout.blockGap))
+        expect(y).toBe(layout.blockH + layout.blockGap)
+        expect(holder.groups[6]:GetAttribute("point")).toBe("BOTTOM")
+        expect(holder.groups[6]:GetAttribute("columnAnchorPoint")).toBe("RIGHT")
+    end)
+end
+
+@test("growing right, each group is a row and new groups go down (or up)")
+local function sideways()
+    local m = module()
+    local holder = m.holders.raid
+    local width, gap = get("raid.width"), get("raid.gap")
+    withOptions({ growth = "right", columnGrowth = "down" }, function()
+        local layout = m.Groups.SubgroupLayout("raid")
+        expect(layout.blockW).toBe(5 * width + 4 * gap)
+        local header = holder.groups[2]
+        expect(header:GetAttribute("point")).toBe("LEFT")
+        expect(header:GetAttribute("xOffset")).toBe(gap)
+        expect(header:GetAttribute("columnAnchorPoint")).toBe("TOP")
+        local point, _, _, x, y = header:GetPoint(1)
+        expect(point).toBe("TOPLEFT")
+        expect(x).toBe(0)
+        expect(y).toBe(-(layout.blockH + layout.blockGap))
+        expect(near(holder:GetWidth(), layout.blockW)).toBe(true)
+        withRaid(ROSTER, function()
+            rosterChanged()
+            local a, b = holder.groups[1]:GetAttribute("child1"), holder.groups[1]:GetAttribute("child2")
+            local c = holder.groups[2]:GetAttribute("child1")
+            expect(b:GetLeft() > a:GetRight()).toBe(true)
+            expect(near(b:GetTop(), a:GetTop())).toBe(true)
+            expect(c:GetTop() < a:GetBottom()).toBe(true)
+            expect(near(c:GetLeft(), a:GetLeft())).toBe(true)
+        end)
+    end)
+    withOptions({ growth = "left", columnGrowth = "up" }, function()
+        local header = holder.groups[2]
+        expect(header:GetAttribute("point")).toBe("RIGHT")
+        expect(header:GetAttribute("columnAnchorPoint")).toBe("BOTTOM")
+        local point, _, _, x, y = header:GetPoint(1)
+        expect(point).toBe("BOTTOMRIGHT")
+        expect(x).toBe(0)
+        expect(y > 0).toBe(true)
+    end)
+end
+
+@test("new columns along the frames' own way take the usual one")
+local function fallback()
+    local m = module()
+    local holder = m.holders.raid
+    withOptions({ growth = "down", columnGrowth = "down" }, function()
+        expect(holder.groups[1]:GetAttribute("columnAnchorPoint")).toBe("LEFT")
+        expect(holder.groups[2]:GetPoint(1)).toBe("TOPLEFT")
+    end)
+    withOptions({ growth = "right", columnGrowth = "left", groupBy = "none" }, function()
+        expect(holder.header:GetAttribute("columnAnchorPoint")).toBe("TOP")
+    end)
+end
+
+@test("up to 16 columns with no grouping")
+local function sixteen()
+    local m = module()
+    local holder = m.holders.raid
+    local width, gap = get("raid.width"), get("raid.gap")
+    withOptions({ groupBy = "none", perColumn = 2, columns = 16 }, function()
+        local header = holder.header
+        expect(header:GetAttribute("maxColumns")).toBe(16)
+        expect(near(holder:GetWidth(), 16 * width + 15 * gap)).toBe(true)
+        withRaid(ROSTER, function()
+            rosterChanged()
+            expect(#shownUnits(header)).toBe(18)
+            local first, third = header:GetAttribute("child1"), header:GetAttribute("child3")
+            local last = header:GetAttribute("child17")
+            expect(third:GetLeft() > first:GetRight()).toBe(true)
+            expect(last:GetLeft() > header:GetAttribute("child15"):GetRight()).toBe(true)
+        end)
+    end)
 end
 
 @test("by class or with no order, one header lists the whole raid again")

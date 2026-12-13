@@ -39,6 +39,30 @@ local POINTS = {
     left = { point = "RIGHT", x = -1, y = 0 },
 }
 
+-- The usual way for new columns, across each way the frames grow.
+local ACROSS = { down = "right", up = "right", right = "down", left = "down" }
+
+--- Which way a header's frames grow and its new columns go (always across the frames: a choice
+--- along them takes the usual one), and the holder's corner both start from.
+---@param key string
+---@return table directions { grow, column (from POINTS), corner }
+function Groups.Directions(key)
+    local name = U(key, "", "growth")
+    if not POINTS[name] then
+        name = "down"
+    end
+    local grow = POINTS[name]
+    -- Only the raid and the pets have more than one column.
+    local columnName = (key == "raid" or ns.ByKey[key].pets) and U(key, "", "columnGrowth") or nil
+    local column = POINTS[columnName]
+    if not column or (column.x == 0) == (grow.x == 0) then
+        column = POINTS[ACROSS[name]]
+    end
+    local vertical = (grow.y > 0 or column.y > 0) and "BOTTOM" or "TOP"
+    local horizontal = (grow.x < 0 or column.x < 0) and "RIGHT" or "LEFT"
+    return { grow = grow, column = column, corner = vertical .. horizontal }
+end
+
 -- The snippet every new button runs: its size from the header, and its clicks.
 local INITIAL = [[
     local header = self:GetParent()
@@ -111,27 +135,31 @@ local function subgroupHeaders(holder)
     return holder.groups
 end
 
---- Where the raid's groups go when it's grouped by group: one block per group, side by side,
---- a new row of blocks after "Most columns". Out of the options of `key`.
+--- Where the raid's groups go when it's grouped by group: one block per group, side by side the
+--- way new columns go, a new line of blocks after "Most columns". Out of the options of `key`.
 ---@param key string
 ---@return table layout
 function Groups.SubgroupLayout(key)
     local width, height, gap = U(key, "", "width"), U(key, "", "height"), U(key, "", "gap")
+    local dirs = Groups.Directions(key)
     local per = math.max(1, math.min(U(key, "", "perColumn"), GROUP_SIZE))
     local inner = math.ceil(GROUP_SIZE / per) -- columns inside one block
     local across = math.max(1, math.min(U(key, "", "columns"), SUBGROUPS))
-    local layout = {
+    -- A block's frames grow along one side and its columns along the other.
+    local long, wide = per, inner
+    if dirs.grow.x ~= 0 then
+        long, wide = inner, per
+    end
+    return {
+        dirs = dirs,
         per = per,
         inner = inner,
-        across = across,
-        rows = math.ceil(SUBGROUPS / across),
-        blockW = inner * width + (inner - 1) * gap,
-        blockH = per * height + (per - 1) * gap,
+        across = across, -- blocks in one line
+        lines = math.ceil(SUBGROUPS / across),
+        blockW = wide * width + (wide - 1) * gap,
+        blockH = long * height + (long - 1) * gap,
         blockGap = gap + BLOCK_GAP,
-        h = U(key, "", "columnGrowth") == "left" and -1 or 1,
-        v = U(key, "", "growth") == "up" and 1 or -1,
     }
-    return layout
 end
 
 --- The offset of group `group`'s block from the holder's starting corner.
@@ -139,9 +167,12 @@ end
 ---@param group integer 1 to 8
 ---@return number x, number y
 function Groups.SubgroupOffset(layout, group)
-    local column = (group - 1) % layout.across
-    local row = math.floor((group - 1) / layout.across)
-    return layout.h * column * (layout.blockW + layout.blockGap), layout.v * row * (layout.blockH + layout.blockGap)
+    local slot = (group - 1) % layout.across
+    local line = math.floor((group - 1) / layout.across)
+    local grow, column = layout.dirs.grow, layout.dirs.column
+    local x = (column.x * slot + grow.x * line) * (layout.blockW + layout.blockGap)
+    local y = (column.y * slot + grow.y * line) * (layout.blockH + layout.blockGap)
+    return x, y
 end
 
 -- One block per raid group (header with only that group), each at its own place: a group short
@@ -152,14 +183,13 @@ local function configureSubgroups(holder)
     local key = def.key
     local gap = U(key, "", "gap")
     local layout = Groups.SubgroupLayout(key)
-    local vertical = layout.v > 0 and "BOTTOM" or "TOP"
-    local corner = vertical .. (layout.h < 0 and "RIGHT" or "LEFT")
+    local grow, column, corner = layout.dirs.grow, layout.dirs.column, layout.dirs.corner
     for group, header in ipairs(subgroupHeaders(holder)) do
         header:SetAttribute("etWidth", U(key, "", "width"))
         header:SetAttribute("etHeight", U(key, "", "height"))
-        header:SetAttribute("point", vertical)
-        header:SetAttribute("xOffset", 0)
-        header:SetAttribute("yOffset", layout.v * gap)
+        header:SetAttribute("point", grow.point)
+        header:SetAttribute("xOffset", grow.x * gap)
+        header:SetAttribute("yOffset", grow.y * gap)
         header:SetAttribute("showRaid", true)
         header:SetAttribute("showParty", U(key, "", "showSolo"))
         header:SetAttribute("showSolo", U(key, "", "showSolo"))
@@ -170,15 +200,19 @@ local function configureSubgroups(holder)
         header:SetAttribute("unitsPerColumn", layout.per)
         header:SetAttribute("maxColumns", layout.inner)
         header:SetAttribute("columnSpacing", gap)
-        header:SetAttribute("columnAnchorPoint", layout.h < 0 and "RIGHT" or "LEFT")
+        header:SetAttribute("columnAnchorPoint", column.point)
         local x, y = Groups.SubgroupOffset(layout, group)
         header:ClearAllPoints()
         header:SetPoint(corner, holder, corner, x, y)
     end
     -- The holder covers every block, for the Mover.
+    local blocksW, blocksH = layout.across, layout.lines
+    if column.x == 0 then
+        blocksW, blocksH = layout.lines, layout.across
+    end
     holder:SetSize(
-        layout.across * layout.blockW + (layout.across - 1) * layout.blockGap,
-        layout.rows * layout.blockH + (layout.rows - 1) * layout.blockGap
+        blocksW * layout.blockW + (blocksW - 1) * layout.blockGap,
+        blocksH * layout.blockH + (blocksH - 1) * layout.blockGap
     )
     holder:SetScale(U(key, "", "scale"))
     return holder.groups
@@ -195,13 +229,13 @@ local function configure(holder)
     local gap = U(key, "", "gap")
     header:SetAttribute("etWidth", width)
     header:SetAttribute("etHeight", height)
-    local grow = POINTS[U(key, "", "growth")] or POINTS.down
+    local dirs = Groups.Directions(key)
+    local grow = dirs.grow
     header:SetAttribute("point", grow.point)
     header:SetAttribute("xOffset", grow.x * gap)
     header:SetAttribute("yOffset", grow.y * gap)
     header:ClearAllPoints()
-    header:SetPoint(grow.point == "BOTTOM" and "BOTTOMLEFT" or (grow.point == "RIGHT" and "TOPRIGHT" or "TOPLEFT"), holder,
-        grow.point == "BOTTOM" and "BOTTOMLEFT" or (grow.point == "RIGHT" and "TOPRIGHT" or "TOPLEFT"))
+    header:SetPoint(dirs.corner, holder, dirs.corner)
     local columns, perColumn = 1, MAX[key]
     if def.pets then
         header:SetAttribute("showParty", U(key, "", "inParty"))
@@ -213,7 +247,7 @@ local function configure(holder)
         header:SetAttribute("unitsPerColumn", perColumn)
         header:SetAttribute("maxColumns", columns)
         header:SetAttribute("columnSpacing", gap)
-        header:SetAttribute("columnAnchorPoint", U(key, "", "columnGrowth") == "left" and "RIGHT" or "LEFT")
+        header:SetAttribute("columnAnchorPoint", dirs.column.point)
     elseif def.tanks then
         -- The raid's tanks, by the header's role filter: main tanks and assists as the raid marks
         -- them, and those whose group role is tank.
@@ -257,18 +291,16 @@ local function configure(holder)
         header:SetAttribute("unitsPerColumn", perColumn)
         header:SetAttribute("maxColumns", columns)
         header:SetAttribute("columnSpacing", gap)
-        header:SetAttribute("columnAnchorPoint", U(key, "", "columnGrowth") == "left" and "RIGHT" or "LEFT")
+        header:SetAttribute("columnAnchorPoint", dirs.column.point)
     end
     -- The holder covers the whole block, for the Mover.
-    local rows = math.min(perColumn, MAX[key])
-    local across, down = width, height
-    if grow.point == "LEFT" or grow.point == "RIGHT" then
-        across = rows * width + (rows - 1) * gap
-    else
-        down = rows * height + (rows - 1) * gap
-        across = columns * width + (columns - 1) * gap
+    local rows = math.max(1, math.min(perColumn, MAX[key]))
+    columns = math.max(1, math.min(columns, math.ceil(MAX[key] / rows)))
+    local long, wide = rows, columns
+    if grow.x ~= 0 then
+        long, wide = columns, rows
     end
-    holder:SetSize(across, down)
+    holder:SetSize(wide * width + (wide - 1) * gap, long * height + (long - 1) * gap)
     holder:SetScale(U(key, "", "scale"))
     return { header }
 end

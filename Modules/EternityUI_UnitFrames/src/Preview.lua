@@ -389,8 +389,9 @@ local function slot(def, n, count)
         end
         local layout = ns.Groups.SubgroupLayout(key)
         local column, row = math.floor(index / layout.per), index % layout.per
+        local grow, across = layout.dirs.grow, layout.dirs.column
         local px, py = ns.Groups.SubgroupOffset(layout, group)
-        return layout.h * column, layout.v * row, px, py
+        return grow.x * row + across.x * column, grow.y * row + across.y * column, px, py
     end
     if key == "raid" or ns.ByKey[key].pets then
         local perColumn = math.max(U(key, "", "perColumn"), 1)
@@ -399,8 +400,9 @@ local function slot(def, n, count)
         if column >= columns then
             return nil
         end
-        local dx = U(key, "", "columnGrowth") == "left" and -column or column
-        return dx, growth == "up" and row or -row
+        local dirs = ns.Groups.Directions(key)
+        local grow, across = dirs.grow, dirs.column
+        return grow.x * row + across.x * column, grow.y * row + across.y * column
     end
     if growth == "up" then
         return 0, n
