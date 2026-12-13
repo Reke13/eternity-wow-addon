@@ -9952,6 +9952,10 @@ ns.OptionsSchema = {
                         enUS = "Also in a raid",
                         esES = "También en banda",
                     },
+                    description = {
+                        enUS = "Off: the group frame hides while you're in a raid, where the raid frame shows everyone. On: it shows your raid group.",
+                        esES = "Desactivado: el marco de grupo se oculta mientras estás en banda, donde el de banda muestra a todos. Activado: muestra tu grupo de la banda.",
+                    },
                 },
                 {
                     id = "growth",

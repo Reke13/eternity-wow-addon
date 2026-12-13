@@ -266,7 +266,9 @@ local function configure(holder)
     elseif key == "party" then
         header:SetAttribute("showParty", true)
         header:SetAttribute("showPlayer", U(key, "", "showPlayer"))
-        header:SetAttribute("showRaid", U(key, "", "showInRaid"))
+        -- In a raid the header lists your raid group as a party (it is one): showRaid would list
+        -- the first five of the whole raid instead. Whether it shows there is up to raidDriver.
+        header:SetAttribute("showRaid", false)
         header:SetAttribute("showSolo", false)
         -- In a raid, at most one column of five.
         header:SetAttribute("unitsPerColumn", 5)
@@ -488,7 +490,29 @@ local function releaseLayout(holder)
     end
 end
 
+-- The group frame in a raid: the header shows your raid group there, as a party, whatever its
+-- attributes say. Unless "Also in a raid" is on, a state driver hides it while you're in a raid,
+-- so the game shows and hides it, in combat too. Changed only out of combat, as the header.
+local VISIBILITY = "[group:raid] hide; show"
+
+local function dropRaidDriver(holder)
+    if holder.raidDriver then
+        UnregisterStateDriver(holder.header, "visibility")
+        holder.raidDriver = nil
+    end
+end
+
+local function raidDriver(holder)
+    local def = holder.header.def
+    if def.key == "party" and not U(def.key, "", "showInRaid") then
+        RegisterStateDriver(holder.header, "visibility", VISIBILITY)
+        holder.raidDriver = true
+    end
+end
+
 function Groups.Apply(holder, enabled)
+    -- Back to shown or hidden by us; the buttons are made with the header shown (prebuild).
+    dropRaidDriver(holder)
     holdLayout(holder)
     local active = configure(holder)
     local shown = {}
@@ -515,6 +539,7 @@ function Groups.Apply(holder, enabled)
             Frame.Style(button)
         end
     end
+    raidDriver(holder)
 end
 
 --- The buttons made so far in a holder's headers in use, in order (group 1's first).
