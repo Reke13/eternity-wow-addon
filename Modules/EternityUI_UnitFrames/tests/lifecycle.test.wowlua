@@ -84,11 +84,11 @@ local function headers()
     -- Nothing waits for later frames: they were all made when the module started.
     expect(m.Groups.Pending()).toBe(0)
     for key, count in pairs({ party = 5, raid = 40, grouppets = 40 }) do
-        local header = m.holders[key].header
-        local first = header:GetAttribute("child1")
+        local buttons = m.Groups.Buttons(m.holders[key])
+        local first = buttons[1]
         expect(first ~= nil).toBe(true)
         expect(first.uf ~= nil and first.uf.key == key).toBe(true)
-        expect(header:GetAttribute("child" .. count) ~= nil).toBe(true)
+        expect(#buttons).toBe(count)
     end
 end
 
@@ -187,7 +187,7 @@ end
 local function lazyModel()
     local m = module()
     m.Groups.FinishBuilding()
-    local f = m.holders.raid.header:GetAttribute("child1")
+    local f = m.Groups.Buttons(m.holders.raid)[1]
     expect(f.portrait.model).toBe(nil)
     local model = m.Elements.Model(f)
     expect(model ~= nil).toBe(true)

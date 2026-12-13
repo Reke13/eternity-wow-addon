@@ -106,7 +106,7 @@ local function groupInBattleground()
         return
     end
     m.Groups.FinishBuilding()
-    local child = m.holders.raid.header:GetAttribute("child3")
+    local child = m.Groups.Buttons(m.holders.raid)[3]
     if child.auraContainers then
         return
     end

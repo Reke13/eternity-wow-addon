@@ -79,7 +79,7 @@ local function containers()
     expect(f.auraContainer ~= nil).toBe(true)
     m.Groups.FinishBuilding()
     -- A group button gets them once it shows someone: making them for all 85 was slow.
-    local child = m.holders.raid.header:GetAttribute("child2")
+    local child = m.Groups.Buttons(m.holders.raid)[2]
     local unit = child.unit
     if not unit then
         expect(child.auraContainer).toBe(nil)

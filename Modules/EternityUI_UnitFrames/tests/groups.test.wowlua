@@ -1,0 +1,248 @@
+-- The raid grouped by group: each raid group is a block of its own, in group order, with room
+-- between blocks; a group short of five leaves a hole instead of taking the next group's members.
+import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
+
+local NAME = "EternityUI_UnitFrames"
+
+local function module()
+    return EternityUI:GetModule(NAME)
+end
+
+local function set(path, value)
+    EternityUI.store:Set(NAME, path, value)
+end
+
+local function get(path)
+    return EternityUI.store:Get(NAME, path)
+end
+
+-- Members per raid group: 18 players, groups short of five on purpose.
+local ROSTER = { 5, 3, 4, 2, 4 }
+
+local CLASSES = { "WARRIOR", "PRIEST", "MAGE", "ROGUE", "DRUID", "PALADIN", "HUNTER", "SHAMAN" }
+
+-- Runs `body` with the client reporting a raid of `sizes` (members per group), then puts the
+-- real functions back. `subgroups` gives each raid index its group.
+local function withRaid(sizes, body)
+    local subgroups = {}
+    for group, size in ipairs(sizes) do
+        for _ = 1, size do
+            subgroups[#subgroups + 1] = group
+        end
+    end
+    local saved = {}
+    local fakes = {
+        IsInRaid = function()
+            return true
+        end,
+        IsInGroup = function()
+            return true
+        end,
+        GetNumGroupMembers = function()
+            return #subgroups
+        end,
+        GetNumSubgroupMembers = function()
+            return 4
+        end,
+        GetRaidRosterInfo = function(index)
+            local group = subgroups[index]
+            if not group then
+                return nil
+            end
+            local class = CLASSES[(index - 1) % #CLASSES + 1]
+            return "Member" .. index, 0, group, 70, class, class, "", true, false, nil, false, "DAMAGER"
+        end,
+    }
+    for name, fake in pairs(fakes) do
+        saved[name] = _G[name]
+        _G[name] = fake
+    end
+    local ok, err = pcall(body, subgroups)
+    for name in pairs(fakes) do
+        _G[name] = saved[name]
+    end
+    if not ok then
+        error(err)
+    end
+end
+
+-- Asks the raid headers to list their units again (as the roster event does, without running
+-- Blizzard's own raid frames too).
+local refreshes = 0
+local function rosterChanged()
+    local holder = module().holders.raid
+    refreshes = refreshes + 1
+    holder.header:SetAttribute("etRefresh", refreshes)
+    for _, header in ipairs(holder.groups or {}) do
+        header:SetAttribute("etRefresh", refreshes)
+    end
+end
+
+-- The shown buttons of a header, with their units.
+local function shownUnits(header)
+    local units = {}
+    for i = 1, header.max do
+        local button = header:GetAttribute("child" .. i)
+        if button and button:IsShown() and button:GetAttribute("unit") then
+            units[#units + 1] = button:GetAttribute("unit")
+        end
+    end
+    return units
+end
+
+local function overlap(a, b)
+    local al, ar, at, ab = a:GetLeft(), a:GetRight(), a:GetTop(), a:GetBottom()
+    local bl, br, bt, bb = b:GetLeft(), b:GetRight(), b:GetTop(), b:GetBottom()
+    return al < br - 0.01 and bl < ar - 0.01 and ab < bt - 0.01 and bb < at - 0.01
+end
+
+@test("grouped by group, each raid group gets its own header with only its members")
+local function ownHeaders()
+    local m = module()
+    expect(get("raid.groupBy")).toBe("group")
+    local holder = m.holders.raid
+    expect(holder.groups ~= nil).toBe(true)
+    expect(#holder.active).toBe(8)
+    expect(holder.header:IsShown()).toBe(false)
+    withRaid(ROSTER, function(subgroups)
+        rosterChanged()
+        for group, header in ipairs(holder.groups) do
+            expect(header:IsShown()).toBe(true)
+            local units = shownUnits(header)
+            expect(#units).toBe(ROSTER[group] or 0)
+            for _, unit in ipairs(units) do
+                local index = tonumber(unit:match("^raid(%d+)$"))
+                expect(subgroups[index]).toBe(group)
+            end
+        end
+    end)
+    expect(#mock.errors()).toBe(0)
+end
+
+@test("the blocks sit side by side in group order, with room between them, and never overlap")
+local function blocks()
+    local m = module()
+    local holder = m.holders.raid
+    local gap = get("raid.gap")
+    local layout = m.Groups.SubgroupLayout("raid")
+    expect(layout.per).toBe(5)
+    expect(layout.blockGap > gap).toBe(true)
+    for group, header in ipairs(holder.groups) do
+        local point, relative, relativePoint, x, y = header:GetPoint(1)
+        expect(point).toBe("TOPLEFT")
+        expect(relative).toBe(holder)
+        expect(relativePoint).toBe("TOPLEFT")
+        expect(x).toBe((group - 1) * (layout.blockW + layout.blockGap))
+        expect(y).toBe(0)
+    end
+    withRaid(ROSTER, function()
+        rosterChanged()
+        local shown = {}
+        for group, header in ipairs(holder.groups) do
+            for i = 1, header.max do
+                local button = header:GetAttribute("child" .. i)
+                if button and button:IsShown() then
+                    shown[#shown + 1] = { button = button, group = group }
+                end
+            end
+        end
+        expect(#shown).toBe(18)
+        for i = 1, #shown do
+            for j = i + 1, #shown do
+                if overlap(shown[i].button, shown[j].button) then
+                    error(("group %d and group %d buttons overlap"):format(shown[i].group, shown[j].group))
+                end
+            end
+        end
+        -- Group 2's first member starts its own column, right of group 1's, not under it.
+        local first1 = holder.groups[1]:GetAttribute("child1")
+        local first2 = holder.groups[2]:GetAttribute("child1")
+        expect(first2:GetLeft() > first1:GetRight()).toBe(true)
+        expect(math.abs(first2:GetTop() - first1:GetTop()) < 0.01).toBe(true)
+        -- Group 1's fourth member is under its third, not group 2's first.
+        local third1 = holder.groups[1]:GetAttribute("child3")
+        local fourth1 = holder.groups[1]:GetAttribute("child4")
+        expect(fourth1:GetTop() < third1:GetBottom()).toBe(true)
+        expect(math.abs(fourth1:GetLeft() - first1:GetLeft()) < 0.01).toBe(true)
+    end)
+end
+
+@test("a 25-player raid fills five blocks of five; the other three stay empty")
+local function fullRaid()
+    local m = module()
+    local holder = m.holders.raid
+    withRaid({ 5, 5, 5, 5, 5 }, function()
+        rosterChanged()
+        for group, header in ipairs(holder.groups) do
+            expect(#shownUnits(header)).toBe(group <= 5 and 5 or 0)
+        end
+    end)
+end
+
+@test("with fewer columns the blocks wrap into rows, and growing up or left flips the corner")
+local function wrap()
+    local m = module()
+    local saved = { get("raid.columns"), get("raid.growth"), get("raid.columnGrowth") }
+    set("raid.columns", 4)
+    set("raid.growth", "up")
+    set("raid.columnGrowth", "left")
+    local holder = m.holders.raid
+    local layout = m.Groups.SubgroupLayout("raid")
+    expect(layout.rows).toBe(2)
+    local point, _, _, x, y = holder.groups[6]:GetPoint(1)
+    expect(point).toBe("BOTTOMRIGHT")
+    expect(x).toBe(-(layout.blockW + layout.blockGap))
+    expect(y).toBe(layout.blockH + layout.blockGap)
+    expect(holder.groups[6]:GetAttribute("point")).toBe("BOTTOM")
+    expect(holder.groups[6]:GetAttribute("columnAnchorPoint")).toBe("RIGHT")
+    set("raid.columns", saved[1])
+    set("raid.growth", saved[2])
+    set("raid.columnGrowth", saved[3])
+end
+
+@test("by class or with no order, one header lists the whole raid again")
+local function otherModes()
+    local m = module()
+    local holder = m.holders.raid
+    for _, by in ipairs({ "class", "none" }) do
+        set("raid.groupBy", by)
+        expect(#holder.active).toBe(1)
+        expect(holder.active[1]).toBe(holder.header)
+        expect(holder.header:IsShown()).toBe(true)
+        for _, header in ipairs(holder.groups) do
+            expect(header:IsShown()).toBe(false)
+        end
+        expect(holder.header:GetAttribute("groupBy")).toBe(by == "class" and "CLASS" or nil)
+        withRaid(ROSTER, function()
+            rosterChanged()
+            expect(#shownUnits(holder.header)).toBe(18)
+        end)
+    end
+    set("raid.groupBy", "group")
+    expect(#holder.active).toBe(8)
+    expect(holder.header:IsShown()).toBe(false)
+end
+
+@test("changing the grouping in combat waits for its end, touching nothing protected")
+local function combat()
+    local m = module()
+    local holder = m.holders.raid
+    mock.player:enterCombat()
+    set("raid.groupBy", "class")
+    expect(m.pending).toBe(true)
+    -- Nothing moved yet: still one block per group.
+    expect(#holder.active).toBe(8)
+    expect(holder.header:IsShown()).toBe(false)
+    expect(holder.groups[1]:IsShown()).toBe(true)
+    mock.player:leaveCombat()
+    EternityUI.Combat.Flush()
+    expect(m.pending).toBe(false)
+    expect(#holder.active).toBe(1)
+    expect(holder.header:IsShown()).toBe(true)
+    expect(holder.groups[1]:IsShown()).toBe(false)
+    expect(#mock.refusals()).toBe(0)
+    expect(#mock.errors()).toBe(0)
+    set("raid.groupBy", "group")
+    expect(#holder.active).toBe(8)
+end

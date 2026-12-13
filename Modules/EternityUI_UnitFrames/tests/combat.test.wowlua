@@ -130,10 +130,8 @@ local function noSecureFields()
     end
     for _, holder in pairs(m.holders) do
         check(holder.button)
-        local header = holder.header
-        for i = 1, 40 do
-            local button = header and header:GetAttribute("child" .. i)
-            if button then
+        if holder.header then
+            for _, button in ipairs(m.Groups.Buttons(holder)) do
                 check(button)
                 check(button.targetButton)
             end
@@ -159,7 +157,7 @@ local function groupsInCombat()
     EternityUI.Combat.Flush()
     expect(m.pending).toBe(false)
     for key, count in pairs({ party = 5, raid = 40, grouppets = 40 }) do
-        expect(m.holders[key].header:GetAttribute("child" .. count) ~= nil).toBe(true)
+        expect(#m.Groups.Buttons(m.holders[key])).toBe(count)
     end
     expect(m.Groups.Pending()).toBe(0)
     expect(#mock.refusals()).toBe(0)

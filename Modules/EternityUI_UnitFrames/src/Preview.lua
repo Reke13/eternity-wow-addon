@@ -18,6 +18,9 @@ local PAD = 16
 local MAX_W, MAX_H = 760, 560
 local TICK = 0.5
 local SAMPLES = { party = 4, raid = 10, grouppets = 4, tanks = 3 }
+-- The raid group of each raid sample when the raid is grouped by group: groups short of five
+-- show where each group's block starts.
+local SAMPLE_GROUPS = { 1, 1, 1, 1, 1, 2, 2, 2, 3, 3 }
 local CAST_ICON = 135812
 local ICONS = "Interface\\Icons\\"
 
@@ -368,10 +371,27 @@ local function samplePerson(f, person, index)
     f:SetAlpha((rangeAlpha and index == 3) and rangeAlpha or 1)
 end
 
--- Where sample n goes (0-based) in a group or raid layout, in frame steps.
+-- Where sample n goes (0-based) in a group or raid layout, in frame steps, and then pixels to add
+-- (the raid group's block when the raid is grouped by group).
 local function slot(def, n, count)
     local key = def.key
     local growth = U(key, "", "growth")
+    if key == "raid" and U(key, "", "groupBy") == "group" then
+        local group = SAMPLE_GROUPS[n + 1]
+        if not group then
+            return nil
+        end
+        local index = 0 -- its place in its group
+        for i = 1, n do
+            if SAMPLE_GROUPS[i] == group then
+                index = index + 1
+            end
+        end
+        local layout = ns.Groups.SubgroupLayout(key)
+        local column, row = math.floor(index / layout.per), index % layout.per
+        local px, py = ns.Groups.SubgroupOffset(layout, group)
+        return layout.h * column, layout.v * row, px, py
+    end
     if key == "raid" or ns.ByKey[key].pets then
         local perColumn = math.max(U(key, "", "perColumn"), 1)
         local column, row = math.floor(n / perColumn), n % perColumn
@@ -407,9 +427,9 @@ function Preview.Draw()
     local minX, maxX, maxY, minY = 0, 0, 0, 0
     local used = 0
     for n = 0, count - 1 do
-        local sx, sy = 0, 0
+        local sx, sy, px, py = 0, 0, 0, 0
         if def.group then
-            sx, sy = slot(def, n, count)
+            sx, sy, px, py = slot(def, n, count)
         end
         if sx then
             used = used + 1
@@ -419,7 +439,7 @@ function Preview.Draw()
             f:SetSize(width, height)
             Elements.Layout(f, width, height)
             f:ClearAllPoints()
-            local x, y = sx * (width + gap), sy * (height + gap)
+            local x, y = sx * (width + gap) + (px or 0), sy * (height + gap) + (py or 0)
             f:SetPoint("TOPLEFT", w.content, "TOPLEFT", x, y)
             f:Show()
             Elements.UpdateAll(f)
