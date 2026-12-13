@@ -332,3 +332,51 @@ local function combat()
     set("raid.groupBy", "group")
     expect(#holder.active).toBe(8)
 end
+
+-- Each shown button of the raid's headers in use: at most its two anchors, and none of them
+-- left over from before.
+local function checkAnchors(holder, sameAs)
+    for _, header in ipairs(holder.active) do
+        for i = 1, header.max do
+            local button = header:GetAttribute("child" .. i)
+            if button and button:IsShown() then
+                expect(button:GetNumPoints() <= 2).toBe(true)
+                for p = 1, button:GetNumPoints() do
+                    local point = button:GetPoint(p)
+                    if not sameAs[point] then
+                        error(("%s keeps anchor %s"):format(button:GetName(), point))
+                    end
+                end
+            end
+        end
+    end
+end
+
+@test("changing the layout with the raid on screen leaves no old anchors behind")
+local function liveChange()
+    local m = module()
+    local holder = m.holders.raid
+    withRaid(ROSTER, function()
+        rosterChanged()
+        for _, by in ipairs({ "group", "none" }) do
+            withOptions({ groupBy = by }, function()
+                rosterChanged()
+                set("raid.growth", "up")
+                checkAnchors(holder, { BOTTOM = true, LEFT = true, BOTTOMLEFT = true })
+                local header = holder.active[1]
+                local a, b = header:GetAttribute("child1"), header:GetAttribute("child2")
+                expect(b:GetBottom() > a:GetTop()).toBe(true)
+                set("raid.growth", "left")
+                set("raid.columnGrowth", "up")
+                checkAnchors(holder, { RIGHT = true, BOTTOM = true, BOTTOMRIGHT = true })
+                expect(b:GetRight() < a:GetLeft()).toBe(true)
+                expect(near(b:GetTop(), a:GetTop())).toBe(true)
+                set("raid.growth", "down")
+                set("raid.columnGrowth", "right")
+                checkAnchors(holder, { TOP = true, LEFT = true, TOPLEFT = true })
+                expect(b:GetTop() < a:GetBottom()).toBe(true)
+            end)
+        end
+    end)
+    expect(#mock.errors()).toBe(0)
+end

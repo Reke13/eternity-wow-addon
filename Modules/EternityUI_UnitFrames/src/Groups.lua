@@ -452,22 +452,56 @@ function Groups.FinishBuilding()
 end
 
 --- Applies the options to a group header (out of combat): attributes, sizes, shown or not.
+-- Every header of a holder made so far: the single one and the raid's per group.
+local function allHeaders(holder)
+    local all = { holder.header }
+    for _, header in ipairs(holder.groups or {}) do
+        all[#all + 1] = header
+    end
+    return all
+end
+
+-- Blizzard's header only adds anchors to the buttons it shows, it never clears them: after a
+-- change of layout the old ones stayed (frames stretched or out of place until a /reload). So
+-- while the options go in it waits ("_ignore", which its own code checks), then its buttons lose
+-- their anchors and it lays them out once, with all the new attributes.
+local function holdLayout(holder)
+    for _, header in ipairs(allHeaders(holder)) do
+        header:SetAttribute("_ignore", true)
+    end
+end
+
+local function releaseLayout(holder)
+    for _, header in ipairs(allHeaders(holder)) do
+        for i = 1, header.max do
+            local button = header:GetAttribute("child" .. i)
+            if not button then
+                break
+            end
+            button:ClearAllPoints()
+        end
+        header:SetAttribute("_ignore", nil)
+        -- Any other attribute makes a shown header lay its buttons out again (a hidden one does
+        -- it when shown).
+        header.etLayouts = (header.etLayouts or 0) + 1
+        header:SetAttribute("etLayout", header.etLayouts)
+    end
+end
+
 function Groups.Apply(holder, enabled)
+    holdLayout(holder)
     local active = configure(holder)
     local shown = {}
     for _, header in ipairs(active) do
         shown[header] = true
     end
     -- The headers of the other way of grouping, hidden.
-    local all = { holder.header }
-    for _, header in ipairs(holder.groups or {}) do
-        all[#all + 1] = header
-    end
-    for _, header in ipairs(all) do
+    for _, header in ipairs(allHeaders(holder)) do
         if not (enabled and shown[header]) then
             header:Hide()
         end
     end
+    releaseLayout(holder)
     holder.active = active
     if not enabled then
         return

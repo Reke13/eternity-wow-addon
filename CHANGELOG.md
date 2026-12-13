@@ -9,6 +9,7 @@ What changed in each release of the Eternity suite, newest first. Every addon sh
 
 ### Fixed
 - Unit frames: the raid grouped by group shows each raid group as its own block, side by side in group order with room between them (in rows when there are fewer columns), instead of filling the columns straight on so a group short of five took the next group's members. The preview shows it too.
+- Unit frames: changing how the group or raid grows (or its columns, or the grouping) applies cleanly at once; frames no longer stretch or sit out of place until a /reload.
 
 ## 0.12.1 (2026-12-12)
 
