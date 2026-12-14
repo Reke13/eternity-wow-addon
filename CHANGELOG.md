@@ -2,7 +2,7 @@
 
 What changed in each release of the Eternity suite, newest first. Every addon shares the release's version.
 
-## Unreleased
+## 0.12.2 (2026-12-14)
 
 ### Added
 - Unit frames: the raid can grow right or left too, with new columns (or raid groups) going down or up, and up to 16 columns.
