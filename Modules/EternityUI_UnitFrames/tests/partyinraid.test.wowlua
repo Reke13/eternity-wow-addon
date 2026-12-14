@@ -1,0 +1,63 @@
+-- The group frame in a raid: hidden there by a state driver unless "Also in a raid" is on. Its own
+-- file: the raid tests replace IsInRaid and others, and a party joined after that runs tainted.
+import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
+
+local NAME = "EternityUI_UnitFrames"
+
+local function module()
+    return EternityUI:GetModule(NAME)
+end
+
+local function set(path, value)
+    EternityUI.store:Set(NAME, path, value)
+end
+
+local function get(path)
+    return EternityUI.store:Get(NAME, path)
+end
+
+@test("the group frame hides in a raid unless \"Also in a raid\" is on; in a party it stays")
+local function partyInRaid()
+    local m = module()
+    local party = m.holders.party
+    local header = party.header
+    expect(get("party.showInRaid")).toBe(false)
+    -- In a raid it would list the whole raid's first five: the party kind gives your raid group.
+    expect(header:GetAttribute("showRaid")).toBe(false)
+    expect(party.raidDriver).toBe(true)
+    -- The game hides it by the raid conditional (the emulator has no raid to show it).
+    expect(SecureCmdOptionParse("[group:raid] hide; show")).toBe("show")
+    do
+        set("party.showInRaid", true)
+        expect(party.raidDriver).toBe(nil)
+        expect(header:IsShown()).toBe(true)
+        set("party.showInRaid", false)
+        expect(party.raidDriver).toBe(true)
+        -- In a party, the driver leaves it shown.
+        local ally = mock.spawnUnit({ name = "Ally", level = 10 })
+        ally:joinGroup()
+        mock.advanceTime(0.5)
+        expect(IsInGroup()).toBe(true)
+        expect(header:IsShown()).toBe(true)
+        -- Switched off, the driver is dropped so it doesn't bring the frame back.
+        set("party.enabled", false)
+        expect(party.raidDriver).toBe(nil)
+        mock.advanceTime(0.5)
+        expect(header:IsShown()).toBe(false)
+        set("party.enabled", true)
+        expect(party.raidDriver).toBe(true)
+        expect(header:IsShown()).toBe(true)
+    end
+    -- Changing it in combat waits, as every option of the frames.
+    mock.player:enterCombat()
+    set("party.showInRaid", true)
+    expect(m.pending).toBe(true)
+    expect(party.raidDriver).toBe(true)
+    mock.player:leaveCombat()
+    EternityUI.Combat.Flush()
+    expect(party.raidDriver).toBe(nil)
+    set("party.showInRaid", false)
+    expect(#mock.refusals()).toBe(0)
+    expect(#mock.errors()).toBe(0)
+end

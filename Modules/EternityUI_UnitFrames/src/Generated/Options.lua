@@ -9952,6 +9952,10 @@ ns.OptionsSchema = {
                         enUS = "Also in a raid",
                         esES = "También en banda",
                     },
+                    description = {
+                        enUS = "Off: the group frame hides while you're in a raid, where the raid frame shows everyone. On: it shows your raid group.",
+                        esES = "Desactivado: el marco de grupo se oculta mientras estás en banda, donde el de banda muestra a todos. Activado: muestra tu grupo de la banda.",
+                    },
                 },
                 {
                     id = "growth",
@@ -12102,7 +12106,7 @@ ns.OptionsSchema = {
                     type = "range",
                     default = 8,
                     min = 1,
-                    max = 8,
+                    max = 16,
                     step = 1,
                     label = {
                         enUS = "Most columns",
@@ -12132,6 +12136,20 @@ ns.OptionsSchema = {
                                 esES = "Hacia arriba",
                             },
                         },
+                        {
+                            value = "right",
+                            label = {
+                                enUS = "Right",
+                                esES = "Hacia la derecha",
+                            },
+                        },
+                        {
+                            value = "left",
+                            label = {
+                                enUS = "Left",
+                                esES = "Hacia la izquierda",
+                            },
+                        },
                     },
                 },
                 {
@@ -12141,6 +12159,10 @@ ns.OptionsSchema = {
                     label = {
                         enUS = "New columns",
                         esES = "Columnas nuevas",
+                    },
+                    description = {
+                        enUS = "Across the frames: with Grow down or up, new columns go right or left; with Grow right or left, they go down or up. A choice along the frames' own way takes the usual one (right, or down).",
+                        esES = "En cruz con los marcos: si crecen hacia abajo o arriba, las columnas nuevas van a la derecha o la izquierda; si crecen a la derecha o la izquierda, van abajo o arriba. Una opción en la misma dirección que los marcos usa la habitual (derecha, o abajo).",
                     },
                     values = {
                         {
@@ -12155,6 +12177,20 @@ ns.OptionsSchema = {
                             label = {
                                 enUS = "Left",
                                 esES = "Hacia la izquierda",
+                            },
+                        },
+                        {
+                            value = "down",
+                            label = {
+                                enUS = "Down",
+                                esES = "Hacia abajo",
+                            },
+                        },
+                        {
+                            value = "up",
+                            label = {
+                                enUS = "Up",
+                                esES = "Hacia arriba",
                             },
                         },
                     },
