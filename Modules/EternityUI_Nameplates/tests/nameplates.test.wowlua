@@ -614,3 +614,37 @@ local function enemyTarget()
     realThreat()
     mob:despawn()
 end
+
+@test("/etthreat logs how often the game sends threat news about the target")
+local function threatLog()
+    local Probe = module().Probe
+    local lines: { string } = {}
+    local now = 10
+    local clock, out = Probe.clock, Probe.print
+    Probe.clock = function()
+        return now
+    end
+    Probe.print = function(text: string)
+        lines[#lines + 1] = text
+    end
+    SlashCmdList.ETERNITYTHREAT("")
+    expect(Probe.on).toBe(true)
+    Probe.Note("UNIT_THREAT_LIST_UPDATE", "target")
+    now = 11
+    -- The same news for its nameplate doesn't count twice.
+    Probe.Note("UNIT_THREAT_LIST_UPDATE", "nameplate1")
+    Probe.Note("UNIT_THREAT_LIST_UPDATE", "target")
+    now = 11.5
+    Probe.Note("UNIT_THREAT_SITUATION_UPDATE", "target")
+    expect(Probe.count).toBe(3)
+    expect(Probe.min).toBe(0.5)
+    expect(Probe.max).toBe(1)
+    expect(lines[#lines]:find("+0.50", 1, true) ~= nil).toBe(true)
+    SlashCmdList.ETERNITYTHREAT("")
+    expect(Probe.on).toBe(false)
+    expect(lines[#lines - 1]:find("0.75", 1, true) ~= nil).toBe(true)
+    -- Off: nothing is recorded.
+    Probe.Note("UNIT_THREAT_LIST_UPDATE", "target")
+    expect(Probe.count).toBe(0)
+    Probe.clock, Probe.print = clock, out
+end

@@ -65,6 +65,7 @@ local Module = {
     Plates = Plates,
     Who = ns.Who,
     Preview = ns.Preview,
+    Probe = ns.Probe,
 }
 ns.Module = Module
 
@@ -355,6 +356,11 @@ function Module:Restyle()
 end
 
 local function onThreat(self, unit)
+    -- The player's own threat situation changed: every mob may show it.
+    if unit == "player" then
+        self:UpdateAll()
+        return
+    end
     if unit == "target" then
         self:UpdateTarget()
         return
@@ -388,6 +394,7 @@ function Module:OnEnable()
     end)
     for _, event in ipairs({ "UNIT_THREAT_LIST_UPDATE", "UNIT_THREAT_SITUATION_UPDATE" }) do
         E.Events.On(event, self, function(_, unit)
+            ns.Probe.Note(event, unit)
             onThreat(self, unit)
         end)
     end
@@ -411,6 +418,9 @@ function Module:OnEnable()
         "PLAYER_REGEN_ENABLED",
     }) do
         E.Events.On(event, self, function()
+            if event == "PLAYER_REGEN_ENABLED" and ns.Probe.on then
+                ns.Probe.Summary()
+            end
             local tank = self.tank
             self.tank = Threat.IsTank(opt("general.role"))
             if tank ~= self.tank then

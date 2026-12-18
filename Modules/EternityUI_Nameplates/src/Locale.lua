@@ -8,6 +8,7 @@
 ---@field Marker table the threat widget drawn on a nameplate or the target display (Marker.lua)
 ---@field Who table the name of an enemy's target on its nameplate (Who.lua)
 ---@field Plates table one marker per enemy nameplate, on Blizzard's or Plater's (Plates.lua)
+---@field Probe table the /etthreat test log of the game's threat news (Probe.lua)
 ---@field Preview table the options' example of nameplates and the target (Preview.lua)
 ---@field Module table
 
@@ -30,6 +31,12 @@ ns.L = EternityUI.NewLocale({
     MOB_2 = "Ogre",
     MOB_3 = "Wolf",
     PREVIEW_ALLY = "Ally",
+    PROBE_ON = "Threat log on: fight something you target. /etthreat again to stop.",
+    PROBE_OFF = "Threat log off.",
+    PROBE_FIRST = "Threat: %s (first)",
+    PROBE_GAP = "Threat: %s +%.2f s",
+    PROBE_SUMMARY = "Threat: %d updates from the game, every %.2f s on average (%.2f to %.2f s).",
+    PROBE_NONE = "Threat: not enough updates from the game to measure.",
 }, {
     MOVER = "Placas de nombre: amenaza de tu objetivo",
     TAB_THREAT = "Amenaza",
@@ -46,4 +53,10 @@ ns.L = EternityUI.NewLocale({
     MOB_2 = "Ogro",
     MOB_3 = "Lobo",
     PREVIEW_ALLY = "Aliado",
+    PROBE_ON = "Registro de amenaza activo: pelea con algo que tengas de objetivo. /etamenaza otra vez para pararlo.",
+    PROBE_OFF = "Registro de amenaza apagado.",
+    PROBE_FIRST = "Amenaza: %s (primero)",
+    PROBE_GAP = "Amenaza: %s +%.2f s",
+    PROBE_SUMMARY = "Amenaza: %d avisos del juego, cada %.2f s de media (de %.2f a %.2f s).",
+    PROBE_NONE = "Amenaza: no hay avisos suficientes del juego para medir.",
 })
