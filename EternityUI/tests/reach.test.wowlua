@@ -1,0 +1,120 @@
+-- Windows go partly off the screen when dragged, but 100 px of them always show; also in combat.
+import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
+
+local E = EternityUI
+local Geometry = EternityUI.MoverGeometry
+local Widgets = EternityUI.Widgets
+
+local function round(value)
+    return math.floor(value + 0.5)
+end
+
+-- Drops the window with its top left corner at (left, top) in UIParent units, as a drag ends.
+local function drop(w, left: number, top: number)
+    w:ClearAllPoints()
+    w:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+    w:StopMovingOrSizing()
+end
+
+@test("a rect keeps its margin on the screen and its top below the screen's top")
+local function keepVisible()
+    local rect = Geometry.KeepVisible({ l = -500, b = -900, w = 400, h = 300 }, 1280, 720, 100)
+    expect(rect.l).toBe(-300)
+    expect(rect.b).toBe(-200)
+    rect = Geometry.KeepVisible({ l = 1250, b = 600, w = 400, h = 300 }, 1280, 720, 100)
+    expect(rect.l).toBe(1180)
+    expect(rect.b).toBe(420)
+    -- Partly off but with enough showing: untouched.
+    rect = Geometry.KeepVisible({ l = -200, b = -100, w = 400, h = 300 }, 1280, 720, 100)
+    expect(rect.l).toBe(-200)
+    expect(rect.b).toBe(-100)
+    -- Smaller than the margin: all of it shows.
+    rect = Geometry.KeepVisible({ l = -50, b = 10, w = 60, h = 30 }, 1280, 720, 100)
+    expect(rect.l).toBe(0)
+end
+
+@test("a window dropped partly off the screen stays there, and one dropped too far comes back")
+local function dragged()
+    local w = Widgets.Window(nil, "Reach")
+    w:SetSize(400, 300)
+    w:Show()
+    expect(w:IsClampedToScreen()).toBe(false)
+    local sw = UIParent:GetWidth()
+    drop(w, -200, 250)
+    expect(round(w:GetLeft())).toBe(-200)
+    expect(round(w:GetBottom())).toBe(-50)
+    drop(w, sw - 40, 200)
+    expect(round(w:GetLeft())).toBe(round(sw - 100))
+    drop(w, -1000, 50)
+    expect(round(w:GetRight())).toBe(100)
+    expect(round(w:GetTop())).toBe(100)
+    -- Its top never goes above the screen, so its header can be grabbed.
+    drop(w, 100, UIParent:GetHeight() + 200)
+    expect(round(w:GetTop())).toBe(round(UIParent:GetHeight()))
+    w:Hide()
+end
+
+@test("a window placed too far off while hidden comes back when it shows")
+local function shown()
+    local w = Widgets.Window(nil, "Reach")
+    w:SetSize(400, 300)
+    w:SetPoint("TOPRIGHT", UIParent, "TOPLEFT", -500, -50)
+    w:Show()
+    expect(round(w:GetRight())).toBe(100)
+    w:Hide()
+end
+
+@test("a scaled window keeps its margin in screen units")
+local function scaled()
+    local w = Widgets.Window(nil, "Reach")
+    w:SetSize(400, 300)
+    w:SetScale(2)
+    w:Show()
+    drop(w, -1000, 100)
+    local ratio = w:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    expect(round(w:GetRight() * ratio)).toBe(100)
+    w:Hide()
+end
+
+@test("the Mover saves a window partly off the screen as it was dropped")
+local function saved()
+    local w = Widgets.Window(nil, "Reach")
+    w:SetSize(400, 300)
+    w:Show()
+    E.Mover.Register({ key = "test.reach", label = "Reach", frame = w, point = "CENTER" })
+    drop(w, -200, 250)
+    E.Mover.SaveFromFrame("test.reach")
+    expect(round(w:GetLeft())).toBe(-200)
+    -- Saved further out (another screen): placed back with its margin showing.
+    E.Mover.Save({ ["test.reach"] = { point = "LEFT", x = -1000, y = 0 } })
+    expect(round(w:GetRight())).toBe(100)
+    E.Mover.Unregister("test.reach")
+    w:Hide()
+end
+
+@test("in combat an unprotected window still comes back at once; a protected one after combat")
+local function combat()
+    local w = Widgets.Window(nil, "Reach")
+    w:SetSize(400, 300)
+    w:Show()
+    mock.player:enterCombat()
+    drop(w, -1000, 250)
+    expect(round(w:GetRight())).toBe(100)
+    mock.player:leaveCombat()
+    -- Protected (it holds secure buttons): it isn't moved until the fight ends.
+    mock.protect(w, true)
+    w:ClearAllPoints()
+    w:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", -1000, 250)
+    local refusals = #mock.refusals()
+    mock.player:enterCombat()
+    -- What the end of a drag or a show runs.
+    Widgets.BringOnScreen(w)
+    expect(round(w:GetRight())).toBe(-600)
+    expect(#mock.refusals()).toBe(refusals)
+    mock.player:leaveCombat()
+    E.Combat.Flush()
+    expect(round(w:GetRight())).toBe(100)
+    mock.protect(w, false)
+    w:Hide()
+end

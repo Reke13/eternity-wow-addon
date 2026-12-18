@@ -1,7 +1,8 @@
 -- The options window: a sidebar of pages and one page at a time. Pages build on first view.
 -- A page is { key, title, note, Build(frame), Refresh() }. Esc closes through keyboard input
--- instead of UISpecialFrames, which taints. The window is resized by its bottom right corner; the
--- size is kept for the whole account, like the Mover's panels.
+-- instead of UISpecialFrames, which taints. The window is resized by its bottom right corner; its
+-- size and place are kept for the whole account, like the Mover's panels. It can be dragged partly
+-- off the screen, but 100 px of it always show (Widgets.KeepReachable).
 ---@type string, table
 local _, ns = ...
 local L = ns.L
@@ -350,6 +351,37 @@ function Window.Fit()
     end
 end
 
+-- How much bigger one unit of the window is than one unit of UIParent.
+local function relativeScale(frame)
+    return frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+end
+
+-- Keeps where the window is: its top left corner from UIParent's, in UIParent units, so a
+-- change of the window's own scale leaves the corner in place.
+local function savePosition(frame)
+    local left, top = frame:GetLeft(), frame:GetTop()
+    if not (left and top) then
+        return
+    end
+    local scale = relativeScale(frame)
+    E.store.raw.optionsPoint = { x = left * scale, y = top * scale - UIParent:GetHeight() }
+end
+
+-- Puts the window where it was left (centered the first time), then back on the screen if that
+-- spot is too far out for this screen or UI scale.
+local function placeSaved(frame)
+    local saved = E.store.raw.optionsPoint
+    local x, y = type(saved) == "table" and tonumber(saved.x), type(saved) == "table" and tonumber(saved.y)
+    frame:ClearAllPoints()
+    if x and y then
+        local scale = relativeScale(frame)
+        frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", x / scale, y / scale)
+    else
+        frame:SetPoint("CENTER")
+    end
+    Widgets.BringOnScreen(frame)
+end
+
 -- The layouts that waited for the end of a drag (Window.Later), then the open page.
 local function settle()
     local pending = Window.pending
@@ -396,6 +428,7 @@ local function buildGrip(frame)
         Window.sizing = nil
         local width, height = math.floor(frame:GetWidth() + 0.5), math.floor(frame:GetHeight() + 0.5)
         E.store.raw.optionsSize = { w = width, h = height }
+        savePosition(frame)
         settle()
     end
     grip:SetScript("OnMouseDown", function(_, button)
@@ -433,14 +466,17 @@ local function build()
     frame:SetSize(WIDTH, HEIGHT)
     frame:SetPoint("CENTER")
     frame:SetFrameStrata("DIALOG")
-    frame:SetClampedToScreen(true)
     frame:SetMovable(true)
     frame:SetResizable(true)
     frame:SetResizeBounds(MIN_WIDTH, MIN_HEIGHT, MAX_WIDTH, MAX_HEIGHT)
     frame:EnableMouse(true)
     frame:RegisterForDrag("LeftButton")
     frame:SetScript("OnDragStart", frame.StartMoving)
-    frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
+    frame:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        self:SetUserPlaced(false)
+        savePosition(self)
+    end)
     frame:Hide()
 
     frame.shape = Shape.New(frame)
@@ -478,7 +514,9 @@ local function build()
     buildHeader(frame)
     buildSidebar(frame)
     Window.grip = buildGrip(frame)
+    Widgets.KeepReachable(frame)
     frame:SetSize(savedSize(frame))
+    placeSaved(frame)
     Window.Fit()
     frame:HookScript("OnSizeChanged", Window.Fit)
     Window.RefreshVersion()
@@ -518,6 +556,7 @@ end
 E.Events.Listen(E.CONFIG_CHANGED, Window, function(_, _, path)
     if path == "general.optionsScale" and Window.frame then
         Window.frame:Paint()
+        placeSaved(Window.frame)
     end
     -- Another layout or level for the modules' pages: the open one is laid out again now.
     local relayout = path == "general.optionsVersion"

@@ -2,6 +2,14 @@
 
 What changed in each release of the Eternity suite, newest first. Every addon shares the release's version.
 
+## Unreleased
+
+### Changed
+- Core: Eternity's windows (Options, the Mover's panels, Bags, Bank, Gear, Professions, Loot history, Blacklist, the whisper window and the other dialogs) can be dragged partly off the screen; 100 px of them always stay on it and their top never goes above it, so they can't be lost. One saved further out (another resolution or UI scale) comes back when it shows.
+
+### Fixed
+- Options: the window opens where it was left, also after a /reload or opened from the minimap button, instead of in the middle of the screen; its size is kept as before.
+
 ## 0.12.2 (2026-12-14)
 
 ### Added

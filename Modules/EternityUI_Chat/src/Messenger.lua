@@ -550,7 +550,6 @@ function Messenger:Create()
     w:Hide()
     w:SetFrameStrata("HIGH")
     w:SetToplevel(true)
-    w:SetClampedToScreen(true)
     w:SetMovable(true)
     w:SetResizable(true)
     w:SetResizeBounds(MIN_WIDTH, MIN_HEIGHT, MAX_WIDTH, MAX_HEIGHT)
@@ -721,6 +720,8 @@ function Messenger:Create()
     w.noSelection = UI.Text(w.pane, L.NO_SELECTION, "body", "textMuted")
     w.noSelection:SetPoint("CENTER")
     E.Widgets.Track(w)
+    -- Partly off the screen is fine; 100 px always show. After OnShow is set, which would drop it.
+    E.Widgets.KeepReachable(w)
     return w
 end
 

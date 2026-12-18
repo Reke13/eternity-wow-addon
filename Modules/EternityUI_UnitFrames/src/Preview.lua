@@ -516,7 +516,7 @@ local function build()
             end
         end
     end)
-    w:SetScript("OnShow", Preview.Draw)
+    w:HookScript("OnShow", Preview.Draw)
     w:HookScript("OnHide", function()
         if Preview.strip then
             Preview.strip.Refresh()

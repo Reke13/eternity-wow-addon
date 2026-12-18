@@ -63,6 +63,16 @@ function Geometry.NearestPoint(rect, sw, sh)
     return point == "" and "CENTER" or point
 end
 
+--- Lets a rect go past the screen's left, right and bottom edges while `margin` of it (or all
+--- of it, if smaller) stays on the screen. Its top never goes above the screen, so a window's
+--- header can always be grabbed.
+function Geometry.KeepVisible(rect, sw, sh, margin)
+    local mw, mh = math.min(margin, rect.w), math.min(margin, rect.h)
+    rect.l = math.max(mw - rect.w, math.min(rect.l, sw - mw))
+    rect.b = math.max(mh - rect.h, math.min(rect.b, sh - rect.h))
+    return rect
+end
+
 --- Keeps a rect inside the screen.
 function Geometry.Clamp(rect, sw, sh)
     rect.l = math.max(0, math.min(rect.l, sw - rect.w))

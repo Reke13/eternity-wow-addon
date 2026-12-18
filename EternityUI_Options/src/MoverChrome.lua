@@ -39,7 +39,6 @@ local function draggable(frame, root, key, home)
         end
     end
     frame:SetMovable(true)
-    frame:SetClampedToScreen(true)
     frame:RegisterForDrag("LeftButton")
     frame:SetScript("OnDragStart", frame.StartMoving)
     frame:SetScript("OnDragStop", function(self)
@@ -58,6 +57,7 @@ local function draggable(frame, root, key, home)
             place()
         end
     end)
+    Widgets.KeepReachable(frame)
     place()
 end
 

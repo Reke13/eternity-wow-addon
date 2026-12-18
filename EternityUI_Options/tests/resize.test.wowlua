@@ -258,6 +258,46 @@ local function combat()
 	E.store:Set("EternityUI", "general.optionsVersion", "v1")
 end
 
+@test("the window goes partly off the screen and opens again where it was left, with its size")
+local function position()
+	open("v1")
+	local frame = E.OptionsWindow.frame
+	expect(frame:IsClampedToScreen()).toBe(false)
+	place(1000, 600)
+	local function drop(left: number, top: number)
+		frame:ClearAllPoints()
+		frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+		frame:GetScript("OnDragStop")(frame)
+	end
+	-- Partly past the left edge: it stays there and that spot is kept.
+	drop(-300, 500)
+	expect(round(frame:GetLeft())).toBe(-300)
+	expect(round(E.store.raw.optionsPoint.x)).toBe(-300)
+	-- Too far: it comes back until 100 px of it show.
+	drop(-5000, 500)
+	expect(round(frame:GetRight())).toBe(100)
+	expect(round(E.store.raw.optionsPoint.x)).toBe(-900)
+	-- Closed and opened again (the minimap button toggles it): same place, same size.
+	drop(200, 650)
+	E:ToggleOptions()
+	expect(frame:IsShown()).toBe(false)
+	E:ToggleOptions()
+	expect(frame:IsShown()).toBe(true)
+	expect(round(frame:GetLeft())).toBe(200)
+	expect(round(frame:GetTop())).toBe(650)
+	expect(round(frame:GetWidth())).toBe(1000)
+	-- A spot kept on a bigger screen comes back when the window is placed again (its scale).
+	E.store.raw.optionsPoint = { x = UIParent:GetWidth() + 2000, y = -40 }
+	E.store:Set("EternityUI", "general.optionsScale", 1.2)
+	local ratio = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
+	expect(round(frame:GetLeft())).toBe(round((UIParent:GetWidth() - 100) * ratio))
+	expect(round(frame:GetTop())).toBe(round((UIParent:GetHeight() - 40) * ratio))
+	E.store:Set("EternityUI", "general.optionsScale", 1)
+	E.store.raw.optionsPoint = nil
+	place(1100, 700)
+	E.OptionsWindow.Toggle()
+end
+
 -- Lays the open page out for the window's size, as OnSizeChanged does in the game.
 local function relayout(page)
 	for _, list in ipairs(page.lists) do

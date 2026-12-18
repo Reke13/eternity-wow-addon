@@ -115,8 +115,18 @@ function Mover.Place(element, entry)
     ns.Combat.Run(element.frame, function()
         setFactor(element, element.scalable ~= false and entry.scale or 1)
         local scale = relativeScale(element.frame)
+        local x, y = entry.x, entry.y
+        -- A window may sit partly off the screen; one saved too far out (another resolution or
+        -- UI scale) comes back until its margin shows.
+        local margin = element.frame.reachMargin
+        if margin then
+            local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
+            local rect = Geometry.KeepVisible(Mover.Rect(element, entry), sw, sh, margin)
+            local kept = Geometry.FreeFromRect(entry.point, rect, sw, sh)
+            x, y = kept.x, kept.y
+        end
         element.frame:ClearAllPoints()
-        element.frame:SetPoint(entry.point, UIParent, entry.point, entry.x / scale, entry.y / scale)
+        element.frame:SetPoint(entry.point, UIParent, entry.point, x / scale, y / scale)
     end)
 end
 
@@ -200,7 +210,9 @@ function Mover.SaveFromFrame(key)
         w = element.frame:GetWidth() * scale,
         h = element.frame:GetHeight() * scale,
     }
-    local entry = Geometry.FreeFromRect(Mover.Entry(key).point, Geometry.Clamp(rect, width, height), width, height)
+    local margin = element.frame.reachMargin
+    rect = margin and Geometry.KeepVisible(rect, width, height, margin) or Geometry.Clamp(rect, width, height)
+    local entry = Geometry.FreeFromRect(Mover.Entry(key).point, rect, width, height)
     entry.locked = Mover.Entry(key).locked
     entry.scale = Mover.Entry(key).scale
     ns.store:SetLayout(key, entry)
