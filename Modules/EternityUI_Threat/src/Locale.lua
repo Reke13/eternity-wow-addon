@@ -15,7 +15,8 @@ local _, ns = ...
 
 ns.L = EternityUI.NewLocale({
     MOVER = "Threat: on your target",
-    TAB = "Threat",
+    TAB_PREVIEW = "Preview",
+    PREVIEW_HINT = "How your options look: sample enemies on Blizzard's and Plater's nameplates and a sample target frame.",
     PREVIEW_BLIZZARD = "Blizzard's nameplates",
     PREVIEW_PLATER = "Plater's nameplates",
     PREVIEW_PLATER_COLORS = "Plater colors the bar by threat",
@@ -29,7 +30,8 @@ ns.L = EternityUI.NewLocale({
     MOB_3 = "Wolf",
 }, {
     MOVER = "Amenaza: sobre tu objetivo",
-    TAB = "Amenaza",
+    TAB_PREVIEW = "Vista previa",
+    PREVIEW_HINT = "Cómo quedan tus opciones: enemigos de ejemplo en placas de Blizzard y de Plater y un marco de objetivo de ejemplo.",
     PREVIEW_BLIZZARD = "Placas de Blizzard",
     PREVIEW_PLATER = "Placas de Plater",
     PREVIEW_PLATER_COLORS = "Plater colorea la barra por amenaza",

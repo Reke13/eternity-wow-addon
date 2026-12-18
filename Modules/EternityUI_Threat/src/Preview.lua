@@ -137,6 +137,19 @@ function Preview.Build(parent)
     return frame
 end
 
+--- The "Preview" tab: build(parent, setHeight) as the options page asks, returning the view
+--- (Refresh redraws it when an option changes).
+---@param parent table
+---@param setHeight fun(height: number)
+---@return table
+function Preview.Tab(parent, setHeight)
+    local frame = Preview.Build(parent)
+    frame:SetPoint("TOPLEFT", 0, -4)
+    frame:SetPoint("TOPRIGHT", 0, -4)
+    setHeight(HEIGHT + 8)
+    return frame
+end
+
 --- True if the preview's Plater plates color their bar by threat: Plater's own setting when it
 --- runs, else its default (on).
 ---@return boolean

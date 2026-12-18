@@ -62,6 +62,23 @@ local function color(path: string): any
     return EternityUI.Theme.RGBA(EternityUI.store:Get(NAME, path))
 end
 
+@test("the target display is off by default; the nameplates are on")
+local function targetOffByDefault()
+    expect(EternityUI.store:Get(NAME, "target.enabled")).toBe(false)
+    expect(EternityUI.store:Get(NAME, "plates.enabled")).toBe(true)
+    fakeThreat(3, 100)
+    local mob = enemy()
+    module():UpdateAll()
+    expect(module().target.holder:IsShown()).toBe(false)
+    expect(plateMarker(mob).frame:IsShown()).toBe(true)
+    -- The tests below use the target display.
+    set("target.enabled", true)
+    module():UpdateAll()
+    expect(module().target.holder:IsShown()).toBe(true)
+    realThreat()
+    mob:despawn()
+end
+
 @test("a marker goes on an enemy's Blizzard nameplate, on its health bar")
 local function blizzardPlate()
     fakeThreat(1, 92)
@@ -409,6 +426,17 @@ local function preview()
     expect(same(textColor(frame.plates[5].marker), color("colors.bad"))).toBe(true)
     set("general.role", "auto")
     frame:Hide()
+    -- The options page: General and Appearance from options.json, then the Preview tab.
+    local tabs = module().tabs
+    expect(#tabs).toBe(1)
+    expect(tabs[1].key).toBe("preview")
+    local height = 0
+    local view = tabs[1].build(CreateFrame("Frame", nil, UIParent), function(h: number)
+        height = h
+    end)
+    expect(height > 200).toBe(true)
+    view:Refresh()
+    expect(view.plates[1].marker.frame:IsShown()).toBe(true)
 end
 
 @test("'Threat value' shows the raw threat, shortened, and the % while it's secret")

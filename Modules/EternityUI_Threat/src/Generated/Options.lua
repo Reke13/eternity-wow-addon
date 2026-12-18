@@ -142,6 +142,7 @@ ns.OptionsSchema = {
                 enUS = "Colors",
                 esES = "Colores",
             },
+            tab = "appearance",
             options = {
                 {
                     id = "good",
@@ -225,6 +226,7 @@ ns.OptionsSchema = {
                 enUS = "Nameplates",
                 esES = "Placas de nombre",
             },
+            tab = "appearance",
             options = {
                 {
                     id = "enabled",
@@ -661,11 +663,12 @@ ns.OptionsSchema = {
                 enUS = "Target",
                 esES = "Objetivo",
             },
+            tab = "appearance",
             options = {
                 {
                     id = "enabled",
                     type = "toggle",
-                    default = true,
+                    default = false,
                     label = {
                         enUS = "Threat on your target",
                         esES = "Amenaza sobre tu objetivo",

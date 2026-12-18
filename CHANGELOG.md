@@ -5,7 +5,7 @@ What changed in each release of the Eternity suite, newest first. Every addon sh
 ## Unreleased
 
 ### Added
-- Threat: a new addon that shows your threat on enemies in combat, on every enemy's nameplate (Blizzard's or Plater's, targeted or not) and for your target in a display you place or put on the target frame: the percent, an icon and a border or tint on the health bar, colored by how close you are to losing aggro as a tank or to pulling it otherwise. The number can be the % or your threat value. Role, colors, what shows and where (point, offsets, sizes, font; the target display also on the target's health bar) are yours to set, with a preview in the options of Blizzard's and Plater's nameplates and the target; with Plater it leaves Plater's own threat colors alone.
+- Threat: a new addon that shows your threat on enemies in combat, on every enemy's nameplate (Blizzard's or Plater's, targeted or not) and, if you turn it on, for your target in a display you place or put on the target's health bar: the percent, an icon and a border or tint on the health bar, colored by how close you are to losing aggro as a tank or to pulling it otherwise. The number can be the % or your threat value. Role, colors, what shows and where (point, offsets, sizes, font) are yours to set, with a Preview tab of Blizzard's and Plater's nameplates and the target; with Plater it leaves Plater's own threat colors alone.
 
 ## 0.12.2 (2026-12-14)
 

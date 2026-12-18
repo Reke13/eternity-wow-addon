@@ -21,15 +21,8 @@ local MAX_PLATES = 40
 ---@field tank boolean?
 local Module = {
     schema = ns.OptionsSchema,
-    -- One tab with a view per group and, above them, an example of how it looks (Preview.lua).
-    tabs = {
-        {
-            key = "threat",
-            text = L.TAB,
-            groups = { "general", "colors", "plates", "target" },
-            preview = ns.Preview.Build,
-        },
-    },
+    -- General and Appearance come from options.json; a third tab shows an example (Preview.lua).
+    tabs = { { key = "preview", text = L.TAB_PREVIEW, build = ns.Preview.Tab, description = L.PREVIEW_HINT } },
     Threat = Threat,
     Marker = Marker,
     Plates = Plates,
