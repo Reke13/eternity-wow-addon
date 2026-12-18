@@ -23,8 +23,8 @@ local WHO_CLASS = { nil, "PRIEST", "MAGE" }
 
 -- Sample threat for each row: status, percent and raw value, by role.
 local SAMPLES = {
-    other = { { 1, 92, 1150000 }, { 2, 100, 2480000 }, { 3, 100, 3120000 } },
-    tank = { { 3, 130, 4060000 }, { 2, 100, 2900000 }, { 0, 70, 1730000 } },
+    other = { { 1, 92, 11500 }, { 2, 100, 24800 }, { 3, 100, 31200 } },
+    tank = { { 3, 130, 40600 }, { 2, 100, 29000 }, { 0, 70, 17300 } },
 }
 Preview.SAMPLES = SAMPLES
 

@@ -19,24 +19,30 @@ Threat.api = {
     abbreviate = _G.AbbreviateNumbers,
 }
 
--- Breakpoints for the game's AbbreviateNumbers that read the raw threat (hundredths) as points,
--- the same as FormatValue: 3.1M, 56K, 12.5K, 45. The first one the value reaches is used.
-local function breakpoint(at, abbreviation, significand, fraction)
-    return {
-        breakpoint = at,
-        abbreviation = abbreviation,
-        significandDivisor = significand,
-        fractionDivisor = fraction,
+-- How a threat value shortens: up to 3 digits as it is, then 3 figures with K or M (1.22K, 23.1K,
+-- 231K, 1.22M, 23.1M, 231M). Each rule: from, suffix, significand divisor, fraction divisor; the
+-- first one the value reaches is used. They feed the game's AbbreviateNumbers too (for a value
+-- that's secret in combat), so both read the same.
+local RULES = {
+    { 1e8, "M", 1e6, 1 },
+    { 1e7, "M", 1e5, 10 },
+    { 1e6, "M", 1e4, 100 },
+    { 1e5, "K", 1e3, 1 },
+    { 1e4, "K", 100, 10 },
+    { 1e3, "K", 10, 100 },
+    { 0, "", 1, 1 },
+}
+Threat.RULES = RULES
+Threat.BREAKPOINTS = {}
+for i, rule in ipairs(RULES) do
+    Threat.BREAKPOINTS[i] = {
+        breakpoint = rule[1],
+        abbreviation = rule[2],
+        significandDivisor = rule[3],
+        fractionDivisor = rule[4],
         abbreviationIsGlobal = false,
     }
 end
-Threat.BREAKPOINTS = {
-    breakpoint(1e9, "M", 1e8, 1),
-    breakpoint(1e8, "M", 1e7, 10),
-    breakpoint(1e7, "K", 1e5, 1),
-    breakpoint(1e5, "K", 1e4, 10),
-    breakpoint(0, "", 100, 1),
-}
 
 -- The color option for each status of UnitThreatSituation, by role. The game's status says:
 -- 0 below the tank, 1 above the tank but not tanking, 2 tanking with someone above, 3 tanking
@@ -111,9 +117,10 @@ function Threat.Read(unit, tank)
     return true, status, percent, value
 end
 
---- The text of a raw threat value: the game counts threat in hundredths, so 1250000 is 12.5K.
---- A secret value (in combat) goes through the game's AbbreviateNumbers, which gives back a secret
---- text that only a FontString can show. nil if it's missing (then the percent shows instead).
+--- The text of a threat value, shortened to 3 figures (see RULES): 845, 1.22K, 23.1K, 231K,
+--- 1.22M. A secret value (in combat) goes through the game's AbbreviateNumbers with the same
+--- rules, which gives back a secret text that only a FontString can show. nil if it's missing
+--- (then the percent shows instead).
 ---@param value any
 ---@return any
 function Threat.FormatValue(value)
@@ -128,18 +135,20 @@ function Threat.FormatValue(value)
     if type(value) ~= "number" then
         return nil
     end
-    local points = value / 100
-    local text
-    if points >= 1000000 then
-        text = string.format("%.1fM", points / 1000000)
-    elseif points >= 100000 then
-        text = string.format("%.0fK", points / 1000)
-    elseif points >= 1000 then
-        text = string.format("%.1fK", points / 1000)
-    else
-        return string.format("%.0f", points)
+    value = math.max(value, 0)
+    for _, rule in ipairs(RULES) do
+        if value >= rule[1] then
+            local fraction = rule[4]
+            local decimals = fraction >= 100 and 2 or fraction >= 10 and 1 or 0
+            local shown = math.floor(value / rule[3]) / fraction
+            local text = string.format("%." .. decimals .. "f", shown)
+            local separator = _G.DECIMAL_SEPARATOR
+            if decimals > 0 and type(separator) == "string" and separator ~= "." then
+                text = text:gsub("%.", separator)
+            end
+            return text .. rule[2]
+        end
     end
-    return (text:gsub("%.0([KM])$", "%1"))
 end
 
 --- True if unit is an enemy whose threat can show: it exists, the player can attack it and it's

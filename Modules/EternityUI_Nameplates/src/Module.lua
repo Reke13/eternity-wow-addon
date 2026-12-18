@@ -277,7 +277,7 @@ function Module:UpdateTarget()
         return
     end
     if self.previewing then
-        Module.ShowDisplay(t, 1, 85, 1250000)
+        Module.ShowDisplay(t, 1, 85, 12500)
         return
     end
     local unit = "target"

@@ -127,8 +127,8 @@
             }
           ],
           "description": {
-            "enUS": "The threat value is your threat on the enemy, shortened (12.5K). While the game keeps it secret (some instances) the % shows instead.",
-            "esES": "El valor de amenaza es tu amenaza sobre el enemigo, abreviada (12,5K). Mientras el juego la mantiene en secreto (en algunas instancias) se ve el % en su lugar."
+            "enUS": "The threat value is your threat on the enemy as the game counts it, shortened to 3 figures: 845, 1.22K, 23.1K, 231K, 1.22M.",
+            "esES": "El valor de amenaza es tu amenaza sobre el enemigo tal como la cuenta el juego, abreviada a 3 cifras: 845, 1,22K, 23,1K, 231K, 1,22M."
           }
         }
       ]

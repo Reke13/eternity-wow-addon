@@ -464,10 +464,14 @@ end
 @test("'Threat value' shows the raw threat, shortened, also while it's secret (by the game's AbbreviateNumbers)")
 local function threatValue()
     local Threat = module().Threat
-    expect(Threat.FormatValue(1250000)).toBe("12.5K")
-    expect(Threat.FormatValue(4500)).toBe("45")
-    expect(Threat.FormatValue(312000000)).toBe("3.1M")
-    expect(Threat.FormatValue(5600000)).toBe("56K")
+    -- The game's value as it is, shortened to 3 figures.
+    expect(Threat.FormatValue(845)).toBe("845")
+    expect(Threat.FormatValue(1229)).toBe("1.22K")
+    expect(Threat.FormatValue(23150)).toBe("23.1K")
+    expect(Threat.FormatValue(231900)).toBe("231K")
+    expect(Threat.FormatValue(1225000)).toBe("1.22M")
+    expect(Threat.FormatValue(23100000)).toBe("23.1M")
+    expect(Threat.FormatValue(231000000)).toBe("231M")
     -- Secret: handed to the game's AbbreviateNumbers with breakpoints that read hundredths.
     local abbreviate = Threat.api.abbreviate
     local given, options
@@ -478,19 +482,20 @@ local function threatValue()
     expect(Threat.FormatValue(mock.secret(100))).toBe("secret text")
     expect(issecretvalue(given)).toBe(true)
     expect(options.breakpointData == Threat.BREAKPOINTS).toBe(true)
-    expect(Threat.BREAKPOINTS[#Threat.BREAKPOINTS].significandDivisor).toBe(100)
+    expect(Threat.BREAKPOINTS[1].breakpoint).toBe(1e8)
+    expect(Threat.BREAKPOINTS[#Threat.BREAKPOINTS].significandDivisor).toBe(1)
     Threat.api.abbreviate = nil
     expect(Threat.FormatValue(mock.secret(100))).toBe(nil)
     Threat.api.abbreviate = abbreviate
     set("general.number", "value")
     set("general.role", "other")
-    fakeThreat(1, 92, 1250000)
+    fakeThreat(1, 92, 12500)
     local mob = enemy()
     module():UpdateAll()
     expect(plateMarker(mob).text:GetText()).toBe("12.5K")
     expect(module().target.marker.text:GetText()).toBe("12.5K")
     mock.player:enterCombat()
-    fakeThreat(mock.secret(1), mock.secret(92), mock.secret(1250000))
+    fakeThreat(mock.secret(1), mock.secret(92), mock.secret(12500))
     local ok = pcall(function()
         module():UpdateAll()
     end)
