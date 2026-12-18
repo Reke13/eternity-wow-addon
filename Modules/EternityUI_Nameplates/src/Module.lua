@@ -432,7 +432,7 @@ function Module:OnEnable()
         local elapsed = 0
         ticker:SetScript("OnUpdate", function(_, delta)
             elapsed = elapsed + delta
-            if elapsed >= INTERVAL then
+            if elapsed >= (opt("general.interval") or INTERVAL) then
                 elapsed = 0
                 -- Out of combat the threat events are enough.
                 if self.running and (InCombatLockdown() or self.previewing) then

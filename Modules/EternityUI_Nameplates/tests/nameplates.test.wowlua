@@ -67,6 +67,7 @@ local function targetOffByDefault()
     expect(EternityUI.store:Get(NAME, "target.enabled")).toBe(false)
     expect(EternityUI.store:Get(NAME, "plates.enabled")).toBe(true)
     expect(EternityUI.store:Get(NAME, "general.number")).toBe("value")
+    expect(EternityUI.store:Get(NAME, "general.interval")).toBe(0.25)
     -- The tests below read the percent unless they say otherwise.
     set("general.number", "percent")
     fakeThreat(3, 100)

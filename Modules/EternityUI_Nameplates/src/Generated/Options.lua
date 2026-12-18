@@ -134,6 +134,22 @@ ns.OptionsSchema = {
                         esES = "El valor de amenaza es tu amenaza sobre el enemigo tal como la cuenta el juego, abreviada a 3 cifras: 845, 1,22K, 23,1K, 231K, 1,22M.",
                     },
                 },
+                {
+                    id = "interval",
+                    type = "range",
+                    default = 0.25,
+                    min = 0.05,
+                    max = 2,
+                    step = 0.05,
+                    label = {
+                        enUS = "Update every (seconds)",
+                        esES = "Actualizar cada (segundos)",
+                    },
+                    description = {
+                        enUS = "How often the threat redraws in combat, besides the game's threat events. Lower is more up to date and costs a bit more.",
+                        esES = "Cada cuánto se redibuja la amenaza en combate, además de con los avisos de amenaza del juego. Menos es más al día y gasta algo más.",
+                    },
+                },
             },
         },
         {
