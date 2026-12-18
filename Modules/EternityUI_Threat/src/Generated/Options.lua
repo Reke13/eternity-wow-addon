@@ -23,7 +23,7 @@ ns.OptionsSchema = {
                 {
                     id = "role",
                     type = "select",
-                    default = "auto",
+                    default = "tank",
                     label = {
                         enUS = "Role",
                         esES = "Rol",
@@ -347,7 +347,7 @@ ns.OptionsSchema = {
                 {
                     id = "position",
                     type = "select",
-                    default = "right",
+                    default = "left",
                     label = {
                         enUS = "Where the number goes",
                         esES = "Dónde va el número",
