@@ -16,8 +16,14 @@ local function registerCompartment()
         text = "Eternity",
         icon = "Interface\\Icons\\INV_Misc_Gear_01",
         notCheckable = true,
+        -- Opened from here it comes up in the middle of the screen (with its size), however far
+        -- it was dragged.
         func = function()
             EternityUI:ToggleOptions()
+            local window = EternityUI.OptionsWindow
+            if window and window.frame and window.frame:IsShown() and window.Center then
+                window.Center()
+            end
         end,
     })
 end

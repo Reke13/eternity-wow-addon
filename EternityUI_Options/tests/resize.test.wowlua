@@ -286,10 +286,31 @@ local function position()
 	expect(round(frame:GetLeft())).toBe(200)
 	expect(round(frame:GetTop())).toBe(650)
 	expect(round(frame:GetWidth())).toBe(1000)
+	-- Opened from the minimap's addon button it comes up in the middle, with its size, and stays.
+	local entry
+	for _, data in ipairs(_G.AddonCompartmentFrame and _G.AddonCompartmentFrame.registeredAddons or {}) do
+		if data.text == "Eternity" then
+			entry = data
+		end
+	end
+	expect(entry ~= nil).toBe(true)
+	E:ToggleOptions()
+	entry.func()
+	expect(frame:IsShown()).toBe(true)
+	local cx, cy = frame:GetCenter()
+	local ratio = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
+	expect(round(cx)).toBe(round(UIParent:GetWidth() * ratio / 2))
+	expect(round(cy)).toBe(round(UIParent:GetHeight() * ratio / 2))
+	expect(round(frame:GetWidth())).toBe(1000)
+	expect(round(E.store.raw.optionsPoint.x)).toBe(round(UIParent:GetWidth() / 2 - 500))
+	-- Its button closes it again.
+	entry.func()
+	expect(frame:IsShown()).toBe(false)
+	E:ToggleOptions()
 	-- A spot kept on a bigger screen comes back when the window is placed again (its scale).
 	E.store.raw.optionsPoint = { x = UIParent:GetWidth() + 2000, y = -40 }
 	E.store:Set("EternityUI", "general.optionsScale", 1.2)
-	local ratio = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
+	ratio = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
 	expect(round(frame:GetLeft())).toBe(round((UIParent:GetWidth() - 100) * ratio))
 	expect(round(frame:GetTop())).toBe(round((UIParent:GetHeight() - 40) * ratio))
 	E.store:Set("EternityUI", "general.optionsScale", 1)

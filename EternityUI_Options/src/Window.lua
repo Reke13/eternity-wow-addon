@@ -542,6 +542,17 @@ function Window.Open(module, tab, group)
     end
 end
 
+--- Puts the window in the middle of the screen, keeping its size, and keeps that spot.
+function Window.Center()
+    local frame = Window.frame
+    if not frame then
+        return
+    end
+    frame:ClearAllPoints()
+    frame:SetPoint("CENTER")
+    savePosition(frame)
+end
+
 --- Opens or closes the window.
 function Window.Toggle()
     if not Window.frame then
