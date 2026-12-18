@@ -426,10 +426,11 @@ local function preview()
     expect(same(textColor(frame.plates[5].marker), color("colors.bad"))).toBe(true)
     set("general.role", "auto")
     frame:Hide()
-    -- The options page: General from options.json; Appearance picks a group and has the preview.
+    -- The options page: one tab with every group in its picker and the preview.
     local tabs = module().tabs
     expect(#tabs).toBe(1)
     expect(tabs[1].preview == P.Build).toBe(true)
+    expect(#tabs[1].groups).toBe(4)
     local view = tabs[1].preview(CreateFrame("Frame", nil, UIParent))
     expect(view:GetHeight() > 60).toBe(true)
     view:Refresh("plates")

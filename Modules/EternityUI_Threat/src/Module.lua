@@ -21,14 +21,13 @@ local MAX_PLATES = 40
 ---@field tank boolean?
 local Module = {
     schema = ns.OptionsSchema,
-    -- General comes from options.json. Appearance picks nameplates, target or colors on top and,
-    -- like Action Bars' and Unit frames', has a preview (Preview.lua): a window beside the options
-    -- opened from the header in the V2 layout, above the options in V1.
+    -- One tab, like Unit frames': a picker of every group on top and the preview (Preview.lua),
+    -- above the options in V1 and a window from the header in V2, whatever group is picked.
     tabs = {
         {
-            key = "look",
-            text = L.TAB_LOOK,
-            groups = { "plates", "target", "colors" },
+            key = "threat",
+            text = L.TAB_GENERAL,
+            groups = { "general", "plates", "target", "colors" },
             picker = "top",
             preview = ns.Preview.Build,
         },
