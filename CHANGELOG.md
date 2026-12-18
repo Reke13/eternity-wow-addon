@@ -2,6 +2,11 @@
 
 What changed in each release of the Eternity suite, newest first. Every addon shares the release's version.
 
+## Unreleased
+
+### Fixed
+- Options: the window opened in combat no longer takes every key (spells, movement) until combat ends; there it doesn't listen to the keyboard, so Esc closes it only after combat.
+
 ## 0.12.2 (2026-12-14)
 
 ### Added

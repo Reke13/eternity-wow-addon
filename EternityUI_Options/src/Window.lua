@@ -452,12 +452,19 @@ local function build()
     end
     Widgets.Track(frame)
 
-    -- Keys go on to the game except Esc, which can't be caught in combat.
+    -- Keys go on to the game except Esc, which can't be caught in combat. Combat locks whether
+    -- keys go on, so a window opened there doesn't listen to the keyboard (Esc doesn't close it)
+    -- until combat ends: it would take every key, spells and movement too.
+    local function listen()
+        frame:EnableKeyboard(true)
+        frame:SetPropagateKeyboardInput(true)
+    end
     frame:EnableKeyboard(true)
     frame:SetScript("OnShow", function(self)
-        E.Combat.Run(self, function()
-            self:SetPropagateKeyboardInput(true)
-        end)
+        if InCombatLockdown() then
+            self:EnableKeyboard(false)
+        end
+        E.Combat.Run(listen, listen)
         -- Opened from the Mover (an element's options): it must stay reachable above the Mover.
         ns.MoverScene.SetBehind(true)
     end)

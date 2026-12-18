@@ -1,5 +1,6 @@
 -- The options window opens, switches pages and follows the options.
 import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
 
 @test("the window opens on the first page and closes")
 local function opens()
@@ -75,3 +76,38 @@ local function lookScrolls()
     window.Toggle()
 end
 
+-- Keys reach the game (spells, movement) while the window is open, also when it opens in combat,
+-- where it can't let them through and so doesn't listen to the keyboard until combat ends.
+@test("keys go on to the game while the window is open, in and out of combat")
+local function keysPass()
+    local frame = EternityUI.OptionsWindow.frame
+    if not frame then
+        EternityUI:ToggleOptions()
+        frame = EternityUI.OptionsWindow.frame
+    elseif not frame:IsShown() then
+        EternityUI:ToggleOptions()
+    end
+    expect(frame:IsShown()).toBe(true)
+    expect(frame:IsKeyboardEnabled() and frame:GetPropagateKeyboardInput()).toBe(true)
+    -- Esc closes it (and holds that key back).
+    frame:GetScript("OnKeyDown")(frame, "ESCAPE")
+    expect(frame:IsShown()).toBe(false)
+
+    -- Opened in combat: it takes no key at all.
+    mock.player:enterCombat()
+    EternityUI:ToggleOptions()
+    expect(frame:IsShown()).toBe(true)
+    expect(frame:IsKeyboardEnabled() == false or frame:GetPropagateKeyboardInput()).toBe(true)
+    -- Esc goes on to the game in combat and the window stays.
+    frame:GetScript("OnKeyDown")(frame, "ESCAPE")
+    expect(frame:IsShown()).toBe(true)
+    mock.player:leaveCombat()
+    expect(frame:IsKeyboardEnabled() and frame:GetPropagateKeyboardInput()).toBe(true)
+
+    -- Open when combat starts: keys still go on.
+    mock.player:enterCombat()
+    expect(frame:IsKeyboardEnabled() == false or frame:GetPropagateKeyboardInput()).toBe(true)
+    mock.player:leaveCombat()
+    EternityUI:ToggleOptions()
+    expect(frame:IsShown()).toBe(false)
+end
