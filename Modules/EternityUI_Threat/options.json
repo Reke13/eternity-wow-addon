@@ -1,0 +1,1028 @@
+{
+  "format": 1,
+  "module": "EternityUI_Threat",
+  "title": {
+    "enUS": "Threat",
+    "esES": "Amenaza"
+  },
+  "description": {
+    "enUS": "Your threat on enemies in combat: on each enemy's nameplate (Blizzard's or Plater's), targeted or not, and for your target in a display you place with /etmove or beside the target frame. Colors say how close you are to losing aggro (tank) or to pulling it (damage and healers).",
+    "esES": "Tu amenaza sobre los enemigos en combate: en la placa de cada enemigo (de Blizzard o de Plater), seleccionado o no, y la de tu objetivo en un indicador que colocas con /etmove o junto al marco del objetivo. Los colores dicen cuánto te falta para perder el agro (tanque) o para quitárselo al tanque (daño y sanadores)."
+  },
+  "groups": [
+    {
+      "id": "general",
+      "label": {
+        "enUS": "General",
+        "esES": "General"
+      },
+      "options": [
+        {
+          "id": "role",
+          "type": "select",
+          "default": "auto",
+          "label": {
+            "enUS": "Role",
+            "esES": "Rol"
+          },
+          "values": [
+            {
+              "value": "auto",
+              "label": {
+                "enUS": "Automatic",
+                "esES": "Automático"
+              }
+            },
+            {
+              "value": "tank",
+              "label": {
+                "enUS": "Tank",
+                "esES": "Tanque"
+              }
+            },
+            {
+              "value": "other",
+              "label": {
+                "enUS": "Damage or healer",
+                "esES": "Daño o sanador"
+              }
+            }
+          ],
+          "description": {
+            "enUS": "Automatic follows your group role, or your stance or form when you have none.",
+            "esES": "Automático sigue tu rol en el grupo o, si no tienes, tu actitud o forma."
+          }
+        },
+        {
+          "id": "solo",
+          "type": "toggle",
+          "default": true,
+          "label": {
+            "enUS": "Also when you're alone",
+            "esES": "También cuando vas solo"
+          },
+          "description": {
+            "enUS": "Out of a group every enemy that attacks you shows as aggro; turn it off to see threat only in a group.",
+            "esES": "Fuera de un grupo, todo enemigo que te ataca sale con agro; apágalo para ver la amenaza solo en grupo."
+          }
+        },
+        {
+          "id": "showGood",
+          "type": "select",
+          "default": "tank",
+          "label": {
+            "enUS": "Show when all is well",
+            "esES": "Mostrar cuando todo va bien"
+          },
+          "values": [
+            {
+              "value": "tank",
+              "label": {
+                "enUS": "Only as a tank",
+                "esES": "Solo como tanque"
+              }
+            },
+            {
+              "value": "always",
+              "label": {
+                "enUS": "Always",
+                "esES": "Siempre"
+              }
+            },
+            {
+              "value": "never",
+              "label": {
+                "enUS": "Never",
+                "esES": "Nunca"
+              }
+            }
+          ],
+          "description": {
+            "enUS": "Whether enemies in the \"All well\" color show anything: a tank sees which ones they hold; damage and healers usually only care when it goes wrong.",
+            "esES": "Si los enemigos en el color \"Todo bien\" muestran algo: un tanque ve cuáles tiene; a daño y sanadores normalmente solo les importa cuando algo va mal."
+          }
+        }
+      ]
+    },
+    {
+      "id": "colors",
+      "label": {
+        "enUS": "Colors",
+        "esES": "Colores"
+      },
+      "options": [
+        {
+          "id": "good",
+          "type": "color",
+          "default": "#22C55E",
+          "label": {
+            "enUS": "All well",
+            "esES": "Todo bien"
+          },
+          "description": {
+            "enUS": "Tank: you hold aggro securely. Damage and healers: your threat is below the tank's.",
+            "esES": "Tanque: tienes el agro con margen. Daño y sanadores: tu amenaza está por debajo de la del tanque."
+          }
+        },
+        {
+          "id": "caution",
+          "type": "color",
+          "default": "#FACC15",
+          "label": {
+            "enUS": "Careful",
+            "esES": "Cuidado"
+          },
+          "description": {
+            "enUS": "Tank: you hold aggro, but someone has more threat and is about to take it. Damage and healers: your threat is above the tank's, you're about to pull.",
+            "esES": "Tanque: tienes el agro, pero alguien tiene más amenaza y está a punto de quitártelo. Daño y sanadores: tu amenaza supera la del tanque, estás a punto de quitárselo."
+          }
+        },
+        {
+          "id": "risk",
+          "type": "color",
+          "default": "#F97316",
+          "label": {
+            "enUS": "Danger",
+            "esES": "Peligro"
+          },
+          "description": {
+            "enUS": "Tank: you lost aggro, but your threat is above the one who has it. Damage and healers: you have aggro, but barely.",
+            "esES": "Tanque: has perdido el agro, pero tu amenaza supera la de quien lo tiene. Daño y sanadores: tienes el agro, pero por poco."
+          }
+        },
+        {
+          "id": "bad",
+          "type": "color",
+          "default": "#EF4444",
+          "label": {
+            "enUS": "Lost / pulled",
+            "esES": "Perdido / quitado"
+          },
+          "description": {
+            "enUS": "Tank: you lost aggro. Damage and healers: you have aggro.",
+            "esES": "Tanque: has perdido el agro. Daño y sanadores: tienes el agro."
+          }
+        },
+        {
+          "id": "textByThreat",
+          "type": "toggle",
+          "default": true,
+          "label": {
+            "enUS": "Number in the threat color",
+            "esES": "Número del color de la amenaza"
+          },
+          "description": {
+            "enUS": "When the game keeps threat secret (some instances) the number shows in the text color.",
+            "esES": "Cuando el juego mantiene la amenaza en secreto (en algunas instancias) el número sale del color del texto."
+          }
+        },
+        {
+          "id": "text",
+          "type": "color",
+          "default": "#FFFFFF",
+          "label": {
+            "enUS": "Text color",
+            "esES": "Color del texto"
+          }
+        }
+      ]
+    },
+    {
+      "id": "plates",
+      "label": {
+        "enUS": "Nameplates",
+        "esES": "Placas de nombre"
+      },
+      "options": [
+        {
+          "id": "enabled",
+          "type": "toggle",
+          "default": true,
+          "label": {
+            "enUS": "On enemy nameplates",
+            "esES": "En las placas de los enemigos"
+          },
+          "description": {
+            "enUS": "Every enemy in combat with you or your group, targeted or not. Works on Blizzard's nameplates and on Plater's.",
+            "esES": "Cada enemigo en combate contigo o con tu grupo, seleccionado o no. Funciona con las placas de Blizzard y con las de Plater."
+          }
+        },
+        {
+          "id": "highlight",
+          "type": "select",
+          "default": "border",
+          "label": {
+            "enUS": "Highlight the health bar",
+            "esES": "Resaltar la barra de vida"
+          },
+          "values": [
+            {
+              "value": "none",
+              "label": {
+                "enUS": "No",
+                "esES": "No"
+              }
+            },
+            {
+              "value": "border",
+              "label": {
+                "enUS": "Border",
+                "esES": "Borde"
+              }
+            },
+            {
+              "value": "overlay",
+              "label": {
+                "enUS": "Tint",
+                "esES": "Tinte"
+              }
+            }
+          ],
+          "visibleWhen": {
+            "plates.enabled": true
+          }
+        },
+        {
+          "id": "borderSize",
+          "type": "range",
+          "default": 2,
+          "min": 1,
+          "max": 6,
+          "step": 1,
+          "label": {
+            "enUS": "Border thickness",
+            "esES": "Grosor del borde"
+          },
+          "visibleWhen": {
+            "plates.highlight": "border"
+          }
+        },
+        {
+          "id": "overlayOpacity",
+          "type": "range",
+          "default": 35,
+          "min": 10,
+          "max": 80,
+          "step": 1,
+          "label": {
+            "enUS": "Tint strength (%)",
+            "esES": "Intensidad del tinte (%)"
+          },
+          "visibleWhen": {
+            "plates.highlight": "overlay"
+          }
+        },
+        {
+          "id": "platerColors",
+          "type": "toggle",
+          "default": true,
+          "label": {
+            "enUS": "With Plater: leave its threat colors alone",
+            "esES": "Con Plater: respetar sus colores de amenaza"
+          },
+          "description": {
+            "enUS": "When Plater colors the health bar by threat, Eternity doesn't tint it; the number, icon and border still show.",
+            "esES": "Cuando Plater colorea la barra de vida por amenaza, Eternity no la tiñe; el número, el icono y el borde siguen saliendo."
+          },
+          "visibleWhen": {
+            "plates.enabled": true
+          }
+        },
+        {
+          "id": "showText",
+          "type": "toggle",
+          "default": true,
+          "label": {
+            "enUS": "Threat %",
+            "esES": "% de amenaza"
+          },
+          "visibleWhen": {
+            "plates.enabled": true
+          }
+        },
+        {
+          "id": "showIcon",
+          "type": "toggle",
+          "default": false,
+          "label": {
+            "enUS": "Icon",
+            "esES": "Icono"
+          },
+          "visibleWhen": {
+            "plates.enabled": true
+          }
+        },
+        {
+          "id": "point",
+          "type": "select",
+          "default": "LEFT",
+          "label": {
+            "enUS": "Point of the number",
+            "esES": "Punto del número"
+          },
+          "values": [
+            {
+              "value": "CENTER",
+              "label": {
+                "enUS": "Center",
+                "esES": "Centro"
+              }
+            },
+            {
+              "value": "TOP",
+              "label": {
+                "enUS": "Top",
+                "esES": "Arriba"
+              }
+            },
+            {
+              "value": "BOTTOM",
+              "label": {
+                "enUS": "Bottom",
+                "esES": "Abajo"
+              }
+            },
+            {
+              "value": "LEFT",
+              "label": {
+                "enUS": "Left",
+                "esES": "Izquierda"
+              }
+            },
+            {
+              "value": "RIGHT",
+              "label": {
+                "enUS": "Right",
+                "esES": "Derecha"
+              }
+            },
+            {
+              "value": "TOPLEFT",
+              "label": {
+                "enUS": "Top left",
+                "esES": "Arriba a la izquierda"
+              }
+            },
+            {
+              "value": "TOPRIGHT",
+              "label": {
+                "enUS": "Top right",
+                "esES": "Arriba a la derecha"
+              }
+            },
+            {
+              "value": "BOTTOMLEFT",
+              "label": {
+                "enUS": "Bottom left",
+                "esES": "Abajo a la izquierda"
+              }
+            },
+            {
+              "value": "BOTTOMRIGHT",
+              "label": {
+                "enUS": "Bottom right",
+                "esES": "Abajo a la derecha"
+              }
+            }
+          ],
+          "description": {
+            "enUS": "The number's point that goes on the health bar's point below.",
+            "esES": "El punto del número que se pone en el punto de la barra de vida de abajo."
+          },
+          "visibleWhen": {
+            "plates.enabled": true
+          }
+        },
+        {
+          "id": "relativePoint",
+          "type": "select",
+          "default": "RIGHT",
+          "label": {
+            "enUS": "On the health bar's point",
+            "esES": "En el punto de la barra de vida"
+          },
+          "values": [
+            {
+              "value": "CENTER",
+              "label": {
+                "enUS": "Center",
+                "esES": "Centro"
+              }
+            },
+            {
+              "value": "TOP",
+              "label": {
+                "enUS": "Top",
+                "esES": "Arriba"
+              }
+            },
+            {
+              "value": "BOTTOM",
+              "label": {
+                "enUS": "Bottom",
+                "esES": "Abajo"
+              }
+            },
+            {
+              "value": "LEFT",
+              "label": {
+                "enUS": "Left",
+                "esES": "Izquierda"
+              }
+            },
+            {
+              "value": "RIGHT",
+              "label": {
+                "enUS": "Right",
+                "esES": "Derecha"
+              }
+            },
+            {
+              "value": "TOPLEFT",
+              "label": {
+                "enUS": "Top left",
+                "esES": "Arriba a la izquierda"
+              }
+            },
+            {
+              "value": "TOPRIGHT",
+              "label": {
+                "enUS": "Top right",
+                "esES": "Arriba a la derecha"
+              }
+            },
+            {
+              "value": "BOTTOMLEFT",
+              "label": {
+                "enUS": "Bottom left",
+                "esES": "Abajo a la izquierda"
+              }
+            },
+            {
+              "value": "BOTTOMRIGHT",
+              "label": {
+                "enUS": "Bottom right",
+                "esES": "Abajo a la derecha"
+              }
+            }
+          ],
+          "visibleWhen": {
+            "plates.enabled": true
+          }
+        },
+        {
+          "id": "x",
+          "type": "range",
+          "default": 4,
+          "min": -100,
+          "max": 100,
+          "step": 1,
+          "label": {
+            "enUS": "Move sideways",
+            "esES": "Mover a los lados"
+          },
+          "visibleWhen": {
+            "plates.enabled": true
+          }
+        },
+        {
+          "id": "y",
+          "type": "range",
+          "default": 0,
+          "min": -60,
+          "max": 60,
+          "step": 1,
+          "label": {
+            "enUS": "Move up or down",
+            "esES": "Mover arriba o abajo"
+          },
+          "visibleWhen": {
+            "plates.enabled": true
+          }
+        },
+        {
+          "id": "size",
+          "type": "range",
+          "default": 10,
+          "min": 6,
+          "max": 32,
+          "step": 1,
+          "label": {
+            "enUS": "Text size",
+            "esES": "Tamaño del texto"
+          },
+          "visibleWhen": {
+            "plates.showText": true
+          }
+        },
+        {
+          "id": "font",
+          "type": "select",
+          "default": "theme",
+          "label": {
+            "enUS": "Font",
+            "esES": "Fuente"
+          },
+          "values": [
+            {
+              "value": "theme",
+              "label": {
+                "enUS": "The theme's",
+                "esES": "La del tema"
+              }
+            },
+            {
+              "value": "blizzard",
+              "label": {
+                "enUS": "Blizzard's",
+                "esES": "La de Blizzard"
+              }
+            }
+          ],
+          "visibleWhen": {
+            "plates.showText": true
+          }
+        },
+        {
+          "id": "outline",
+          "type": "select",
+          "default": "OUTLINE",
+          "label": {
+            "enUS": "Outline",
+            "esES": "Contorno"
+          },
+          "values": [
+            {
+              "value": "NONE",
+              "label": {
+                "enUS": "None",
+                "esES": "Ninguno"
+              }
+            },
+            {
+              "value": "OUTLINE",
+              "label": {
+                "enUS": "Thin",
+                "esES": "Fino"
+              }
+            },
+            {
+              "value": "THICKOUTLINE",
+              "label": {
+                "enUS": "Thick",
+                "esES": "Grueso"
+              }
+            }
+          ],
+          "visibleWhen": {
+            "plates.showText": true
+          }
+        },
+        {
+          "id": "iconSize",
+          "type": "range",
+          "default": 12,
+          "min": 6,
+          "max": 32,
+          "step": 1,
+          "label": {
+            "enUS": "Icon size",
+            "esES": "Tamaño del icono"
+          },
+          "visibleWhen": {
+            "plates.showIcon": true
+          }
+        },
+        {
+          "id": "iconSide",
+          "type": "select",
+          "default": "left",
+          "label": {
+            "enUS": "Icon",
+            "esES": "Icono"
+          },
+          "values": [
+            {
+              "value": "left",
+              "label": {
+                "enUS": "Left of the number",
+                "esES": "A la izquierda del número"
+              }
+            },
+            {
+              "value": "right",
+              "label": {
+                "enUS": "Right of the number",
+                "esES": "A la derecha del número"
+              }
+            }
+          ],
+          "visibleWhen": {
+            "plates.showIcon": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "target",
+      "label": {
+        "enUS": "Target",
+        "esES": "Objetivo"
+      },
+      "options": [
+        {
+          "id": "enabled",
+          "type": "toggle",
+          "default": true,
+          "label": {
+            "enUS": "Threat on your target",
+            "esES": "Amenaza sobre tu objetivo"
+          },
+          "description": {
+            "enUS": "A display with your threat on your target, also when its nameplate isn't on screen.",
+            "esES": "Un indicador con tu amenaza sobre tu objetivo, también cuando su placa no está en pantalla."
+          }
+        },
+        {
+          "id": "anchor",
+          "type": "select",
+          "default": "free",
+          "label": {
+            "enUS": "Place",
+            "esES": "Lugar"
+          },
+          "values": [
+            {
+              "value": "free",
+              "label": {
+                "enUS": "Where you put it (/etmove)",
+                "esES": "Donde lo pongas (/etmove)"
+              }
+            },
+            {
+              "value": "unitframe",
+              "label": {
+                "enUS": "On the target frame",
+                "esES": "En el marco del objetivo"
+              }
+            }
+          ],
+          "description": {
+            "enUS": "On the target frame it follows Eternity's target frame or, without it, Blizzard's.",
+            "esES": "En el marco del objetivo sigue al marco de objetivo de Eternity o, sin él, al de Blizzard."
+          },
+          "visibleWhen": {
+            "target.enabled": true
+          }
+        },
+        {
+          "id": "point",
+          "type": "select",
+          "default": "BOTTOM",
+          "label": {
+            "enUS": "Point of the display",
+            "esES": "Punto del indicador"
+          },
+          "values": [
+            {
+              "value": "CENTER",
+              "label": {
+                "enUS": "Center",
+                "esES": "Centro"
+              }
+            },
+            {
+              "value": "TOP",
+              "label": {
+                "enUS": "Top",
+                "esES": "Arriba"
+              }
+            },
+            {
+              "value": "BOTTOM",
+              "label": {
+                "enUS": "Bottom",
+                "esES": "Abajo"
+              }
+            },
+            {
+              "value": "LEFT",
+              "label": {
+                "enUS": "Left",
+                "esES": "Izquierda"
+              }
+            },
+            {
+              "value": "RIGHT",
+              "label": {
+                "enUS": "Right",
+                "esES": "Derecha"
+              }
+            },
+            {
+              "value": "TOPLEFT",
+              "label": {
+                "enUS": "Top left",
+                "esES": "Arriba a la izquierda"
+              }
+            },
+            {
+              "value": "TOPRIGHT",
+              "label": {
+                "enUS": "Top right",
+                "esES": "Arriba a la derecha"
+              }
+            },
+            {
+              "value": "BOTTOMLEFT",
+              "label": {
+                "enUS": "Bottom left",
+                "esES": "Abajo a la izquierda"
+              }
+            },
+            {
+              "value": "BOTTOMRIGHT",
+              "label": {
+                "enUS": "Bottom right",
+                "esES": "Abajo a la derecha"
+              }
+            }
+          ],
+          "visibleWhen": {
+            "target.anchor": "unitframe"
+          }
+        },
+        {
+          "id": "relativePoint",
+          "type": "select",
+          "default": "TOP",
+          "label": {
+            "enUS": "On the target frame's point",
+            "esES": "En el punto del marco del objetivo"
+          },
+          "values": [
+            {
+              "value": "CENTER",
+              "label": {
+                "enUS": "Center",
+                "esES": "Centro"
+              }
+            },
+            {
+              "value": "TOP",
+              "label": {
+                "enUS": "Top",
+                "esES": "Arriba"
+              }
+            },
+            {
+              "value": "BOTTOM",
+              "label": {
+                "enUS": "Bottom",
+                "esES": "Abajo"
+              }
+            },
+            {
+              "value": "LEFT",
+              "label": {
+                "enUS": "Left",
+                "esES": "Izquierda"
+              }
+            },
+            {
+              "value": "RIGHT",
+              "label": {
+                "enUS": "Right",
+                "esES": "Derecha"
+              }
+            },
+            {
+              "value": "TOPLEFT",
+              "label": {
+                "enUS": "Top left",
+                "esES": "Arriba a la izquierda"
+              }
+            },
+            {
+              "value": "TOPRIGHT",
+              "label": {
+                "enUS": "Top right",
+                "esES": "Arriba a la derecha"
+              }
+            },
+            {
+              "value": "BOTTOMLEFT",
+              "label": {
+                "enUS": "Bottom left",
+                "esES": "Abajo a la izquierda"
+              }
+            },
+            {
+              "value": "BOTTOMRIGHT",
+              "label": {
+                "enUS": "Bottom right",
+                "esES": "Abajo a la derecha"
+              }
+            }
+          ],
+          "visibleWhen": {
+            "target.anchor": "unitframe"
+          }
+        },
+        {
+          "id": "x",
+          "type": "range",
+          "default": 0,
+          "min": -200,
+          "max": 200,
+          "step": 1,
+          "label": {
+            "enUS": "Move sideways",
+            "esES": "Mover a los lados"
+          },
+          "visibleWhen": {
+            "target.anchor": "unitframe"
+          }
+        },
+        {
+          "id": "y",
+          "type": "range",
+          "default": 4,
+          "min": -200,
+          "max": 200,
+          "step": 1,
+          "label": {
+            "enUS": "Move up or down",
+            "esES": "Mover arriba o abajo"
+          },
+          "visibleWhen": {
+            "target.anchor": "unitframe"
+          }
+        },
+        {
+          "id": "showText",
+          "type": "toggle",
+          "default": true,
+          "label": {
+            "enUS": "Threat %",
+            "esES": "% de amenaza"
+          },
+          "visibleWhen": {
+            "target.enabled": true
+          }
+        },
+        {
+          "id": "showIcon",
+          "type": "toggle",
+          "default": true,
+          "label": {
+            "enUS": "Icon",
+            "esES": "Icono"
+          },
+          "visibleWhen": {
+            "target.enabled": true
+          }
+        },
+        {
+          "id": "showBar",
+          "type": "toggle",
+          "default": true,
+          "label": {
+            "enUS": "Bar",
+            "esES": "Barra"
+          },
+          "description": {
+            "enUS": "Fills up to 100%, where you take aggro.",
+            "esES": "Se llena hasta el 100%, donde te llevas el agro."
+          },
+          "visibleWhen": {
+            "target.enabled": true
+          }
+        },
+        {
+          "id": "size",
+          "type": "range",
+          "default": 14,
+          "min": 8,
+          "max": 48,
+          "step": 1,
+          "label": {
+            "enUS": "Text size",
+            "esES": "Tamaño del texto"
+          },
+          "visibleWhen": {
+            "target.showText": true
+          }
+        },
+        {
+          "id": "font",
+          "type": "select",
+          "default": "theme",
+          "label": {
+            "enUS": "Font",
+            "esES": "Fuente"
+          },
+          "values": [
+            {
+              "value": "theme",
+              "label": {
+                "enUS": "The theme's",
+                "esES": "La del tema"
+              }
+            },
+            {
+              "value": "blizzard",
+              "label": {
+                "enUS": "Blizzard's",
+                "esES": "La de Blizzard"
+              }
+            }
+          ],
+          "visibleWhen": {
+            "target.showText": true
+          }
+        },
+        {
+          "id": "outline",
+          "type": "select",
+          "default": "OUTLINE",
+          "label": {
+            "enUS": "Outline",
+            "esES": "Contorno"
+          },
+          "values": [
+            {
+              "value": "NONE",
+              "label": {
+                "enUS": "None",
+                "esES": "Ninguno"
+              }
+            },
+            {
+              "value": "OUTLINE",
+              "label": {
+                "enUS": "Thin",
+                "esES": "Fino"
+              }
+            },
+            {
+              "value": "THICKOUTLINE",
+              "label": {
+                "enUS": "Thick",
+                "esES": "Grueso"
+              }
+            }
+          ],
+          "visibleWhen": {
+            "target.showText": true
+          }
+        },
+        {
+          "id": "iconSize",
+          "type": "range",
+          "default": 14,
+          "min": 8,
+          "max": 48,
+          "step": 1,
+          "label": {
+            "enUS": "Icon size",
+            "esES": "Tamaño del icono"
+          },
+          "visibleWhen": {
+            "target.showIcon": true
+          }
+        },
+        {
+          "id": "barWidth",
+          "type": "range",
+          "default": 120,
+          "min": 40,
+          "max": 300,
+          "step": 1,
+          "label": {
+            "enUS": "Bar width",
+            "esES": "Ancho de la barra"
+          },
+          "visibleWhen": {
+            "target.showBar": true
+          }
+        },
+        {
+          "id": "barHeight",
+          "type": "range",
+          "default": 6,
+          "min": 2,
+          "max": 30,
+          "step": 1,
+          "label": {
+            "enUS": "Bar height",
+            "esES": "Alto de la barra"
+          },
+          "visibleWhen": {
+            "target.showBar": true
+          }
+        }
+      ]
+    }
+  ]
+}
