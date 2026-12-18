@@ -108,7 +108,7 @@ ns.OptionsSchema = {
                 {
                     id = "number",
                     type = "select",
-                    default = "percent",
+                    default = "value",
                     label = {
                         enUS = "Number shown",
                         esES = "Número que se ve",

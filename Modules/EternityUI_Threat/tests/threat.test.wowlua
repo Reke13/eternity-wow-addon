@@ -66,6 +66,9 @@ end
 local function targetOffByDefault()
     expect(EternityUI.store:Get(NAME, "target.enabled")).toBe(false)
     expect(EternityUI.store:Get(NAME, "plates.enabled")).toBe(true)
+    expect(EternityUI.store:Get(NAME, "general.number")).toBe("value")
+    -- The tests below read the percent unless they say otherwise.
+    set("general.number", "percent")
     fakeThreat(3, 100)
     local mob = enemy()
     module():UpdateAll()
@@ -454,14 +457,27 @@ local function preview()
     expect(view.plates[1].marker.frame:IsShown()).toBe(true)
 end
 
-@test("'Threat value' shows the raw threat, shortened, and the % while it's secret")
+@test("'Threat value' shows the raw threat, shortened, also while it's secret (by the game's AbbreviateNumbers)")
 local function threatValue()
     local Threat = module().Threat
     expect(Threat.FormatValue(1250000)).toBe("12.5K")
     expect(Threat.FormatValue(4500)).toBe("45")
     expect(Threat.FormatValue(312000000)).toBe("3.1M")
     expect(Threat.FormatValue(5600000)).toBe("56K")
+    -- Secret: handed to the game's AbbreviateNumbers with breakpoints that read hundredths.
+    local abbreviate = Threat.api.abbreviate
+    local given, options
+    Threat.api.abbreviate = function(v, o)
+        given, options = v, o
+        return "secret text"
+    end
+    expect(Threat.FormatValue(mock.secret(100))).toBe("secret text")
+    expect(issecretvalue(given)).toBe(true)
+    expect(options.breakpointData == Threat.BREAKPOINTS).toBe(true)
+    expect(Threat.BREAKPOINTS[#Threat.BREAKPOINTS].significandDivisor).toBe(100)
+    Threat.api.abbreviate = nil
     expect(Threat.FormatValue(mock.secret(100))).toBe(nil)
+    Threat.api.abbreviate = abbreviate
     set("general.number", "value")
     set("general.role", "other")
     fakeThreat(1, 92, 1250000)

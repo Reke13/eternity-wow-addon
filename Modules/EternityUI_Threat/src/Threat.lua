@@ -15,6 +15,27 @@ Threat.api = {
     situation = _G.UnitThreatSituation,
     detailed = _G.UnitDetailedThreatSituation,
     lead = _G.UnitThreatPercentageOfLead,
+    -- Takes secrets (AllowedWhenTainted): how a value that's secret in combat still shows.
+    abbreviate = _G.AbbreviateNumbers,
+}
+
+-- Breakpoints for the game's AbbreviateNumbers that read the raw threat (hundredths) as points,
+-- the same as FormatValue: 3.1M, 56K, 12.5K, 45. The first one the value reaches is used.
+local function breakpoint(at, abbreviation, significand, fraction)
+    return {
+        breakpoint = at,
+        abbreviation = abbreviation,
+        significandDivisor = significand,
+        fractionDivisor = fraction,
+        abbreviationIsGlobal = false,
+    }
+end
+Threat.BREAKPOINTS = {
+    breakpoint(1e9, "M", 1e8, 1),
+    breakpoint(1e8, "M", 1e7, 10),
+    breakpoint(1e7, "K", 1e5, 1),
+    breakpoint(1e5, "K", 1e4, 10),
+    breakpoint(0, "", 100, 1),
 }
 
 -- The color option for each status of UnitThreatSituation, by role. The game's status says:
@@ -91,11 +112,20 @@ function Threat.Read(unit, tank)
 end
 
 --- The text of a raw threat value: the game counts threat in hundredths, so 1250000 is 12.5K.
---- nil if it's secret or missing (then the percent shows instead).
+--- A secret value (in combat) goes through the game's AbbreviateNumbers, which gives back a secret
+--- text that only a FontString can show. nil if it's missing (then the percent shows instead).
 ---@param value any
----@return string?
+---@return any
 function Threat.FormatValue(value)
-    if Secret.Is(value) or type(value) ~= "number" then
+    if Secret.Is(value) then
+        local abbreviate = Threat.api.abbreviate
+        if not abbreviate then
+            return nil
+        end
+        local ok, text = pcall(abbreviate, value, { breakpointData = Threat.BREAKPOINTS })
+        return ok and text or nil
+    end
+    if type(value) ~= "number" then
         return nil
     end
     local points = value / 100
