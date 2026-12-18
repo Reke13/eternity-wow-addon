@@ -142,7 +142,6 @@ ns.OptionsSchema = {
                 enUS = "Colors",
                 esES = "Colores",
             },
-            tab = "appearance",
             options = {
                 {
                     id = "good",
@@ -226,7 +225,6 @@ ns.OptionsSchema = {
                 enUS = "Nameplates",
                 esES = "Placas de nombre",
             },
-            tab = "appearance",
             options = {
                 {
                     id = "enabled",
@@ -632,8 +630,8 @@ ns.OptionsSchema = {
                     type = "select",
                     default = "left",
                     label = {
-                        enUS = "Icon",
-                        esES = "Icono",
+                        enUS = "Icon side",
+                        esES = "Lado del icono",
                     },
                     values = {
                         {
@@ -663,7 +661,6 @@ ns.OptionsSchema = {
                 enUS = "Target",
                 esES = "Objetivo",
             },
-            tab = "appearance",
             options = {
                 {
                     id = "enabled",

@@ -426,16 +426,13 @@ local function preview()
     expect(same(textColor(frame.plates[5].marker), color("colors.bad"))).toBe(true)
     set("general.role", "auto")
     frame:Hide()
-    -- The options page: General and Appearance from options.json, then the Preview tab.
+    -- The options page: General from options.json; Appearance picks a group and has the preview.
     local tabs = module().tabs
     expect(#tabs).toBe(1)
-    expect(tabs[1].key).toBe("preview")
-    local height = 0
-    local view = tabs[1].build(CreateFrame("Frame", nil, UIParent), function(h: number)
-        height = h
-    end)
-    expect(height > 200).toBe(true)
-    view:Refresh()
+    expect(tabs[1].preview == P.Build).toBe(true)
+    local view = tabs[1].preview(CreateFrame("Frame", nil, UIParent))
+    expect(view:GetHeight() > 60).toBe(true)
+    view:Refresh("plates")
     expect(view.plates[1].marker.frame:IsShown()).toBe(true)
 end
 

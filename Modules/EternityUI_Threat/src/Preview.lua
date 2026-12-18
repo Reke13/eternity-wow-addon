@@ -72,7 +72,8 @@ local function newPlate(frame, plater, x, y, name)
     return { plate = plate, bar = bar, plater = plater, marker = Marker.New(bar) }
 end
 
---- The preview frame for the options' tab, with Refresh(self) drawing it from the options.
+--- The preview frame for the Appearance tab, with Refresh drawing it from the options (the page
+--- calls it with the view picked, which doesn't change what it draws).
 ---@param parent table
 ---@return table
 function Preview.Build(parent)
@@ -134,19 +135,6 @@ function Preview.Build(parent)
     end)
     Preview.frame = frame
     Preview.Draw(frame)
-    return frame
-end
-
---- The "Preview" tab: build(parent, setHeight) as the options page asks, returning the view
---- (Refresh redraws it when an option changes).
----@param parent table
----@param setHeight fun(height: number)
----@return table
-function Preview.Tab(parent, setHeight)
-    local frame = Preview.Build(parent)
-    frame:SetPoint("TOPLEFT", 0, -4)
-    frame:SetPoint("TOPRIGHT", 0, -4)
-    setHeight(HEIGHT + 8)
     return frame
 end
 
