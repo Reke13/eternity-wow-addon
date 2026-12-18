@@ -622,6 +622,20 @@ ns.OptionsSchema = {
                             },
                         },
                         {
+                            value = "bottomLeft",
+                            label = {
+                                enUS = "Below the bar, on the left",
+                                esES = "Debajo de la barra, a la izquierda",
+                            },
+                        },
+                        {
+                            value = "bottomRight",
+                            label = {
+                                enUS = "Below the bar, on the right",
+                                esES = "Debajo de la barra, a la derecha",
+                            },
+                        },
+                        {
                             value = "insideLeft",
                             label = {
                                 enUS = "Inside, on the left",

@@ -12,6 +12,9 @@ local Marker = ns.Marker
 local Who = {}
 ns.Who = Who
 
+-- Positions below the bar held inside its width, and the side the name lines up on.
+local SIDES = { bottomLeft = "LEFT", bottomRight = "RIGHT" }
+
 -- The API, so tests can stand in for it without touching the game's globals.
 Who.api = {
     exists = _G.UnitExists,
@@ -51,10 +54,22 @@ function Who.Layout(w, look)
     frame:SetAllPoints(anchor)
     frame:SetFrameLevel(anchor:GetFrameLevel() + 12)
     local point, relativePoint, x, y = Marker.Position(look.position, look.gap, look.y)
+    -- Below the bar on one side: the text spans the bar's width, lined up on that side, so a long
+    -- name is cut at the bar's edge instead of running past it.
+    local side = SIDES[look.position]
     for _, text in ipairs({ w.you, w.other }) do
         text:SetFont(Marker.FontFile(look.font), look.size or 9, Marker.Flags(look.outline))
         text:ClearAllPoints()
-        text:SetPoint(point, anchor, relativePoint, x, y)
+        if side then
+            local below = -(look.gap or 0) + (look.y or 0)
+            text:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, below)
+            text:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, below)
+            text:SetJustifyH(side)
+            text:SetWordWrap(false)
+        else
+            text:SetJustifyH("CENTER")
+            text:SetPoint(point, anchor, relativePoint, x, y)
+        end
     end
     local c = look.colors.you
     w.you:SetTextColor(c[1], c[2], c[3], 1)
