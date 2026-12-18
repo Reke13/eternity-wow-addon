@@ -26,6 +26,8 @@ end
 
 @test("with V1 every field takes the whole line, as before")
 local function v1()
+    -- V2 is the default layout, so V1 is asked for.
+    EternityUI.store:Set(CORE, "general.optionsVersion", "v1")
     local module, view = editor()
     local Editor, Rules = module.Editor, module.Rules
     expect(Editor.TwoColumns()).toBe(false)

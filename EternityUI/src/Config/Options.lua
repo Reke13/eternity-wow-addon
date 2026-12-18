@@ -20,7 +20,7 @@ ns.CoreOptions = {
                 { id = "minimapEntry", type = "toggle", default = true },
                 { id = "optionsScale", type = "range", default = 1, min = 0.7, max = 1.5, step = 0.05 },
                 -- How the options window lays out the modules' options: v1 (rows) or v2 (cards).
-                { id = "optionsVersion", type = "select", default = "v1", values = values("v1", "v2") },
+                { id = "optionsVersion", type = "select", default = "v2", values = values("v1", "v2") },
                 -- V2 only: "basic" hides the options a schema marks `advanced` (unless changed).
                 { id = "optionsLevel", type = "select", default = "basic", values = values("basic", "advanced") },
                 -- V2 only: how much lighter each option's field is than its card.

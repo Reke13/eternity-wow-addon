@@ -92,6 +92,8 @@ end
 @test("an option with a description gets the i beside its label; the label stays clean")
 local function optionRows()
     local window = E.OptionsWindow
+    -- Rows (V1) are what this checks; V2 is the default layout.
+    E.store:Set("EternityUI", "general.optionsVersion", "v1")
     window.Toggle()
     local page = pageOf("EternityUI_InfoTest")
     window.Show(page)
@@ -109,6 +111,7 @@ local function optionRows()
     expect(plain.label:GetText()).toBe("Plain")
     -- Rows keep their height.
     expect(described:GetHeight()).toBe(44)
+    E.store:Set("EternityUI", "general.optionsVersion", "v2")
     window.Toggle()
 end
 

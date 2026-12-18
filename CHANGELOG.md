@@ -2,6 +2,11 @@
 
 What changed in each release of the Eternity suite, newest first. Every addon shares the release's version.
 
+## Unreleased
+
+### Changed
+- Options: the V2 layout (cards) is now the default; V1 (rows) stays one choice away in Personalization. Whoever never picked a layout gets V2.
+
 ## 0.12.2 (2026-12-14)
 
 ### Added

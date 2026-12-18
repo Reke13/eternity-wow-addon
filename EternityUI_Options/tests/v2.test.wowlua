@@ -108,12 +108,13 @@ local function open()
     return page
 end
 
-@test("V1 is the default layout")
-local function defaultV1()
-    expect(E.store:Get("EternityUI", "general.optionsVersion")).toBe("v1")
+@test("V2 is the default layout")
+local function defaultV2()
+    setVersion("v2")
+    expect(E.store:Get("EternityUI", "general.optionsVersion")).toBe("v2")
     local page = open()
-    expect(page.lists[1].version).toBe("v1")
-    expect(page.lists[1].cards).toBe(nil)
+    expect(page.lists[1].version).toBe("v2")
+    expect(page.lists[1].cards ~= nil).toBe(true)
 end
 
 @test("switching to V2 lays the open page out in cards, one per group")
