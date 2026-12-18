@@ -287,7 +287,11 @@ local function tintAndOff()
     set("plates.highlight", "border")
     set("plates.enabled", false)
     expect(m.frame:IsShown()).toBe(false)
+    -- The enemy's target name keeps the plate; with it off too, nothing stays.
+    expect(plateMarker(mob) ~= nil).toBe(true)
+    set("who.enabled", false)
     expect(plateMarker(mob)).toBe(nil)
+    set("who.enabled", true)
     set("plates.enabled", true)
     expect(plateMarker(mob) ~= nil).toBe(true)
     realThreat()
@@ -450,7 +454,7 @@ local function preview()
     local tabs = module().tabs
     expect(#tabs).toBe(1)
     expect(tabs[1].preview == P.Build).toBe(true)
-    expect(#tabs[1].groups).toBe(4)
+    expect(#tabs[1].groups).toBe(5)
     local view = tabs[1].preview(CreateFrame("Frame", nil, UIParent))
     expect(view:GetHeight() > 60).toBe(true)
     view:Refresh("plates")
@@ -495,6 +499,79 @@ local function threatValue()
     mock.player:leaveCombat()
     set("general.number", "percent")
     set("general.role", "auto")
+    realThreat()
+    mob:despawn()
+end
+
+@test("an enemy's target: its name on the plate, red for you, by class or kind otherwise, secret-safe")
+local function enemyTarget()
+    local Who = module().Who
+    local api = Who.api
+    local target: any = { exists = true, name = "Tanky", you = false, player = true, enemy = false, class = "WARRIOR" }
+    Who.api = {
+        exists = function()
+            return target.exists
+        end,
+        name = function()
+            return target.name
+        end,
+        isUnit = function()
+            return target.you
+        end,
+        isPlayer = function()
+            return target.player
+        end,
+        isEnemy = function()
+            return target.enemy
+        end,
+        class = function()
+            return "Warrior", target.class
+        end,
+    }
+    fakeThreat(1, 50)
+    local mob = enemy()
+    module():UpdateAll()
+    local w = plateMarker(mob).who
+    expect(w.frame:IsShown()).toBe(true)
+    expect(w.other:GetText()).toBe("Tanky")
+    expect(w.other:GetAlpha()).toBe(1)
+    expect(w.you:GetAlpha()).toBe(0)
+    -- Below the bar by default, a friend in green.
+    local point, to, relativePoint = w.other:GetPoint(1)
+    expect(point).toBe("TOP")
+    expect(to == plateMarker(mob).anchor).toBe(true)
+    expect(relativePoint).toBe("BOTTOM")
+    local r, g = w.other:GetTextColor()
+    expect(g > r).toBe(true)
+    -- You: the red label shows instead.
+    target.you = true
+    module():UpdateAll()
+    expect(w.you:GetAlpha()).toBe(1)
+    expect(w.other:GetAlpha()).toBe(0)
+    -- A creature in white; no target, nothing.
+    target.you, target.player = false, false
+    module():UpdateAll()
+    r, g = w.other:GetTextColor()
+    expect(r).toBe(1)
+    expect(g).toBe(1)
+    target.exists = false
+    module():UpdateAll()
+    expect(w.frame:IsShown()).toBe(false)
+    -- In combat the name and "is it you" come secret: no error, no comparing.
+    target.exists, target.player = true, true
+    target.name, target.you = mock.secret("Tanky"), mock.secret(true)
+    mock.player:enterCombat()
+    local ok = pcall(function()
+        module():UpdateAll()
+    end)
+    expect(ok).toBe(true)
+    expect(w.frame:IsShown()).toBe(true)
+    mock.player:leaveCombat()
+    -- Off: the name goes.
+    set("who.enabled", false)
+    expect(w.frame:IsShown()).toBe(false)
+    set("who.enabled", true)
+    Who.api = api
     realThreat()
     mob:despawn()
 end

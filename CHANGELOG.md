@@ -5,7 +5,7 @@ What changed in each release of the Eternity suite, newest first. Every addon sh
 ## Unreleased
 
 ### Added
-- Nameplates: a new addon that adds your threat on enemies in combat, on every enemy's nameplate (Blizzard's or Plater's, targeted or not) and, if you turn it on, for your target in a display you place or put on the target's health bar: the percent, an icon and a border or tint on the health bar, colored by how close you are to losing aggro as a tank or to pulling it otherwise. The number can be the % or your threat value. Role, colors, what shows and where (point, offsets, sizes, font) are yours to set, with a preview of Blizzard's and Plater's nameplates and the target always in view, as in Unit frames; with Plater it leaves Plater's own threat colors alone.
+- Nameplates: a new addon that adds your threat on enemies in combat, on every enemy's nameplate (Blizzard's or Plater's, targeted or not) and, if you turn it on, for your target in a display you place or put on the target's health bar: the percent, an icon and a border or tint on the health bar, colored by how close you are to losing aggro as a tank or to pulling it otherwise. The number can be the % or your threat value. Each enemy's nameplate can also show whom it is attacking: red if it's you, green for a friend, orange for an enemy player, white for a creature. Role, colors, what shows and where (point, offsets, sizes, font) are yours to set, with a preview of Blizzard's and Plater's nameplates and the target always in view, as in Unit frames; with Plater it leaves Plater's own threat colors alone.
 
 ## 0.12.2 (2026-12-14)
 

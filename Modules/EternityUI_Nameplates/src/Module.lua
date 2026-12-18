@@ -27,7 +27,7 @@ local Module = {
         {
             key = "threat",
             text = L.TAB_GENERAL,
-            groups = { "general", "plates", "target", "colors" },
+            groups = { "general", "plates", "who", "target", "colors" },
             picker = "top",
             preview = ns.Preview.Build,
         },
@@ -35,6 +35,7 @@ local Module = {
     Threat = Threat,
     Marker = Marker,
     Plates = Plates,
+    Who = ns.Who,
     Preview = ns.Preview,
 }
 ns.Module = Module
@@ -88,6 +89,30 @@ local function plateLook(anchor, plater, platerColors)
 end
 Module.PlateLook = plateLook
 
+-- The look of an enemy's target name on anchor, nil while it's off.
+local function whoLook(anchor)
+    if not opt("who.enabled") then
+        return nil
+    end
+    return {
+        anchor = anchor,
+        size = opt("who.size"),
+        font = opt("who.font"),
+        outline = opt("who.outline"),
+        position = opt("who.position"),
+        gap = opt("who.gap"),
+        y = opt("who.y"),
+        classColors = opt("who.classColors"),
+        colors = {
+            you = Theme.RGBA(opt("who.you")),
+            ally = Theme.RGBA(opt("who.ally")),
+            enemy = Theme.RGBA(opt("who.enemy")),
+            npc = Theme.RGBA(opt("who.npc")),
+        },
+    }
+end
+Module.WhoLook = whoLook
+
 local function paint(marker, colors, quiet)
     Marker.Paint(marker, colors, quiet, Theme.RGBA(opt("colors.text")), opt("colors.textByThreat"))
 end
@@ -96,16 +121,27 @@ Module.Paint = paint
 --- Redraws one nameplate's marker.
 ---@param marker table
 function Module:UpdatePlate(marker)
-    Plates.Update(marker, self.tank, opt("general.solo"))
+    if opt("plates.enabled") then
+        Plates.Update(marker, self.tank, opt("general.solo"))
+    else
+        -- Only the enemy's target name.
+        Marker.Clear(marker)
+        ns.Who.Update(marker.who, marker.unit)
+    end
+end
+
+-- True if nameplates get anything: the threat or the enemy's target name.
+local function platesUsed()
+    return opt("plates.enabled") or opt("who.enabled")
 end
 
 --- Adds the marker of a nameplate unit and draws it.
 ---@param unit string
 function Module:AddPlate(unit)
-    if not opt("plates.enabled") then
+    if not platesUsed() then
         return
     end
-    local marker = Plates.Attach(unit, plateLook)
+    local marker = Plates.Attach(unit, plateLook, whoLook)
     if marker then
         paint(marker, palette(self.tank))
         self:UpdatePlate(marker)
@@ -271,9 +307,9 @@ end
 function Module:Restyle()
     self.tank = Threat.IsTank(opt("general.role"))
     local colors, quiet = palette(self.tank)
-    if opt("plates.enabled") then
+    if platesUsed() then
         Plates.Each(function(marker)
-            Plates.Style(marker, plateLook)
+            Plates.Style(marker, plateLook, whoLook)
             paint(marker, colors, quiet)
         end)
         -- Plates already on screen when the module starts or the option turns on.
@@ -314,6 +350,13 @@ function Module:OnEnable()
     end)
     E.Events.On("NAME_PLATE_UNIT_REMOVED", self, function(_, unit)
         Plates.Detach(unit)
+    end)
+    -- An enemy that changes target: its target name.
+    E.Events.On("UNIT_TARGET", self, function(_, unit)
+        local marker = unit and Plates.byUnit[unit]
+        if marker then
+            ns.Who.Update(marker.who, unit)
+        end
     end)
     for _, event in ipairs({ "UNIT_THREAT_LIST_UPDATE", "UNIT_THREAT_SITUATION_UPDATE" }) do
         E.Events.On(event, self, function(_, unit)

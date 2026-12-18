@@ -11,11 +11,14 @@ local Theme, Widgets = E.Theme, E.Widgets
 local Preview = {}
 ns.Preview = Preview
 
-local HEIGHT = 262
+local HEIGHT = 286
 local LEFT, RIGHT_COLUMN = 12, 222
 local FLAT = Theme.MEDIA .. "fill-0.tga"
 local HOSTILE = { 0.78, 0.12, 0.1 }
 local PLATER_HOSTILE = { 0.86, 0.2, 0.2 }
+
+-- Whom each row's enemy attacks: you, a friend, then a friend again (the last row is quiet).
+local WHO = { "you", "ally", "ally" }
 
 -- Sample threat for each row: status, percent and raw value, by role.
 local SAMPLES = {
@@ -69,7 +72,7 @@ local function newPlate(frame, plater, x, y, name)
         bar.name:SetPoint("BOTTOM", bar, "TOP", 0, 2)
     end
     bar.name:SetText(name)
-    return { plate = plate, bar = bar, plater = plater, marker = Marker.New(bar) }
+    return { plate = plate, bar = bar, plater = plater, marker = Marker.New(bar), who = ns.Who.New(bar) }
 end
 
 --- The preview frame for the Appearance tab, with Refresh drawing it from the options (the page
@@ -95,7 +98,7 @@ function Preview.Build(parent)
     frame.plates = {}
     local names = { L.MOB_1, L.MOB_2, L.MOB_3 }
     for row = 1, 3 do
-        local y = -30 - row * 34
+        local y = -30 - row * 42
         frame.plates[#frame.plates + 1] = newPlate(frame, false, LEFT, y, names[row])
         frame.plates[#frame.plates + 1] = newPlate(frame, true, RIGHT_COLUMN, y, names[row])
     end
@@ -106,12 +109,12 @@ function Preview.Build(parent)
     end
 
     local target = text(frame, 13, "text")
-    target:SetPoint("TOPLEFT", LEFT, -172)
+    target:SetPoint("TOPLEFT", LEFT, -196)
     target:SetText(L.PREVIEW_TARGET)
     -- A sample target frame: a box with the name and its health bar.
     local unit = CreateFrame("Frame", nil, frame)
     unit:SetSize(180, 40)
-    unit:SetPoint("TOPLEFT", LEFT, -214)
+    unit:SetPoint("TOPLEFT", LEFT, -238)
     local box = unit:CreateTexture(nil, "BACKGROUND")
     box:SetAllPoints()
     box:SetColorTexture(0.08, 0.08, 0.1, 0.9)
@@ -174,6 +177,14 @@ function Preview.Draw(frame)
             Marker.Set(p.marker, status, percent, value)
         else
             Marker.Clear(p.marker)
+        end
+        local who = Module.WhoLook(p.bar)
+        if who then
+            ns.Who.Layout(p.who, who)
+            local kind = WHO[p.row]
+            ns.Who.Sample(p.who, kind == "you" and (UnitName("player") or "") or L.PREVIEW_ALLY, kind)
+        else
+            ns.Who.Clear(p.who)
         end
     end
 

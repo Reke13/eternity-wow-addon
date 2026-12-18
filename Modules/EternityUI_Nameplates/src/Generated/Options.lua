@@ -565,6 +565,263 @@ ns.OptionsSchema = {
             },
         },
         {
+            id = "who",
+            label = {
+                enUS = "Enemy's target",
+                esES = "Objetivo del enemigo",
+            },
+            options = {
+                {
+                    id = "enabled",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Show whom each enemy attacks",
+                        esES = "Mostrar a quién ataca cada enemigo",
+                    },
+                    description = {
+                        enUS = "The name of each enemy's target on its nameplate (Blizzard's or Plater's): red if it's you, green for a friend, orange for an enemy player, white for a creature.",
+                        esES = "El nombre del objetivo de cada enemigo en su placa (de Blizzard o de Plater): rojo si eres tú, verde si es un aliado, naranja si es un jugador enemigo y blanco si es una criatura.",
+                    },
+                },
+                {
+                    id = "position",
+                    type = "select",
+                    default = "bottom",
+                    label = {
+                        enUS = "Where the name goes",
+                        esES = "Dónde va el nombre",
+                    },
+                    values = {
+                        {
+                            value = "right",
+                            label = {
+                                enUS = "Right of the bar",
+                                esES = "A la derecha de la barra",
+                            },
+                        },
+                        {
+                            value = "left",
+                            label = {
+                                enUS = "Left of the bar",
+                                esES = "A la izquierda de la barra",
+                            },
+                        },
+                        {
+                            value = "top",
+                            label = {
+                                enUS = "Above the bar",
+                                esES = "Encima de la barra",
+                            },
+                        },
+                        {
+                            value = "bottom",
+                            label = {
+                                enUS = "Below the bar",
+                                esES = "Debajo de la barra",
+                            },
+                        },
+                        {
+                            value = "insideLeft",
+                            label = {
+                                enUS = "Inside, on the left",
+                                esES = "Dentro, a la izquierda",
+                            },
+                        },
+                        {
+                            value = "insideRight",
+                            label = {
+                                enUS = "Inside, on the right",
+                                esES = "Dentro, a la derecha",
+                            },
+                        },
+                        {
+                            value = "center",
+                            label = {
+                                enUS = "Inside, in the middle",
+                                esES = "Dentro, en el centro",
+                            },
+                        },
+                    },
+                    description = {
+                        enUS = "Where the name of the enemy's target goes, next to the nameplate's health bar.",
+                        esES = "Dónde va el nombre del objetivo del enemigo, respecto a la barra de vida de la placa.",
+                    },
+                    visibleWhen = {
+                        ["who.enabled"] = true,
+                    },
+                },
+                {
+                    id = "gap",
+                    type = "range",
+                    default = 2,
+                    min = 0,
+                    max = 60,
+                    step = 1,
+                    label = {
+                        enUS = "Distance from the bar",
+                        esES = "Distancia a la barra",
+                    },
+                    visibleWhen = {
+                        ["who.enabled"] = true,
+                    },
+                },
+                {
+                    id = "y",
+                    type = "range",
+                    default = 0,
+                    min = -60,
+                    max = 60,
+                    step = 1,
+                    label = {
+                        enUS = "Move up or down",
+                        esES = "Mover arriba o abajo",
+                    },
+                    visibleWhen = {
+                        ["who.enabled"] = true,
+                    },
+                },
+                {
+                    id = "size",
+                    type = "range",
+                    default = 9,
+                    min = 6,
+                    max = 24,
+                    step = 1,
+                    label = {
+                        enUS = "Text size",
+                        esES = "Tamaño del texto",
+                    },
+                    visibleWhen = {
+                        ["who.enabled"] = true,
+                    },
+                },
+                {
+                    id = "font",
+                    type = "select",
+                    default = "theme",
+                    label = {
+                        enUS = "Font",
+                        esES = "Fuente",
+                    },
+                    values = {
+                        {
+                            value = "theme",
+                            label = {
+                                enUS = "The theme's",
+                                esES = "La del tema",
+                            },
+                        },
+                        {
+                            value = "blizzard",
+                            label = {
+                                enUS = "Blizzard's",
+                                esES = "La de Blizzard",
+                            },
+                        },
+                    },
+                    visibleWhen = {
+                        ["who.enabled"] = true,
+                    },
+                },
+                {
+                    id = "outline",
+                    type = "select",
+                    default = "OUTLINE",
+                    label = {
+                        enUS = "Outline",
+                        esES = "Contorno",
+                    },
+                    values = {
+                        {
+                            value = "NONE",
+                            label = {
+                                enUS = "None",
+                                esES = "Ninguno",
+                            },
+                        },
+                        {
+                            value = "OUTLINE",
+                            label = {
+                                enUS = "Thin",
+                                esES = "Fino",
+                            },
+                        },
+                        {
+                            value = "THICKOUTLINE",
+                            label = {
+                                enUS = "Thick",
+                                esES = "Grueso",
+                            },
+                        },
+                    },
+                    visibleWhen = {
+                        ["who.enabled"] = true,
+                    },
+                },
+                {
+                    id = "classColors",
+                    type = "toggle",
+                    default = false,
+                    label = {
+                        enUS = "Players in their class color",
+                        esES = "Jugadores con el color de su clase",
+                    },
+                    visibleWhen = {
+                        ["who.enabled"] = true,
+                    },
+                },
+                {
+                    id = "you",
+                    type = "color",
+                    default = "#EF4444",
+                    label = {
+                        enUS = "You",
+                        esES = "Tú",
+                    },
+                    visibleWhen = {
+                        ["who.enabled"] = true,
+                    },
+                },
+                {
+                    id = "ally",
+                    type = "color",
+                    default = "#22C55E",
+                    label = {
+                        enUS = "A friend",
+                        esES = "Un aliado",
+                    },
+                    visibleWhen = {
+                        ["who.enabled"] = true,
+                    },
+                },
+                {
+                    id = "enemy",
+                    type = "color",
+                    default = "#F97316",
+                    label = {
+                        enUS = "An enemy player",
+                        esES = "Un jugador enemigo",
+                    },
+                    visibleWhen = {
+                        ["who.enabled"] = true,
+                    },
+                },
+                {
+                    id = "npc",
+                    type = "color",
+                    default = "#FFFFFF",
+                    label = {
+                        enUS = "A creature",
+                        esES = "Una criatura",
+                    },
+                    visibleWhen = {
+                        ["who.enabled"] = true,
+                    },
+                },
+            },
+        },
+        {
             id = "target",
             label = {
                 enUS = "Target",

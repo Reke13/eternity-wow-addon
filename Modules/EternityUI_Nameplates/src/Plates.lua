@@ -4,7 +4,7 @@
 
 ---@type string, EternityUINameplatesNamespace
 local _, ns = ...
-local Marker, Threat = ns.Marker, ns.Threat
+local Marker, Threat, Who = ns.Marker, ns.Threat, ns.Who
 
 local Plates = {
     byPlate = {}, -- nameplate frame -> marker
@@ -47,19 +47,29 @@ local function plateOf(unit)
     return plate
 end
 
---- Lays out one marker with the module's look; look(plater) gives it.
+--- Lays out one marker with the module's look; look(plater) gives it. whoLook(anchor) gives the
+--- look of the enemy's target name, nil if it's off.
 ---@param marker table
 ---@param look fun(anchor: table, plater: boolean): table
-function Plates.Style(marker, look)
+---@param whoLook (fun(anchor: table): table?)?
+function Plates.Style(marker, look, whoLook)
     local anchor, plater = Plates.Anchor(marker.plate)
     Marker.Layout(marker, look(anchor, plater))
+    local who = whoLook and whoLook(anchor)
+    if who then
+        Who.Layout(marker.who, who)
+    else
+        marker.who.look = nil
+        Who.Clear(marker.who)
+    end
 end
 
 --- The marker for a nameplate unit, made and laid out the first time.
 ---@param unit string
 ---@param look fun(anchor: table, plater: boolean): table
+---@param whoLook (fun(anchor: table): table?)?
 ---@return table?
-function Plates.Attach(unit, look)
+function Plates.Attach(unit, look, whoLook)
     local plate = plateOf(unit)
     if not plate then
         return nil
@@ -67,6 +77,7 @@ function Plates.Attach(unit, look)
     local marker = Plates.byPlate[plate]
     if not marker then
         marker = Marker.New(plate)
+        marker.who = Who.New(plate)
         marker.plate = plate
         Plates.byPlate[plate] = marker
     end
@@ -78,7 +89,7 @@ function Plates.Attach(unit, look)
     end
     marker.unit = unit
     Plates.byUnit[unit] = marker
-    Plates.Style(marker, look)
+    Plates.Style(marker, look, whoLook)
     return marker
 end
 
@@ -90,6 +101,7 @@ function Plates.Detach(unit)
     if marker then
         marker.unit = nil
         Marker.Clear(marker)
+        Who.Clear(marker.who)
     end
 end
 
@@ -99,6 +111,7 @@ end
 ---@param solo boolean
 function Plates.Update(marker, tank, solo)
     local unit = marker.unit
+    Who.Update(marker.who, unit)
     if not unit or not Threat.Allowed(solo) or not Threat.IsEnemy(unit) then
         Marker.Clear(marker)
         return
