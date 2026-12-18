@@ -345,173 +345,82 @@ ns.OptionsSchema = {
                     },
                 },
                 {
-                    id = "point",
+                    id = "position",
                     type = "select",
-                    default = "LEFT",
+                    default = "right",
                     label = {
-                        enUS = "Point of the number",
-                        esES = "Punto del número",
+                        enUS = "Where the number goes",
+                        esES = "Dónde va el número",
                     },
                     values = {
                         {
-                            value = "CENTER",
+                            value = "right",
                             label = {
-                                enUS = "Center",
-                                esES = "Centro",
+                                enUS = "Right of the bar",
+                                esES = "A la derecha de la barra",
                             },
                         },
                         {
-                            value = "TOP",
+                            value = "left",
                             label = {
-                                enUS = "Top",
-                                esES = "Arriba",
+                                enUS = "Left of the bar",
+                                esES = "A la izquierda de la barra",
                             },
                         },
                         {
-                            value = "BOTTOM",
+                            value = "top",
                             label = {
-                                enUS = "Bottom",
-                                esES = "Abajo",
+                                enUS = "Above the bar",
+                                esES = "Encima de la barra",
                             },
                         },
                         {
-                            value = "LEFT",
+                            value = "bottom",
                             label = {
-                                enUS = "Left",
-                                esES = "Izquierda",
+                                enUS = "Below the bar",
+                                esES = "Debajo de la barra",
                             },
                         },
                         {
-                            value = "RIGHT",
+                            value = "insideLeft",
                             label = {
-                                enUS = "Right",
-                                esES = "Derecha",
+                                enUS = "Inside, on the left",
+                                esES = "Dentro, a la izquierda",
                             },
                         },
                         {
-                            value = "TOPLEFT",
+                            value = "insideRight",
                             label = {
-                                enUS = "Top left",
-                                esES = "Arriba a la izquierda",
+                                enUS = "Inside, on the right",
+                                esES = "Dentro, a la derecha",
                             },
                         },
                         {
-                            value = "TOPRIGHT",
+                            value = "center",
                             label = {
-                                enUS = "Top right",
-                                esES = "Arriba a la derecha",
-                            },
-                        },
-                        {
-                            value = "BOTTOMLEFT",
-                            label = {
-                                enUS = "Bottom left",
-                                esES = "Abajo a la izquierda",
-                            },
-                        },
-                        {
-                            value = "BOTTOMRIGHT",
-                            label = {
-                                enUS = "Bottom right",
-                                esES = "Abajo a la derecha",
+                                enUS = "Inside, in the middle",
+                                esES = "Dentro, en el centro",
                             },
                         },
                     },
                     description = {
-                        enUS = "The number's point that goes on the health bar's point below.",
-                        esES = "El punto del número que se pone en el punto de la barra de vida de abajo.",
+                        enUS = "Where the number (and its icon) goes, next to the nameplate's health bar.",
+                        esES = "Dónde va el número (y su icono), respecto a la barra de vida de la placa.",
                     },
                     visibleWhen = {
                         ["plates.enabled"] = true,
                     },
                 },
                 {
-                    id = "relativePoint",
-                    type = "select",
-                    default = "RIGHT",
-                    label = {
-                        enUS = "On the health bar's point",
-                        esES = "En el punto de la barra de vida",
-                    },
-                    values = {
-                        {
-                            value = "CENTER",
-                            label = {
-                                enUS = "Center",
-                                esES = "Centro",
-                            },
-                        },
-                        {
-                            value = "TOP",
-                            label = {
-                                enUS = "Top",
-                                esES = "Arriba",
-                            },
-                        },
-                        {
-                            value = "BOTTOM",
-                            label = {
-                                enUS = "Bottom",
-                                esES = "Abajo",
-                            },
-                        },
-                        {
-                            value = "LEFT",
-                            label = {
-                                enUS = "Left",
-                                esES = "Izquierda",
-                            },
-                        },
-                        {
-                            value = "RIGHT",
-                            label = {
-                                enUS = "Right",
-                                esES = "Derecha",
-                            },
-                        },
-                        {
-                            value = "TOPLEFT",
-                            label = {
-                                enUS = "Top left",
-                                esES = "Arriba a la izquierda",
-                            },
-                        },
-                        {
-                            value = "TOPRIGHT",
-                            label = {
-                                enUS = "Top right",
-                                esES = "Arriba a la derecha",
-                            },
-                        },
-                        {
-                            value = "BOTTOMLEFT",
-                            label = {
-                                enUS = "Bottom left",
-                                esES = "Abajo a la izquierda",
-                            },
-                        },
-                        {
-                            value = "BOTTOMRIGHT",
-                            label = {
-                                enUS = "Bottom right",
-                                esES = "Abajo a la derecha",
-                            },
-                        },
-                    },
-                    visibleWhen = {
-                        ["plates.enabled"] = true,
-                    },
-                },
-                {
-                    id = "x",
+                    id = "gap",
                     type = "range",
-                    default = 4,
-                    min = -100,
-                    max = 100,
+                    default = 6,
+                    min = 0,
+                    max = 60,
                     step = 1,
                     label = {
-                        enUS = "Move sideways",
-                        esES = "Mover a los lados",
+                        enUS = "Distance from the bar",
+                        esES = "Distancia a la barra",
                     },
                     visibleWhen = {
                         ["plates.enabled"] = true,
@@ -578,7 +487,7 @@ ns.OptionsSchema = {
                 {
                     id = "outline",
                     type = "select",
-                    default = "OUTLINE",
+                    default = "THICKOUTLINE",
                     label = {
                         enUS = "Outline",
                         esES = "Contorno",
@@ -708,173 +617,82 @@ ns.OptionsSchema = {
                     },
                 },
                 {
-                    id = "point",
+                    id = "position",
                     type = "select",
-                    default = "LEFT",
+                    default = "right",
                     label = {
-                        enUS = "Point of the display",
-                        esES = "Punto del indicador",
+                        enUS = "Where the display goes",
+                        esES = "Dónde va el indicador",
                     },
                     values = {
                         {
-                            value = "CENTER",
+                            value = "right",
                             label = {
-                                enUS = "Center",
-                                esES = "Centro",
+                                enUS = "Right of the bar",
+                                esES = "A la derecha de la barra",
                             },
                         },
                         {
-                            value = "TOP",
+                            value = "left",
                             label = {
-                                enUS = "Top",
-                                esES = "Arriba",
+                                enUS = "Left of the bar",
+                                esES = "A la izquierda de la barra",
                             },
                         },
                         {
-                            value = "BOTTOM",
+                            value = "top",
                             label = {
-                                enUS = "Bottom",
-                                esES = "Abajo",
+                                enUS = "Above the bar",
+                                esES = "Encima de la barra",
                             },
                         },
                         {
-                            value = "LEFT",
+                            value = "bottom",
                             label = {
-                                enUS = "Left",
-                                esES = "Izquierda",
+                                enUS = "Below the bar",
+                                esES = "Debajo de la barra",
                             },
                         },
                         {
-                            value = "RIGHT",
+                            value = "insideLeft",
                             label = {
-                                enUS = "Right",
-                                esES = "Derecha",
+                                enUS = "Inside, on the left",
+                                esES = "Dentro, a la izquierda",
                             },
                         },
                         {
-                            value = "TOPLEFT",
+                            value = "insideRight",
                             label = {
-                                enUS = "Top left",
-                                esES = "Arriba a la izquierda",
+                                enUS = "Inside, on the right",
+                                esES = "Dentro, a la derecha",
                             },
                         },
                         {
-                            value = "TOPRIGHT",
+                            value = "center",
                             label = {
-                                enUS = "Top right",
-                                esES = "Arriba a la derecha",
+                                enUS = "Inside, in the middle",
+                                esES = "Dentro, en el centro",
                             },
                         },
-                        {
-                            value = "BOTTOMLEFT",
-                            label = {
-                                enUS = "Bottom left",
-                                esES = "Abajo a la izquierda",
-                            },
-                        },
-                        {
-                            value = "BOTTOMRIGHT",
-                            label = {
-                                enUS = "Bottom right",
-                                esES = "Abajo a la derecha",
-                            },
-                        },
-                    },
-                    visibleWhen = {
-                        ["target.anchor"] = "unitframe",
                     },
                     description = {
-                        enUS = "The display's point that goes on the target's health bar's point below.",
-                        esES = "El punto del indicador que se pone en el punto de la barra de vida del objetivo de abajo.",
-                    },
-                },
-                {
-                    id = "relativePoint",
-                    type = "select",
-                    default = "RIGHT",
-                    label = {
-                        enUS = "On the health bar's point",
-                        esES = "En el punto de la barra de vida",
-                    },
-                    values = {
-                        {
-                            value = "CENTER",
-                            label = {
-                                enUS = "Center",
-                                esES = "Centro",
-                            },
-                        },
-                        {
-                            value = "TOP",
-                            label = {
-                                enUS = "Top",
-                                esES = "Arriba",
-                            },
-                        },
-                        {
-                            value = "BOTTOM",
-                            label = {
-                                enUS = "Bottom",
-                                esES = "Abajo",
-                            },
-                        },
-                        {
-                            value = "LEFT",
-                            label = {
-                                enUS = "Left",
-                                esES = "Izquierda",
-                            },
-                        },
-                        {
-                            value = "RIGHT",
-                            label = {
-                                enUS = "Right",
-                                esES = "Derecha",
-                            },
-                        },
-                        {
-                            value = "TOPLEFT",
-                            label = {
-                                enUS = "Top left",
-                                esES = "Arriba a la izquierda",
-                            },
-                        },
-                        {
-                            value = "TOPRIGHT",
-                            label = {
-                                enUS = "Top right",
-                                esES = "Arriba a la derecha",
-                            },
-                        },
-                        {
-                            value = "BOTTOMLEFT",
-                            label = {
-                                enUS = "Bottom left",
-                                esES = "Abajo a la izquierda",
-                            },
-                        },
-                        {
-                            value = "BOTTOMRIGHT",
-                            label = {
-                                enUS = "Bottom right",
-                                esES = "Abajo a la derecha",
-                            },
-                        },
+                        enUS = "Where the display goes, next to the target's health bar.",
+                        esES = "Dónde va el indicador, respecto a la barra de vida del objetivo.",
                     },
                     visibleWhen = {
                         ["target.anchor"] = "unitframe",
                     },
                 },
                 {
-                    id = "x",
+                    id = "gap",
                     type = "range",
-                    default = 8,
-                    min = -200,
+                    default = 10,
+                    min = 0,
                     max = 200,
                     step = 1,
                     label = {
-                        enUS = "Move sideways",
-                        esES = "Mover a los lados",
+                        enUS = "Distance from the bar",
+                        esES = "Distancia a la barra",
                     },
                     visibleWhen = {
                         ["target.anchor"] = "unitframe",

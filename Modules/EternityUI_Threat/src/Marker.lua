@@ -83,6 +83,30 @@ function Marker.New(parent)
     }
 end
 
+-- Where a position puts things against the anchor: their point, the anchor's point, and which way
+-- the gap pushes them (x, y).
+local POSITIONS = {
+    right = { "LEFT", "RIGHT", 1, 0 },
+    left = { "RIGHT", "LEFT", -1, 0 },
+    top = { "BOTTOM", "TOP", 0, 1 },
+    bottom = { "TOP", "BOTTOM", 0, -1 },
+    insideLeft = { "LEFT", "LEFT", 1, 0 },
+    insideRight = { "RIGHT", "RIGHT", -1, 0 },
+    center = { "CENTER", "CENTER", 0, 0 },
+}
+
+--- The point, the anchor's point and the offsets for a position ("right", "top"...), a gap away
+--- from the anchor plus y up or down.
+---@param position string?
+---@param gap number?
+---@param y number?
+---@return string, string, number, number
+function Marker.Position(position, gap, y)
+    local p = POSITIONS[position or "right"] or POSITIONS.right
+    gap = gap or 0
+    return p[1], p[2], p[3] * gap, p[4] * gap + (y or 0)
+end
+
 local function place(bars, fn)
     for level = 0, 3 do
         local bar = bars[level]
@@ -93,7 +117,7 @@ end
 
 --- Places the parts on look.anchor, which becomes the marker's parent so it follows the
 --- region's scale, alpha and frame level. look: anchor, text { show, number, size, font,
---- outline, point, relativePoint, x, y }, icon { show, size, side }, highlight ("none",
+--- outline, position, gap, y }, icon { show, size, side }, highlight ("none",
 --- "border", "overlay"), border (thickness), overlay (opacity 0-1).
 ---@param m table
 ---@param look table
@@ -116,26 +140,46 @@ function Marker.Layout(m, look)
     text:ClearAllPoints()
     text:SetFont(Marker.FontFile(t.font), t.size or 10, Marker.Flags(t.outline))
     text:SetShown(m.showText)
-    local point, relativePoint, x, y = t.point or "LEFT", t.relativePoint or "RIGHT", t.x or 0, t.y or 0
-    -- The first of icon and number goes on the chosen point; the other beside it.
-    local iconFirst = icon.show and (icon.side ~= "right" or not m.showText)
-    if not iconFirst then
-        text:SetPoint(point, anchor, relativePoint, x, y)
+    local point, relativePoint, x, y = Marker.Position(t.position, t.gap, t.y)
+    -- Number and icon side by side (the icon on its side of the number): on the left of the bar
+    -- the pair ends on the chosen point, elsewhere it starts there, so it never covers the bar.
+    local backwards = t.position == "left" or t.position == "insideRight"
+    local parts = {}
+    if m.showText then
+        parts[1] = { region = text }
     end
     if icon.show then
         used.icon = true
         local size = icon.size or 12
         local bars = steps(m, "icon")
-        place(bars, function(bar)
-            bar:SetSize(size, size)
-            if iconFirst then
-                bar:SetPoint(point, anchor, relativePoint, x, y)
+        for level = 0, 3 do
+            bars[level]:SetSize(size, size)
+        end
+        table.insert(parts, icon.side == "right" and #parts + 1 or 1, { region = bars[0], bars = bars })
+    end
+    local function anchorPart(part, ...)
+        if part.bars then
+            local args = { ... }
+            place(part.bars, function(bar)
+                bar:SetPoint(unpack(args))
+            end)
+        else
+            part.region:SetPoint(...)
+        end
+    end
+    local n = #parts
+    for i = 1, n do
+        local part = parts[i]
+        if backwards then
+            if i == n then
+                anchorPart(part, point, anchor, relativePoint, x, y)
             else
-                bar:SetPoint("LEFT", text, "RIGHT", 2, 0)
+                anchorPart(part, "RIGHT", parts[i + 1].region, "LEFT", -2, 0)
             end
-        end)
-        if iconFirst then
-            text:SetPoint("LEFT", bars[0], "RIGHT", 2, 0)
+        elseif i == 1 then
+            anchorPart(part, point, anchor, relativePoint, x, y)
+        else
+            anchorPart(part, "LEFT", parts[i - 1].region, "RIGHT", 2, 0)
         end
     end
 

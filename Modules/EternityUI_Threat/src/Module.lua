@@ -76,9 +76,8 @@ local function plateLook(anchor, plater, platerColors)
             size = opt("plates.size"),
             font = opt("plates.font"),
             outline = opt("plates.outline"),
-            point = opt("plates.point"),
-            relativePoint = opt("plates.relativePoint"),
-            x = opt("plates.x"),
+            position = opt("plates.position"),
+            gap = opt("plates.gap"),
             y = opt("plates.y"),
         },
         icon = { show = opt("plates.showIcon"), size = opt("plates.iconSize"), side = opt("plates.iconSide") },
@@ -150,10 +149,8 @@ function Module.StyleDisplay(t, tank)
             size = opt("target.size"),
             font = opt("target.font"),
             outline = opt("target.outline"),
-            point = "BOTTOM",
-            relativePoint = "TOP",
-            x = 0,
-            y = 2,
+            position = "top",
+            gap = 2,
         },
         icon = { show = opt("target.showIcon"), size = opt("target.iconSize"), side = "left" },
         highlight = "none",
@@ -179,12 +176,13 @@ function Module.ShowDisplay(t, status, percent, value)
     t.holder:Show()
 end
 
---- Puts a target display on a health bar with the "On the target's health bar" point and offsets.
+--- Puts a target display on a health bar where "Where the display goes" and its distance say.
 ---@param t table
 ---@param healthBar table
 function Module.PinDisplay(t, healthBar)
     t.holder:ClearAllPoints()
-    t.holder:SetPoint(opt("target.point"), healthBar, opt("target.relativePoint"), opt("target.x"), opt("target.y"))
+    local point, relativePoint, x, y = Marker.Position(opt("target.position"), opt("target.gap"), opt("target.y"))
+    t.holder:SetPoint(point, healthBar, relativePoint, x, y)
 end
 
 --- The target's health bar the display goes on: that of Eternity's target frame while its module
