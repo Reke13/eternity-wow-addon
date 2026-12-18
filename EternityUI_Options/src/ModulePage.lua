@@ -297,16 +297,15 @@ local function buildPicked(tab, frame, page, views)
     state.pick = pick
     page.Pick = pick
 
-    if single then
-        -- One view: no picker.
-    elseif onTop then
+    -- One view: no picker.
+    if onTop then
         local choices = {}
         for _, view in ipairs(views) do
             choices[#choices + 1] = { view.id, view.text }
         end
         -- In a strip that scrolls sideways when there are more views than fit (Unit frames).
         segmented = ns.HScroll.Wrap(frame, Widgets.Segmented(frame, choices, pick))
-    else
+    elseif not single then
         for _, view in ipairs(views) do
             buttons[view.id] = Widgets.Button(frame, view.text, "nav", function()
                 pick(view.id)
