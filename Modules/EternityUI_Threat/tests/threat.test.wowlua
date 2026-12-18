@@ -11,7 +11,7 @@ end
 -- Answers of the game's threat functions, swapped in for a test and put back after it. Only
 -- the module's own table changes: writing the globals would taint Blizzard's frames.
 local saved: any = nil
-local function fakeThreat(status: any, percent: any)
+local function fakeThreat(status: any, percent: any, value: any?)
     local api = module().Threat.api
     saved = saved or { situation = api.situation, detailed = api.detailed }
     api.situation = function()
@@ -21,7 +21,7 @@ local function fakeThreat(status: any, percent: any)
         if status == nil then
             return nil
         end
-        return true, status, percent, percent, 0
+        return true, status, percent, percent, value or 0
     end
 end
 
@@ -171,15 +171,43 @@ local function targetDisplay()
     mob:despawn()
 end
 
-@test("the target display moves to the target frame and back to the Mover")
+@test("on the target's health bar: the display sits on Blizzard's target health bar, else on the Mover")
 local function targetAnchor()
     local holder = module().target.holder
     set("target.anchor", "unitframe")
-    local _, relativeTo = holder:GetPoint(1)
-    expect(relativeTo ~= nil and relativeTo ~= UIParent).toBe(true)
+    set("target.point", "TOP")
+    set("target.relativePoint", "BOTTOM")
+    set("target.y", -3)
+    local point, relativeTo, relativePoint, _, y = holder:GetPoint(1)
+    expect(relativeTo == module().TargetHealthBar()).toBe(true)
+    expect(relativeTo == TargetFrame.healthbar).toBe(true)
+    expect(point).toBe("TOP")
+    expect(relativePoint).toBe("BOTTOM")
+    expect(y).toBe(-3)
     expect(EternityUI.Mover.elements[NAME .. ".target"]).toBe(nil)
+    set("target.point", "LEFT")
+    set("target.relativePoint", "RIGHT")
+    set("target.y", 0)
     set("target.anchor", "free")
     expect(EternityUI.Mover.elements[NAME .. ".target"] ~= nil).toBe(true)
+end
+
+@test("Eternity's target frame wins when its module runs: its health bar")
+local function eternityTargetBar()
+    local fake: any = CreateFrame("Button", "EternityUIUnitFrames_targetButton", UIParent)
+    fake.health = CreateFrame("StatusBar", nil, fake)
+    local unitFrames: any = { active = true }
+    local getModule = EternityUI.GetModule
+    EternityUI.GetModule = function(self: any, name: string)
+        if name == "EternityUI_UnitFrames" then
+            return unitFrames
+        end
+        return getModule(self, name)
+    end
+    expect(module().TargetHealthBar() == fake.health).toBe(true)
+    unitFrames.active = false
+    expect(module().TargetHealthBar() == TargetFrame.healthbar).toBe(true)
+    EternityUI.GetModule = getModule
 end
 
 @test("positioning options move the number and the icon")
@@ -341,4 +369,73 @@ local function plater()
     set("plates.highlight", "border")
     expect(module().PlateLook(platerBar, true).highlight).toBe("border")
     _G.Plater = nil
+end
+
+@test("the preview draws sample plates (Blizzard and Plater) and the target display from the options")
+local function preview()
+    local P = module().Preview
+    local frame = P.Build(UIParent)
+    frame:SetWidth(440)
+    frame:SetPoint("CENTER")
+    frame:Show()
+    set("general.role", "other")
+    frame.Refresh()
+    expect(#frame.plates).toBe(6)
+    -- Row 1 as damage: Careful at 92%, on both looks.
+    local blizzard, plater = frame.plates[1], frame.plates[2]
+    expect(blizzard.marker.frame:IsShown()).toBe(true)
+    expect(blizzard.marker.text:GetText()).toBe("92%")
+    expect(plater.plater).toBe(true)
+    expect(plater.marker.anchor == plater.bar).toBe(true)
+    expect(same(textColor(plater.marker), color("colors.caution"))).toBe(true)
+    -- Without Plater installed its default (threat colors on the bar) is shown: no tint there.
+    set("plates.highlight", "overlay")
+    frame.Refresh()
+    expect(plater.marker.used.overlay).toBe(nil)
+    expect(blizzard.marker.used.overlay).toBe(true)
+    set("plates.highlight", "border")
+    -- The target display: free, beside the sample frame; pinned to its health bar when asked.
+    expect(frame.display.holder:IsShown()).toBe(true)
+    expect(frame.hint:IsShown()).toBe(true)
+    set("target.anchor", "unitframe")
+    frame.Refresh()
+    local _, relativeTo = frame.display.holder:GetPoint(1)
+    expect(relativeTo == frame.health).toBe(true)
+    set("target.anchor", "free")
+    -- As a tank the rows show All well, Careful and Lost.
+    set("general.role", "tank")
+    frame.Refresh()
+    expect(same(textColor(frame.plates[1].marker), color("colors.good"))).toBe(true)
+    expect(same(textColor(frame.plates[5].marker), color("colors.bad"))).toBe(true)
+    set("general.role", "auto")
+    frame:Hide()
+end
+
+@test("'Threat value' shows the raw threat, shortened, and the % while it's secret")
+local function threatValue()
+    local Threat = module().Threat
+    expect(Threat.FormatValue(1250000)).toBe("12.5K")
+    expect(Threat.FormatValue(4500)).toBe("45")
+    expect(Threat.FormatValue(312000000)).toBe("3.1M")
+    expect(Threat.FormatValue(5600000)).toBe("56K")
+    expect(Threat.FormatValue(mock.secret(100))).toBe(nil)
+    set("general.number", "value")
+    set("general.role", "other")
+    fakeThreat(1, 92, 1250000)
+    local mob = enemy()
+    module():UpdateAll()
+    expect(plateMarker(mob).text:GetText()).toBe("12.5K")
+    expect(module().target.marker.text:GetText()).toBe("12.5K")
+    mock.player:enterCombat()
+    fakeThreat(mock.secret(1), mock.secret(92), mock.secret(1250000))
+    local ok = pcall(function()
+        module():UpdateAll()
+    end)
+    expect(ok).toBe(true)
+    expect(issecretvalue(plateMarker(mob).text:GetText())).toBe(true)
+    mock.player:leaveCombat()
+    set("general.number", "percent")
+    set("general.role", "auto")
+    realThreat()
+    mob:despawn()
 end

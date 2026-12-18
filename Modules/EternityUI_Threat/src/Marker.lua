@@ -13,7 +13,7 @@ local Theme = E.Theme
 local Marker = {}
 ns.Marker = Marker
 
-local FLAT = "Interface\\Buttons\\WHITE8X8"
+local FLAT = Theme.MEDIA .. "fill-0.tga"
 local DOT = Theme.MEDIA .. "circle.tga"
 local KINDS = { "icon", "overlay", "top", "bottom", "left", "right" }
 local EDGES = { "top", "bottom", "left", "right" }
@@ -92,7 +92,7 @@ local function place(bars, fn)
 end
 
 --- Places the parts on look.anchor, which becomes the marker's parent so it follows the
---- region's scale, alpha and frame level. look: anchor, text { show, size, font,
+--- region's scale, alpha and frame level. look: anchor, text { show, number, size, font,
 --- outline, point, relativePoint, x, y }, icon { show, size, side }, highlight ("none",
 --- "border", "overlay"), border (thickness), overlay (opacity 0-1).
 ---@param m table
@@ -109,27 +109,34 @@ function Marker.Layout(m, look)
 
     local used = {}
     local t = look.text
+    local icon = look.icon
     m.showText = t.show and true or false
+    m.showValue = t.number == "value"
     local text = m.text
     text:ClearAllPoints()
     text:SetFont(Marker.FontFile(t.font), t.size or 10, Marker.Flags(t.outline))
-    text:SetPoint(t.point or "LEFT", anchor, t.relativePoint or "RIGHT", t.x or 0, t.y or 0)
     text:SetShown(m.showText)
-
-    local icon = look.icon
+    local point, relativePoint, x, y = t.point or "LEFT", t.relativePoint or "RIGHT", t.x or 0, t.y or 0
+    -- The first of icon and number goes on the chosen point; the other beside it.
+    local iconFirst = icon.show and (icon.side ~= "right" or not m.showText)
+    if not iconFirst then
+        text:SetPoint(point, anchor, relativePoint, x, y)
+    end
     if icon.show then
         used.icon = true
         local size = icon.size or 12
-        place(steps(m, "icon"), function(bar)
+        local bars = steps(m, "icon")
+        place(bars, function(bar)
             bar:SetSize(size, size)
-            if not m.showText then
-                bar:SetPoint(t.point or "LEFT", anchor, t.relativePoint or "RIGHT", t.x or 0, t.y or 0)
-            elseif icon.side == "right" then
-                bar:SetPoint("LEFT", text, "RIGHT", 2, 0)
+            if iconFirst then
+                bar:SetPoint(point, anchor, relativePoint, x, y)
             else
-                bar:SetPoint("RIGHT", text, "LEFT", -2, 0)
+                bar:SetPoint("LEFT", text, "RIGHT", 2, 0)
             end
         end)
+        if iconFirst then
+            text:SetPoint("LEFT", bars[0], "RIGHT", 2, 0)
+        end
     end
 
     if look.highlight == "overlay" then
@@ -224,11 +231,13 @@ function Marker.Paint(m, colors, quiet, textColor, textByThreat)
     end
 end
 
---- Shows status (0-3) and percent (0-100+), either of them possibly secret.
+--- Shows status (0-3) and percent (0-100+), either of them possibly secret. With "Threat value"
+--- chosen, value (the raw threat) shows instead of the percent while it can be read.
 ---@param m table
 ---@param status any
 ---@param percent any
-function Marker.Set(m, status, percent)
+---@param value any
+function Marker.Set(m, status, percent, value)
     local plain = not Secret.Is(status)
     if plain and m.quiet[status] then
         m.frame:Hide()
@@ -242,7 +251,12 @@ function Marker.Set(m, status, percent)
         end
     end
     if m.showText then
-        m.text:SetFormattedText("%.0f%%", percent)
+        local shown = m.showValue and ns.Threat.FormatValue(value)
+        if shown then
+            m.text:SetText(shown)
+        else
+            m.text:SetFormattedText("%.0f%%", percent)
+        end
         local c = (plain and m.textByThreat) and m.colors[status] or m.textColor
         m.text:SetTextColor(c[1], c[2], c[3], 1)
     end

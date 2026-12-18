@@ -101,6 +101,35 @@
             "enUS": "Whether enemies in the \"All well\" color show anything: a tank sees which ones they hold; damage and healers usually only care when it goes wrong.",
             "esES": "Si los enemigos en el color \"Todo bien\" muestran algo: un tanque ve cuáles tiene; a daño y sanadores normalmente solo les importa cuando algo va mal."
           }
+        },
+        {
+          "id": "number",
+          "type": "select",
+          "default": "percent",
+          "label": {
+            "enUS": "Number shown",
+            "esES": "Número que se ve"
+          },
+          "values": [
+            {
+              "value": "percent",
+              "label": {
+                "enUS": "Threat % (100% takes aggro)",
+                "esES": "% de amenaza (con 100% te llevas el agro)"
+              }
+            },
+            {
+              "value": "value",
+              "label": {
+                "enUS": "Threat value",
+                "esES": "Valor de amenaza"
+              }
+            }
+          ],
+          "description": {
+            "enUS": "The threat value is your threat on the enemy, shortened (12.5K). While the game keeps it secret (some instances) the % shows instead.",
+            "esES": "El valor de amenaza es tu amenaza sobre el enemigo, abreviada (12,5K). Mientras el juego la mantiene en secreto (en algunas instancias) se ve el % en su lugar."
+          }
         }
       ]
     },
@@ -662,14 +691,14 @@
             {
               "value": "unitframe",
               "label": {
-                "enUS": "On the target frame",
-                "esES": "En el marco del objetivo"
+                "enUS": "On the target's health bar",
+                "esES": "En la barra de vida del objetivo"
               }
             }
           ],
           "description": {
-            "enUS": "On the target frame it follows Eternity's target frame or, without it, Blizzard's.",
-            "esES": "En el marco del objetivo sigue al marco de objetivo de Eternity o, sin él, al de Blizzard."
+            "enUS": "On the health bar of Eternity's target frame or, without it, of Blizzard's. The point and offsets below place it there; the preview shows where.",
+            "esES": "Sobre la barra de vida del marco de objetivo de Eternity o, sin él, del de Blizzard. El punto y los desplazamientos de abajo lo colocan ahí; la vista previa muestra dónde."
           },
           "visibleWhen": {
             "target.enabled": true
@@ -678,7 +707,7 @@
         {
           "id": "point",
           "type": "select",
-          "default": "BOTTOM",
+          "default": "LEFT",
           "label": {
             "enUS": "Point of the display",
             "esES": "Punto del indicador"
@@ -750,15 +779,19 @@
           ],
           "visibleWhen": {
             "target.anchor": "unitframe"
+          },
+          "description": {
+            "enUS": "The display's point that goes on the target's health bar's point below.",
+            "esES": "El punto del indicador que se pone en el punto de la barra de vida del objetivo de abajo."
           }
         },
         {
           "id": "relativePoint",
           "type": "select",
-          "default": "TOP",
+          "default": "RIGHT",
           "label": {
-            "enUS": "On the target frame's point",
-            "esES": "En el punto del marco del objetivo"
+            "enUS": "On the health bar's point",
+            "esES": "En el punto de la barra de vida"
           },
           "values": [
             {
@@ -832,7 +865,7 @@
         {
           "id": "x",
           "type": "range",
-          "default": 0,
+          "default": 8,
           "min": -200,
           "max": 200,
           "step": 1,
@@ -847,7 +880,7 @@
         {
           "id": "y",
           "type": "range",
-          "default": 4,
+          "default": 0,
           "min": -200,
           "max": 200,
           "step": 1,

@@ -61,12 +61,13 @@ function Threat.IsTank(choice)
 end
 
 --- The player's threat on unit: whether the unit has the player on its threat list, then the
---- status (0-3) and percent, either of them possibly secret.
+--- status (0-3), the percent and the raw threat value, any of them possibly secret.
 ---@param unit string
 ---@param tank boolean
 ---@return boolean found
 ---@return any status
 ---@return any percent
+---@return any value
 function Threat.Read(unit, tank)
     local api = Threat.api
     local status = api.situation("player", unit)
@@ -74,9 +75,9 @@ function Threat.Read(unit, tank)
     if not secret and status == nil then
         return false, nil, nil
     end
-    local _, _, percent = api.detailed("player", unit)
+    local _, _, percent, _, value = api.detailed("player", unit)
     if Secret.Is(percent) then
-        return true, status, percent
+        return true, status, percent, value
     end
     percent = type(percent) == "number" and percent or 0
     -- A tank holding aggro sees how far ahead of the second they are, as Blizzard's frames do.
@@ -86,7 +87,29 @@ function Threat.Read(unit, tank)
             percent = lead
         end
     end
-    return true, status, percent
+    return true, status, percent, value
+end
+
+--- The text of a raw threat value: the game counts threat in hundredths, so 1250000 is 12.5K.
+--- nil if it's secret or missing (then the percent shows instead).
+---@param value any
+---@return string?
+function Threat.FormatValue(value)
+    if Secret.Is(value) or type(value) ~= "number" then
+        return nil
+    end
+    local points = value / 100
+    local text
+    if points >= 1000000 then
+        text = string.format("%.1fM", points / 1000000)
+    elseif points >= 100000 then
+        text = string.format("%.0fK", points / 1000)
+    elseif points >= 1000 then
+        text = string.format("%.1fK", points / 1000)
+    else
+        return string.format("%.0f", points)
+    end
+    return (text:gsub("%.0([KM])$", "%1"))
 end
 
 --- True if unit is an enemy whose threat can show: it exists, the player can attack it and it's

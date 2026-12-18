@@ -19,7 +19,22 @@ local MAX_PLATES = 40
 ---@field ticker table?
 ---@field previewing boolean?
 ---@field tank boolean?
-local Module = { schema = ns.OptionsSchema, Threat = Threat, Marker = Marker, Plates = Plates }
+local Module = {
+    schema = ns.OptionsSchema,
+    -- One tab with a view per group and, above them, an example of how it looks (Preview.lua).
+    tabs = {
+        {
+            key = "threat",
+            text = L.TAB,
+            groups = { "general", "colors", "plates", "target" },
+            preview = ns.Preview.Build,
+        },
+    },
+    Threat = Threat,
+    Marker = Marker,
+    Plates = Plates,
+    Preview = ns.Preview,
+}
 ns.Module = Module
 
 local function opt(path)
@@ -41,16 +56,21 @@ local function palette(tank)
 end
 Module.Palette = palette
 
--- A nameplate marker's look for its anchor (Plater's or Blizzard's health bar).
-local function plateLook(anchor, plater)
+-- A nameplate marker's look for its anchor (Plater's or Blizzard's health bar). platerColors
+-- says whether Plater colors its health bars by threat (asked of Plater when nil).
+local function plateLook(anchor, plater, platerColors)
     local highlight = opt("plates.highlight")
-    if highlight == "overlay" and plater and opt("plates.platerColors") and Plates.PlaterColorsHealth() then
+    if platerColors == nil then
+        platerColors = Plates.PlaterColorsHealth()
+    end
+    if highlight == "overlay" and plater and opt("plates.platerColors") and platerColors then
         highlight = "none"
     end
     return {
         anchor = anchor,
         text = {
             show = opt("plates.showText"),
+            number = opt("general.number"),
             size = opt("plates.size"),
             font = opt("plates.font"),
             outline = opt("plates.outline"),
@@ -70,6 +90,7 @@ Module.PlateLook = plateLook
 local function paint(marker, colors, quiet)
     Marker.Paint(marker, colors, quiet, Theme.RGBA(opt("colors.text")), opt("colors.textByThreat"))
 end
+Module.Paint = paint
 
 --- Redraws one nameplate's marker.
 ---@param marker table
@@ -92,59 +113,30 @@ end
 
 -- The target display ------------------------------------------------------------------------
 
-local function createTarget(self)
-    local holder = CreateFrame("Frame", "EternityUIThreatTarget", UIParent)
-    holder:SetFrameStrata("MEDIUM")
+--- A target display: a holder (the threat bar) with a marker for the percent and the icon.
+--- name is the global name (nil for the options' preview).
+---@param name string?
+---@param parent table
+---@return table
+function Module.NewDisplay(name, parent)
+    local holder = CreateFrame("Frame", name, parent)
     holder:SetSize(120, 6)
     local bar = CreateFrame("StatusBar", nil, holder)
     bar:SetAllPoints(holder)
-    bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+    bar:SetStatusBarTexture(Theme.MEDIA .. "fill-0.tga")
     bar:SetMinMaxValues(0, 100)
     bar:SetValue(0)
-    bar.bg = bar:CreateTexture(nil, "BACKGROUND")
-    bar.bg:SetAllPoints(bar)
-    bar.bg:SetColorTexture(0, 0, 0, 0.5)
+    local bg = bar:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(bar)
+    bg:SetColorTexture(0, 0, 0, 0.5)
     holder:Hide()
-    self.target = { holder = holder, bar = bar, marker = Marker.New(holder) }
+    return { holder = holder, bar = bar, marker = Marker.New(holder) }
 end
 
--- The frame the display goes on with "On the target frame": Eternity's target frame while its
--- module runs, else Blizzard's.
-local function targetFrame()
-    local unitFrames = E:GetModule("EternityUI_UnitFrames")
-    local eternity = _G.EternityUIUnitFrames_targetButton
-    if unitFrames and unitFrames.active and eternity then
-        return eternity
-    end
-    return _G.TargetFrame
-end
-
---- Places the target display: with the Mover, or on the target frame.
-function Module:PlaceTarget()
-    local holder = self.target.holder
-    if opt("target.anchor") == "unitframe" then
-        E.Mover.Unregister(KEY)
-        local frame = targetFrame()
-        if frame then
-            holder:ClearAllPoints()
-            holder:SetPoint(opt("target.point"), frame, opt("target.relativePoint"), opt("target.x"), opt("target.y"))
-            return
-        end
-    end
-    E.Mover.Register({
-        key = KEY,
-        owner = addonName,
-        label = L.MOVER,
-        frame = holder,
-        point = "CENTER",
-        x = 0,
-        y = -160,
-    })
-end
-
---- Lays out the target display.
-function Module:StyleTarget()
-    local t = self.target
+--- Lays out a target display with the options and the role's colors.
+---@param t table
+---@param tank boolean
+function Module.StyleDisplay(t, tank)
     local showBar = opt("target.showBar")
     t.holder:SetSize(showBar and opt("target.barWidth") or 40, showBar and opt("target.barHeight") or 2)
     t.bar:SetShown(showBar and true or false)
@@ -152,6 +144,7 @@ function Module:StyleTarget()
         anchor = t.holder,
         text = {
             show = opt("target.showText"),
+            number = opt("general.number"),
             size = opt("target.size"),
             font = opt("target.font"),
             outline = opt("target.outline"),
@@ -163,7 +156,81 @@ function Module:StyleTarget()
         icon = { show = opt("target.showIcon"), size = opt("target.iconSize"), side = "left" },
         highlight = "none",
     })
-    paint(t.marker, palette(self.tank))
+    paint(t.marker, palette(tank))
+end
+
+--- Shows status and percent (either possibly secret) on a target display.
+---@param t table
+---@param status any
+---@param percent any
+---@param value any
+function Module.ShowDisplay(t, status, percent, value)
+    Marker.Set(t.marker, status, percent, value)
+    -- The quiet "all well" status hides the marker; the display goes with it.
+    if not t.marker.frame:IsShown() then
+        t.holder:Hide()
+        return
+    end
+    t.bar:SetValue(percent)
+    local c = Secret.Is(status) and Theme.RGBA(opt("colors.text")) or t.marker.colors[status]
+    t.bar:SetStatusBarColor(c[1], c[2], c[3], 1)
+    t.holder:Show()
+end
+
+--- Puts a target display on a health bar with the "On the target's health bar" point and offsets.
+---@param t table
+---@param healthBar table
+function Module.PinDisplay(t, healthBar)
+    t.holder:ClearAllPoints()
+    t.holder:SetPoint(opt("target.point"), healthBar, opt("target.relativePoint"), opt("target.x"), opt("target.y"))
+end
+
+--- The target's health bar the display goes on: that of Eternity's target frame while its module
+--- runs, else that of Blizzard's (the frame itself if its bar can't be found).
+---@return table?
+function Module.TargetHealthBar()
+    local unitFrames = E:GetModule("EternityUI_UnitFrames")
+    local eternity = _G.EternityUIUnitFrames_targetButton
+    if unitFrames and unitFrames.active and eternity then
+        return type(eternity.health) == "table" and eternity.health or eternity
+    end
+    local blizzard = _G.TargetFrame
+    if not blizzard then
+        return nil
+    end
+    if type(blizzard.healthbar) == "table" then
+        return blizzard.healthbar
+    end
+    local content = blizzard.TargetFrameContent
+    local main = content and content.TargetFrameContentMain
+    local container = main and main.HealthBarsContainer
+    return container and container.HealthBar or blizzard
+end
+
+--- Places the target display: with the Mover, or on the target's health bar.
+function Module:PlaceTarget()
+    if opt("target.anchor") == "unitframe" then
+        local healthBar = Module.TargetHealthBar()
+        if healthBar then
+            E.Mover.Unregister(KEY)
+            Module.PinDisplay(self.target, healthBar)
+            return
+        end
+    end
+    E.Mover.Register({
+        key = KEY,
+        owner = addonName,
+        label = L.MOVER,
+        frame = self.target.holder,
+        point = "CENTER",
+        x = 0,
+        y = -160,
+    })
+end
+
+--- Lays out the target display.
+function Module:StyleTarget()
+    Module.StyleDisplay(self.target, self.tank)
     self:PlaceTarget()
 end
 
@@ -174,11 +241,7 @@ function Module:UpdateTarget()
         return
     end
     if self.previewing then
-        t.holder:Show()
-        Marker.Set(t.marker, 1, 85)
-        t.bar:SetValue(85)
-        local c = t.marker.colors[1]
-        t.bar:SetStatusBarColor(c[1], c[2], c[3], 1)
+        Module.ShowDisplay(t, 1, 85, 1250000)
         return
     end
     local unit = "target"
@@ -186,21 +249,12 @@ function Module:UpdateTarget()
         t.holder:Hide()
         return
     end
-    local found, status, percent = Threat.Read(unit, self.tank)
+    local found, status, percent, value = Threat.Read(unit, self.tank)
     if not found then
         t.holder:Hide()
         return
     end
-    Marker.Set(t.marker, status, percent)
-    -- The quiet "all well" status hides the marker; the display goes with it.
-    if not t.marker.frame:IsShown() then
-        t.holder:Hide()
-        return
-    end
-    t.bar:SetValue(percent)
-    local c = Secret.Is(status) and Theme.RGBA(opt("colors.text")) or t.marker.colors[status]
-    t.bar:SetStatusBarColor(c[1], c[2], c[3], 1)
-    t.holder:Show()
+    Module.ShowDisplay(t, status, percent, value)
 end
 
 -- Updates ------------------------------------------------------------------------------------
@@ -252,7 +306,8 @@ end
 function Module:OnEnable()
     self.running = true
     if not self.target then
-        createTarget(self)
+        self.target = Module.NewDisplay("EternityUIThreatTarget", UIParent)
+        self.target.holder:SetFrameStrata("MEDIUM")
     end
     E.Events.On("NAME_PLATE_UNIT_ADDED", self, function(_, unit)
         self:AddPlate(unit)
@@ -265,9 +320,16 @@ function Module:OnEnable()
             onThreat(self, unit)
         end)
     end
-    E.Events.On("PLAYER_TARGET_CHANGED", self, function()
-        self:UpdateTarget()
-    end)
+    -- Eternity's target frame can start after this module: place the display again as targets
+    -- change and once the world is in.
+    for _, event in ipairs({ "PLAYER_TARGET_CHANGED", "PLAYER_ENTERING_WORLD" }) do
+        E.Events.On(event, self, function()
+            if opt("target.anchor") == "unitframe" then
+                self:PlaceTarget()
+            end
+            self:UpdateTarget()
+        end)
+    end
     -- The role can change with the group, a specialization, or a stance or form out of combat.
     for _, event in ipairs({
         "GROUP_ROSTER_UPDATE",

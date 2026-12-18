@@ -19,7 +19,7 @@
     "camelot": {}
   },
   "build": {
-    "load-order": ["src/Generated/Options.lua", "src/Locale.lua", "src/Threat.lua", "src/Marker.lua", "src/Plates.lua", "src/Module.lua"]
+    "load-order": ["src/Generated/Options.lua", "src/Locale.lua", "src/Threat.lua", "src/Marker.lua", "src/Plates.lua", "src/Preview.lua", "src/Module.lua"]
   },
   "test": {
     "blizzard-ui": true,
