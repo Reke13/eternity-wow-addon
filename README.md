@@ -39,7 +39,7 @@ Type `/et` to open the options. `EternityUI` and `EternityUI_Options` are requir
 | `EternityUI_Blacklist` | Your own list of players of either faction with the reason for each (`/bl`): added from a player's right-click menu, with a warning in the tooltip, on target and in your group |
 | `EternityUI_Minimal` | Hides the parts of the interface you pick, Eternity's and Blizzard's, and shows them again with one button, a key or `/etmin` |
 | `EternityUI_Range` | Your target's distance in yards as a text you place, worked out from your class's spell ranges and colored by zone: melee, dead zone, in range, out of range |
-| `EternityUI_Threat` | Your threat on enemies in combat, on their nameplates (Blizzard's or Plater's) and for your target: percent, icon and a border or tint colored by how close you are to losing aggro (tank) or pulling it |
+| `EternityUI_Nameplates` | Enemy nameplates with your threat in combat (Blizzard's or Plater's) and for your target: percent, icon and a border or tint colored by how close you are to losing aggro (tank) or pulling it |
 | `EternityUI_Bugs` | Collects Lua errors, warnings and blocked actions and lists them to read, copy and clear (`/etbugs`) |
 | `EternityUI_Auras` | The target's debuffs and your own buffs, each in a frame of its own: filtered by caster, type, duration and your own list of spells per frame, in combat too (`/etauras`) |
 | `EternityUI_Tooltip` | Tooltips |
