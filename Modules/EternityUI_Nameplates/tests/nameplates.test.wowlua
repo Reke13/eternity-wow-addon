@@ -450,11 +450,19 @@ local function preview()
     expect(same(textColor(frame.plates[5].marker), color("colors.bad"))).toBe(true)
     set("general.role", "auto")
     frame:Hide()
-    -- The options page: one tab with every group in its picker and the preview.
+    -- The options page.
     local tabs = module().tabs
-    expect(#tabs).toBe(1)
-    expect(tabs[1].preview == P.Build).toBe(true)
-    expect(#tabs[1].groups).toBe(5)
+    -- Threat (general and nameplates in one section, target, colors) and Enemy's target, each
+    -- with the preview.
+    expect(#tabs).toBe(2)
+    expect(tabs[1].key).toBe("threat")
+    expect(tabs[2].key).toBe("who")
+    expect(tabs[1].preview == P.Build and tabs[2].preview == P.Build).toBe(true)
+    local sections = tabs[1].views[1].sections
+    expect(#sections).toBe(3)
+    expect(sections[1].group).toBe("general")
+    expect(sections[1].paths[1]).toBe("plates.enabled")
+    expect(tabs[2].views[1].sections[1].group).toBe("who")
     local view = tabs[1].preview(CreateFrame("Frame", nil, UIParent))
     expect(view:GetHeight() > 60).toBe(true)
     view:Refresh("plates")

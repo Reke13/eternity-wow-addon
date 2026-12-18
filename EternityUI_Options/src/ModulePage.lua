@@ -208,7 +208,9 @@ end
 
 -- A tab with a picker: buttons on the left, the chosen view on the right; or, with
 -- tab.picker = "top", a row of choices on top and the view under it, full width. views = { { id,
--- text, sections } }. tab.onPick(id) is told when another view is chosen.
+-- text, sections } }. tab.onPick(id) is told when another view is chosen. A tab with one view shows
+-- it without a picker. A page can have several such tabs: each keeps its own picker, view and
+-- preview (page.pickers[key]), and the page's Pick, preview and picked follow the open tab.
 local TOP_PICKER = 30 + 14
 
 -- V2 gives the options more room: a preview that draws itself goes in a window beside the options
@@ -251,11 +253,15 @@ end
 
 local function buildPicked(tab, frame, page, views)
     local preview = tab.preview and tab.preview(frame)
-    page.preview = preview
     page.previewWindows = page.previewWindows or {}
-    page.pickButtons = {}
-    page.pickLists = {}
-    local onTop = tab.picker == "top"
+    local buttons, lists = {}, {}
+    local state = { preview = preview, buttons = buttons, lists = lists }
+    page.pickers = page.pickers or {}
+    page.pickers[tab.key] = state
+    page.preview = preview
+    page.pickButtons, page.pickLists = buttons, lists
+    local single = #views == 1
+    local onTop = tab.picker == "top" and not single
     local holder = CreateFrame("Frame", nil, frame)
     local byView = {}
     for _, view in ipairs(views) do
@@ -263,20 +269,24 @@ local function buildPicked(tab, frame, page, views)
     end
 
     local segmented
-    function page.Pick(id)
+    local function pick(id)
+        if not byView[id] then
+            return
+        end
+        state.picked = id
         page.picked = id
-        for key, button in pairs(page.pickButtons) do
+        for key, button in pairs(buttons) do
             button:SetActive(key == id)
         end
         if segmented then
             segmented.row:SetValue(id)
         end
-        if not page.pickLists[id] then
+        if not lists[id] then
             local list = newList(holder, page, byView[id].sections)
             list.scroll:SetAllPoints()
-            page.pickLists[id] = list
+            lists[id] = list
         end
-        for key, list in pairs(page.pickLists) do
+        for key, list in pairs(lists) do
             list.scroll:SetShown(key == id)
         end
         page.Refresh()
@@ -284,18 +294,22 @@ local function buildPicked(tab, frame, page, views)
             tab.onPick(id)
         end
     end
+    state.pick = pick
+    page.Pick = pick
 
-    if onTop then
+    if single then
+        -- One view: no picker.
+    elseif onTop then
         local choices = {}
         for _, view in ipairs(views) do
             choices[#choices + 1] = { view.id, view.text }
         end
         -- In a strip that scrolls sideways when there are more views than fit (Unit frames).
-        segmented = ns.HScroll.Wrap(frame, Widgets.Segmented(frame, choices, page.Pick))
+        segmented = ns.HScroll.Wrap(frame, Widgets.Segmented(frame, choices, pick))
     else
         for _, view in ipairs(views) do
-            page.pickButtons[view.id] = Widgets.Button(frame, view.text, "nav", function()
-                page.Pick(view.id)
+            buttons[view.id] = Widgets.Button(frame, view.text, "nav", function()
+                pick(view.id)
             end)
         end
     end
@@ -377,6 +391,10 @@ local function buildPicked(tab, frame, page, views)
 
         holder:ClearAllPoints()
         holder:SetPoint("BOTTOMRIGHT")
+        if single then
+            holder:SetPoint("TOPLEFT", 0, top)
+            return
+        end
         if onTop then
             segmented:ClearAllPoints()
             segmented:SetPoint("TOPLEFT", 0, top)
@@ -388,12 +406,12 @@ local function buildPicked(tab, frame, page, views)
         local width = 84
         if v2 then
             width = 110
-            for _, button in pairs(page.pickButtons) do
+            for _, button in pairs(buttons) do
                 width = math.max(width, math.ceil(button.label:GetStringWidth()) + 28)
             end
         end
         for i, view in ipairs(views) do
-            local button = page.pickButtons[view.id]
+            local button = buttons[view.id]
             button:SetSize(width, 32)
             button:ClearAllPoints()
             if v2 then
@@ -408,7 +426,7 @@ local function buildPicked(tab, frame, page, views)
     page.placePickers = page.placePickers or {}
     page.placePickers[#page.placePickers + 1] = place
     place()
-    page.Pick(views[1].id)
+    pick(views[1].id)
 end
 
 -- The views of a picker tab. `groups` shows whole schema groups, one per view. `views` gathers
@@ -552,6 +570,13 @@ local function build(page, frame)
             end
             entry.frame:SetShown(name == key)
         end
+        -- The open tab's picker, view and preview are the page's.
+        local picker = page.pickers and page.pickers[key]
+        page.Pick = picker and picker.pick or nil
+        page.preview = picker and picker.preview or nil
+        page.picked = picker and picker.picked or nil
+        page.pickButtons = picker and picker.buttons or nil
+        page.pickLists = picker and picker.lists or nil
         page.selector:SetValue(key)
         page.tabBar:SetValue(key)
         page.Refresh()

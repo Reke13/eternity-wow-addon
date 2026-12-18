@@ -16,7 +16,8 @@ local _, ns = ...
 
 ns.L = EternityUI.NewLocale({
     MOVER = "Nameplates: threat on your target",
-    TAB_GENERAL = "General",
+    TAB_THREAT = "Threat",
+    TAB_WHO = "Enemy's target",
     PREVIEW_BLIZZARD = "Blizzard's nameplates",
     PREVIEW_PLATER = "Plater's nameplates",
     PREVIEW_PLATER_COLORS = "Plater colors the bar by threat",
@@ -31,7 +32,8 @@ ns.L = EternityUI.NewLocale({
     PREVIEW_ALLY = "Ally",
 }, {
     MOVER = "Placas de nombre: amenaza de tu objetivo",
-    TAB_GENERAL = "General",
+    TAB_THREAT = "Amenaza",
+    TAB_WHO = "Objetivo del enemigo",
     PREVIEW_BLIZZARD = "Placas de Blizzard",
     PREVIEW_PLATER = "Placas de Plater",
     PREVIEW_PLATER_COLORS = "Plater colorea la barra por amenaza",

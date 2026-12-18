@@ -19,16 +19,44 @@ local MAX_PLATES = 40
 ---@field ticker table?
 ---@field previewing boolean?
 ---@field tank boolean?
+-- The stored paths of a group's options ("plates.enabled"...), in order.
+local function pathsOf(id)
+    local paths = {}
+    for _, group in ipairs(ns.OptionsSchema.groups) do
+        if group.id == id then
+            for _, option in ipairs(group.options) do
+                paths[#paths + 1] = id .. "." .. option.id
+            end
+        end
+    end
+    return paths
+end
+
 local Module = {
     schema = ns.OptionsSchema,
-    -- One tab, like Unit frames': a picker of every group on top and the preview (Preview.lua),
-    -- above the options in V1 and a window from the header in V2, whatever group is picked.
+    -- Two tabs, each with the preview (Preview.lua): Threat, with the threat options in one list
+    -- (general and nameplates together, the target display and the colors), and Enemy's target.
     tabs = {
         {
             key = "threat",
-            text = L.TAB_GENERAL,
-            groups = { "general", "plates", "who", "target", "colors" },
-            picker = "top",
+            text = L.TAB_THREAT,
+            views = {
+                {
+                    id = "threat",
+                    text = L.TAB_THREAT,
+                    sections = {
+                        { group = "general", paths = pathsOf("plates") },
+                        { group = "target" },
+                        { group = "colors" },
+                    },
+                },
+            },
+            preview = ns.Preview.Build,
+        },
+        {
+            key = "who",
+            text = L.TAB_WHO,
+            views = { { id = "who", text = L.TAB_WHO, sections = { { group = "who" } } } },
             preview = ns.Preview.Build,
         },
     },

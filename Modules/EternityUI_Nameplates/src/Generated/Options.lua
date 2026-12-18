@@ -325,8 +325,8 @@ ns.OptionsSchema = {
                     type = "toggle",
                     default = true,
                     label = {
-                        enUS = "Threat %",
-                        esES = "% de amenaza",
+                        enUS = "Threat number",
+                        esES = "Número de amenaza",
                     },
                     visibleWhen = {
                         ["plates.enabled"] = true,
@@ -989,8 +989,8 @@ ns.OptionsSchema = {
                     type = "toggle",
                     default = true,
                     label = {
-                        enUS = "Threat %",
-                        esES = "% de amenaza",
+                        enUS = "Threat number",
+                        esES = "Número de amenaza",
                     },
                     visibleWhen = {
                         ["target.enabled"] = true,
