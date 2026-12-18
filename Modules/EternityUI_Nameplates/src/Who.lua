@@ -141,13 +141,18 @@ end
 ---@param w table
 ---@param name string
 ---@param kind string
-function Who.Sample(w, name, kind)
+---@param class string? a class token, for "Players in their class color"
+function Who.Sample(w, name, kind, class)
     local you = kind == "you"
     w.you:SetText(name)
     w.other:SetText(name)
     w.you:SetAlpha(you and 1 or 0)
     w.other:SetAlpha(you and 0 or 1)
     local c = w.look.colors[kind] or w.look.colors.npc
+    local classColor = class and w.look.classColors and _G.RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+    if classColor then
+        c = { classColor.r, classColor.g, classColor.b }
+    end
     w.other:SetTextColor(c[1], c[2], c[3], 1)
     w.frame:Show()
 end

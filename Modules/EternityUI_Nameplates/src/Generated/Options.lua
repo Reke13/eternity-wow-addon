@@ -587,7 +587,7 @@ ns.OptionsSchema = {
                 {
                     id = "position",
                     type = "select",
-                    default = "bottom",
+                    default = "bottomLeft",
                     label = {
                         enUS = "Where the name goes",
                         esES = "Dónde va el nombre",
@@ -776,7 +776,7 @@ ns.OptionsSchema = {
                 {
                     id = "classColors",
                     type = "toggle",
-                    default = false,
+                    default = true,
                     label = {
                         enUS = "Players in their class color",
                         esES = "Jugadores con el color de su clase",

@@ -528,10 +528,19 @@ local function enemyTarget()
             return "Warrior", target.class
         end,
     }
+    -- Defaults: below the bar on the left, players in their class color.
+    expect(EternityUI.store:Get(NAME, "who.position")).toBe("bottomLeft")
+    expect(EternityUI.store:Get(NAME, "who.classColors")).toBe(true)
     fakeThreat(1, 50)
     local mob = enemy()
     module():UpdateAll()
     local w = plateMarker(mob).who
+    expect(w.other:GetJustifyH()).toBe("LEFT")
+    local warrior = RAID_CLASS_COLORS.WARRIOR
+    local cr, cg, cb = w.other:GetTextColor()
+    expect(math.abs(cr - warrior.r) < 0.01 and math.abs(cg - warrior.g) < 0.01 and math.abs(cb - warrior.b) < 0.01).toBe(true)
+    set("who.classColors", false)
+    set("who.position", "bottom")
     expect(w.frame:IsShown()).toBe(true)
     expect(w.other:GetText()).toBe("Tanky")
     expect(w.other:GetAlpha()).toBe(1)
@@ -585,6 +594,8 @@ local function enemyTarget()
     set("who.enabled", false)
     expect(w.frame:IsShown()).toBe(false)
     set("who.enabled", true)
+    set("who.classColors", true)
+    set("who.position", "bottomLeft")
     Who.api = api
     realThreat()
     mob:despawn()

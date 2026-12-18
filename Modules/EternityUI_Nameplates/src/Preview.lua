@@ -17,8 +17,9 @@ local FLAT = Theme.MEDIA .. "fill-0.tga"
 local HOSTILE = { 0.78, 0.12, 0.1 }
 local PLATER_HOSTILE = { 0.86, 0.2, 0.2 }
 
--- Whom each row's enemy attacks: you, a friend, then a friend again (the last row is quiet).
+-- Whom each row's enemy attacks: you, then friends (a priest and a mage, for class colors).
 local WHO = { "you", "ally", "ally" }
+local WHO_CLASS = { nil, "PRIEST", "MAGE" }
 
 -- Sample threat for each row: status, percent and raw value, by role.
 local SAMPLES = {
@@ -182,7 +183,7 @@ function Preview.Draw(frame)
         if who then
             ns.Who.Layout(p.who, who)
             local kind = WHO[p.row]
-            ns.Who.Sample(p.who, kind == "you" and (UnitName("player") or "") or L.PREVIEW_ALLY, kind)
+            ns.Who.Sample(p.who, kind == "you" and (UnitName("player") or "") or L.PREVIEW_ALLY, kind, WHO_CLASS[p.row])
         else
             ns.Who.Clear(p.who)
         end
