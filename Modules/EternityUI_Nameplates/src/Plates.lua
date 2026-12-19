@@ -105,6 +105,48 @@ function Plates.Detach(unit)
     end
 end
 
+-- Other names a nameplate's mob can go by. Forever may hide the threat numbers asked through
+-- a nameplate yet show them through your target, focus or a group member's target, so those
+-- are asked first.
+local aliasesAt, aliases = nil, {}
+
+local function aliasCandidates()
+    local list = { "target", "focus", "pettarget" }
+    if IsInRaid() then
+        for i = 1, GetNumGroupMembers() do
+            list[#list + 1] = "raid" .. i .. "target"
+        end
+    else
+        for i = 1, GetNumSubgroupMembers() do
+            list[#list + 1] = "party" .. i .. "target"
+        end
+    end
+    return list
+end
+
+--- Works the aliases out again: someone's target changed.
+function Plates.ForgetAliases()
+    aliasesAt = nil
+end
+
+--- The best name to ask the threat of a marker's mob by: an alias if it has one, else its
+--- nameplate unit. The aliases are worked out once a frame.
+---@param marker table
+---@return string
+function Plates.ReadUnit(marker)
+    local now = GetTime()
+    if aliasesAt ~= now then
+        aliasesAt, aliases = now, {}
+        for _, token in ipairs(aliasCandidates()) do
+            local plate = UnitExists(token) and C_NamePlate.GetNamePlateForUnit(token)
+            if plate and not aliases[plate] then
+                aliases[plate] = token
+            end
+        end
+    end
+    return (marker.plate and aliases[marker.plate]) or marker.unit
+end
+
 --- Shows the threat on one plate's marker. tank and solo come from the options.
 ---@param marker table
 ---@param tank boolean
@@ -116,7 +158,7 @@ function Plates.Update(marker, tank, solo)
         Marker.Clear(marker)
         return
     end
-    local found, status, percent, value, gap, lead = Threat.Read(unit, tank)
+    local found, status, percent, value, gap, lead = Threat.Read(Plates.ReadUnit(marker), tank)
     if not found then
         Marker.Clear(marker)
         return

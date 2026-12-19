@@ -28,6 +28,28 @@ function Probe.Summary()
     reset()
 end
 
+--- Prints whether the game hides the threat numbers asked through the target and through its
+--- nameplate.
+function Probe.Hidden()
+    local secrets = _G.C_Secrets
+    if not (secrets and secrets.ShouldUnitThreatValuesBeSecret) then
+        return
+    end
+    local plate = C_NamePlate.GetNamePlateForUnit("target")
+    local token = plate and plate.namePlateUnitToken
+    local function word(mob)
+        if not mob then
+            return "-"
+        end
+        local ok, hidden = pcall(secrets.ShouldUnitThreatValuesBeSecret, "player", mob)
+        if not ok or EternityUI.Secret.Is(hidden) then
+            return "?"
+        end
+        return hidden and L.YES or L.NO
+    end
+    Probe.print(L.PROBE_HIDDEN:format(word("target"), word(token)))
+end
+
 --- Turns the log on or off; off prints the summary.
 function Probe.Toggle()
     Probe.on = not Probe.on
@@ -58,6 +80,7 @@ function Probe.Note(event, unit)
         Probe.print(L.PROBE_GAP:format(event, gap))
     else
         Probe.print(L.PROBE_FIRST:format(event))
+        Probe.Hidden()
     end
 end
 

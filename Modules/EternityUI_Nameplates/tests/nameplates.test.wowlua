@@ -694,3 +694,16 @@ local function gapToNext()
     realThreat()
     mob:despawn()
 end
+
+@test("the threat of a nameplate's mob is asked through the target when it's the target")
+local function readThroughTarget()
+    local mob = enemy()
+    local m = plateMarker(mob)
+    expect(module().Plates.ReadUnit(m)).toBe("target")
+    local other = mock.spawnUnit({ name = "Ogre", hostile = true })
+    mock.player:target(other)
+    module().Plates.ForgetAliases()
+    expect(module().Plates.ReadUnit(m)).toBe(mob:token())
+    other:despawn()
+    mob:despawn()
+end

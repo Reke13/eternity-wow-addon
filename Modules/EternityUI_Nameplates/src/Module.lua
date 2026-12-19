@@ -389,6 +389,7 @@ function Module:OnEnable()
     end)
     -- An enemy that changes target: its target name.
     E.Events.On("UNIT_TARGET", self, function(_, unit)
+        Plates.ForgetAliases()
         local marker = unit and Plates.byUnit[unit]
         if marker then
             ns.Who.Update(marker.who, unit)
@@ -402,8 +403,9 @@ function Module:OnEnable()
     end
     -- Eternity's target frame can start after this module: place the display again as targets
     -- change and once the world is in.
-    for _, event in ipairs({ "PLAYER_TARGET_CHANGED", "PLAYER_ENTERING_WORLD" }) do
+    for _, event in ipairs({ "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED", "PLAYER_ENTERING_WORLD" }) do
         E.Events.On(event, self, function()
+            Plates.ForgetAliases()
             if opt("target.anchor") == "unitframe" then
                 self:PlaceTarget()
             end

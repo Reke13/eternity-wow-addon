@@ -37,6 +37,9 @@ ns.L = EternityUI.NewLocale({
     PROBE_GAP = "Threat: %s +%.2f s",
     PROBE_SUMMARY = "Threat: %d updates from the game, every %.2f s on average (%.2f to %.2f s).",
     PROBE_NONE = "Threat: not enough updates from the game to measure.",
+    PROBE_HIDDEN = "Threat: numbers hidden through the target: %s; through its nameplate: %s.",
+    YES = "yes",
+    NO = "no",
 }, {
     MOVER = "Placas de nombre: amenaza de tu objetivo",
     TAB_THREAT = "Amenaza",
@@ -59,4 +62,7 @@ ns.L = EternityUI.NewLocale({
     PROBE_GAP = "Amenaza: %s +%.2f s",
     PROBE_SUMMARY = "Amenaza: %d avisos del juego, cada %.2f s de media (de %.2f a %.2f s).",
     PROBE_NONE = "Amenaza: no hay avisos suficientes del juego para medir.",
+    PROBE_HIDDEN = "Amenaza: números ocultos por el objetivo: %s; por su placa: %s.",
+    YES = "sí",
+    NO = "no",
 })
