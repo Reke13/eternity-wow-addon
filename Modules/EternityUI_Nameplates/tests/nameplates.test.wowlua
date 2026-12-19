@@ -426,7 +426,7 @@ local function preview()
     -- Row 1 as damage: Careful at 92%, on both looks.
     local blizzard, plater = frame.plates[1], frame.plates[2]
     expect(blizzard.marker.frame:IsShown()).toBe(true)
-    expect(blizzard.marker.text:GetText()).toBe("92%")
+    expect(blizzard.marker.text:GetText()).toBe("92% (-1.00K)")
     expect(plater.plater).toBe(true)
     expect(plater.marker.anchor == plater.bar).toBe(true)
     expect(same(textColor(plater.marker), color("colors.caution"))).toBe(true)
@@ -647,4 +647,50 @@ local function threatLog()
     Probe.Note("UNIT_THREAT_LIST_UPDATE", "target")
     expect(Probe.count).toBe(0)
     Probe.clock, Probe.print = clock, out
+end
+
+@test("the gap to the next shows next to the number, in points ahead (+) or behind (-)")
+local function gapToNext()
+    local Threat = module().Threat
+    expect(EternityUI.store:Get(NAME, "general.showGap")).toBe(true)
+    expect(Threat.FormatGap(1229)).toBe("+1.22K")
+    expect(Threat.FormatGap(-845)).toBe("-845")
+    local mob = enemy()
+    fakeThreat(3, 100, 10229)
+    local api = Threat.api
+    local others = api.others
+    -- One other of the group on the list, with 9000.
+    api.others = function()
+        return { "target" }
+    end
+    api.detailed = function(who: string)
+        if who == "player" then
+            return true, 3, 100, 100, 10229
+        end
+        return false, 1, 80, 80, 9000
+    end
+    set("general.number", "value")
+    module():UpdateAll()
+    local m = plateMarker(mob)
+    expect(m.text:GetText()).toBe("10.2K (+1.22K)")
+    -- Behind whoever has aggro.
+    api.detailed = function(who: string)
+        if who == "player" then
+            return false, 1, 90, 90, 9000
+        end
+        return true, 3, 100, 100, 10229
+    end
+    module():UpdateAll()
+    expect(m.text:GetText()).toBe("9.00K (-1.22K)")
+    -- Off: the number alone.
+    set("general.showGap", false)
+    module():UpdateAll()
+    expect(m.text:GetText()).toBe("9.00K")
+    -- Secret: no gap in points.
+    expect(Threat.Gap("target", mock.secret(5), true)).toBe(nil)
+    set("general.showGap", true)
+    set("general.number", "percent")
+    api.others = others
+    realThreat()
+    mob:despawn()
 end

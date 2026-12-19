@@ -135,6 +135,19 @@ ns.OptionsSchema = {
                     },
                 },
                 {
+                    id = "showGap",
+                    type = "toggle",
+                    default = true,
+                    label = {
+                        enUS = "Gap to the next",
+                        esES = "Diferencia con el siguiente",
+                    },
+                    description = {
+                        enUS = "Next to the number, the threat points you're ahead of the second (+) or behind whoever has aggro (-). In combat the game hides the points: then it shows the percent of the leader instead.",
+                        esES = "Junto al número, los puntos de amenaza que le sacas al segundo (+) o que te faltan para quien tiene el aggro (-). En combate el juego oculta los puntos: entonces sale el porcentaje respecto al líder.",
+                    },
+                },
+                {
                     id = "interval",
                     type = "range",
                     default = 0.25,

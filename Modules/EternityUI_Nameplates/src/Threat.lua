@@ -102,9 +102,10 @@ function Threat.Read(unit, tank)
     if not secret and status == nil then
         return false, nil, nil
     end
-    local _, _, percent, _, value = api.detailed("player", unit)
+    local tanking, _, percent, _, value = api.detailed("player", unit)
     if Secret.Is(percent) then
-        return true, status, percent, value
+        -- Secret: no subtracting, so the gap is the percent of the leader (or of the second).
+        return true, status, percent, value, nil, api.lead and api.lead("player", unit)
     end
     percent = type(percent) == "number" and percent or 0
     -- A tank holding aggro sees how far ahead of the second they are, as Blizzard's frames do.
@@ -114,7 +115,71 @@ function Threat.Read(unit, tank)
             percent = lead
         end
     end
-    return true, status, percent, value
+    return true, status, percent, value, Threat.Gap(unit, value, tanking)
+end
+
+--- The group's units that can be on a threat list, the player left out.
+---@return string[]
+local function others()
+    local list = {}
+    if IsInRaid() then
+        for i = 1, GetNumGroupMembers() do
+            list[#list + 1] = "raid" .. i
+            list[#list + 1] = "raidpet" .. i
+        end
+    else
+        for i = 1, GetNumSubgroupMembers() do
+            list[#list + 1] = "party" .. i
+            list[#list + 1] = "partypet" .. i
+        end
+    end
+    list[#list + 1] = "pet"
+    return list
+end
+Threat.api.others = others
+
+--- The gap in threat points to the next on unit's threat list: ahead of the second if the
+--- player has aggro (positive), behind the one who has it if not (negative). nil if the values
+--- are secret or nobody else of the group is on the list.
+---@param unit string
+---@param mine any the player's raw threat
+---@param tanking any
+---@return number?
+function Threat.Gap(unit, mine, tanking)
+    if type(mine) ~= "number" or Secret.Is(mine) or Secret.Is(tanking) then
+        return nil
+    end
+    local api = Threat.api
+    local best
+    for _, other in ipairs(api.others()) do
+        if UnitExists(other) then
+            local me = UnitIsUnit(other, "player")
+            if Secret.Is(me) then
+                return nil
+            end
+            if not me then
+                local _, _, _, _, raw = api.detailed(other, unit)
+                if Secret.Is(raw) then
+                    return nil
+                end
+                if type(raw) == "number" and (not best or raw > best) then
+                    best = raw
+                end
+            end
+        end
+    end
+    if not best then
+        return nil
+    end
+    -- Ahead of the second, or behind whoever has aggro: either way mine minus the best other.
+    return mine - best
+end
+
+--- The text of a gap: +1.22K ahead, -845 behind.
+---@param gap number
+---@return string
+function Threat.FormatGap(gap)
+    return (gap < 0 and "-" or "+") .. (Threat.FormatValue(math.abs(gap)) or "0")
 end
 
 --- The text of a threat value, shortened to 3 figures (see RULES): 845, 1.22K, 23.1K, 231K,

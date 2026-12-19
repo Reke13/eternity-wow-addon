@@ -103,6 +103,7 @@ local function plateLook(anchor, plater, platerColors)
         text = {
             show = opt("plates.showText"),
             number = opt("general.number"),
+            showGap = opt("general.showGap"),
             size = opt("plates.size"),
             font = opt("plates.font"),
             outline = opt("plates.outline"),
@@ -211,6 +212,7 @@ function Module.StyleDisplay(t, tank)
         text = {
             show = opt("target.showText"),
             number = opt("general.number"),
+            showGap = opt("general.showGap"),
             size = opt("target.size"),
             font = opt("target.font"),
             outline = opt("target.outline"),
@@ -228,8 +230,8 @@ end
 ---@param status any
 ---@param percent any
 ---@param value any
-function Module.ShowDisplay(t, status, percent, value)
-    Marker.Set(t.marker, status, percent, value)
+function Module.ShowDisplay(t, status, percent, value, gap, lead)
+    Marker.Set(t.marker, status, percent, value, gap, lead)
     -- The quiet "all well" status hides the marker; the display goes with it.
     if not t.marker.frame:IsShown() then
         t.holder:Hide()
@@ -306,7 +308,7 @@ function Module:UpdateTarget()
         return
     end
     if self.previewing then
-        Module.ShowDisplay(t, 1, 85, 12500)
+        Module.ShowDisplay(t, 1, 85, 12500, -2200)
         return
     end
     local unit = "target"
@@ -314,12 +316,12 @@ function Module:UpdateTarget()
         t.holder:Hide()
         return
     end
-    local found, status, percent, value = Threat.Read(unit, self.tank)
+    local found, status, percent, value, gap, lead = Threat.Read(unit, self.tank)
     if not found then
         t.holder:Hide()
         return
     end
-    Module.ShowDisplay(t, status, percent, value)
+    Module.ShowDisplay(t, status, percent, value, gap, lead)
 end
 
 -- Updates ------------------------------------------------------------------------------------

@@ -136,6 +136,7 @@ function Marker.Layout(m, look)
     local icon = look.icon
     m.showText = t.show and true or false
     m.showValue = t.number == "value"
+    m.showGap = t.showGap and true or false
     local text = m.text
     text:ClearAllPoints()
     text:SetFont(Marker.FontFile(t.font), t.size or 10, Marker.Flags(t.outline))
@@ -281,7 +282,9 @@ end
 ---@param status any
 ---@param percent any
 ---@param value any
-function Marker.Set(m, status, percent, value)
+---@param gap number? threat points ahead of the next (behind if negative), when readable
+---@param lead any percent of the leader or the second, shown instead while secret
+function Marker.Set(m, status, percent, value, gap, lead)
     local plain = not Secret.Is(status)
     if plain and m.quiet[status] then
         m.frame:Hide()
@@ -295,8 +298,16 @@ function Marker.Set(m, status, percent, value)
         end
     end
     if m.showText then
-        local shown = m.showValue and ns.Threat.FormatValue(value)
-        if shown then
+        local Threat = ns.Threat
+        local shown = m.showValue and Threat.FormatValue(value)
+        if m.showGap and type(gap) == "number" then
+            m.text:SetText((shown or ("%.0f%%"):format(percent)) .. " (" .. Threat.FormatGap(gap) .. ")")
+        elseif m.showGap and lead ~= nil and shown then
+            -- Secret in combat: the percent of the leader (or of the second), drawn by the game.
+            if not pcall(m.text.SetFormattedText, m.text, "%s (%.0f%%)", shown, lead) then
+                m.text:SetText(shown)
+            end
+        elseif shown then
             m.text:SetText(shown)
         else
             m.text:SetFormattedText("%.0f%%", percent)

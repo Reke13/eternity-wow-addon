@@ -23,8 +23,8 @@ local WHO_CLASS = { nil, "PRIEST", "MAGE" }
 
 -- Sample threat for each row: status, percent and raw value, by role.
 local SAMPLES = {
-    other = { { 1, 92, 11500 }, { 2, 100, 24800 }, { 3, 100, 31200 } },
-    tank = { { 3, 130, 40600 }, { 2, 100, 29000 }, { 0, 70, 17300 } },
+    other = { { 1, 92, 11500, -1000 }, { 2, 100, 24800, 600 }, { 3, 100, 31200, 8400 } },
+    tank = { { 3, 130, 40600, 9400 }, { 2, 100, 29000, 1100 }, { 0, 70, 17300, -7400 } },
 }
 Preview.SAMPLES = SAMPLES
 
@@ -168,14 +168,14 @@ function Preview.Draw(frame)
 
     local platesOn = opt("plates.enabled")
     for _, p in ipairs(frame.plates) do
-        local status, percent, value = samples[p.row][1], samples[p.row][2], samples[p.row][3]
+        local status, percent, value, gap = samples[p.row][1], samples[p.row][2], samples[p.row][3], samples[p.row][4]
         -- Plater paints the bar in its threat color; its colors stand in as ours here.
         local c = (p.plater and platerColors) and colors[status] or (p.plater and PLATER_HOSTILE or HOSTILE)
         p.bar:SetStatusBarColor(c[1], c[2], c[3], 1)
         Marker.Layout(p.marker, Module.PlateLook(p.bar, p.plater, platerColors))
         Module.Paint(p.marker, colors, quiet)
         if platesOn then
-            Marker.Set(p.marker, status, percent, value)
+            Marker.Set(p.marker, status, percent, value, gap)
         else
             Marker.Clear(p.marker)
         end
@@ -209,5 +209,5 @@ function Preview.Draw(frame)
         frame.hint:SetText(L.PREVIEW_FREE)
         frame.hint:Show()
     end
-    Module.ShowDisplay(display, samples[1][1], samples[1][2], samples[1][3])
+    Module.ShowDisplay(display, samples[1][1], samples[1][2], samples[1][3], samples[1][4])
 end

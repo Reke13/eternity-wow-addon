@@ -116,7 +116,7 @@ function Plates.Update(marker, tank, solo)
         Marker.Clear(marker)
         return
     end
-    local found, status, percent, value = Threat.Read(unit, tank)
+    local found, status, percent, value, gap, lead = Threat.Read(unit, tank)
     if not found then
         Marker.Clear(marker)
         return
@@ -124,7 +124,7 @@ function Plates.Update(marker, tank, solo)
     if Marker.Sunk(marker) then
         Marker.Raise(marker)
     end
-    Marker.Set(marker, status, percent, value)
+    Marker.Set(marker, status, percent, value, gap, lead)
 end
 
 --- Calls fn(marker) for every marker in use.
