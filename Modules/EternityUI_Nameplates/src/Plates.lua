@@ -106,23 +106,11 @@ function Plates.Detach(unit)
 end
 
 -- Other names a nameplate's mob can go by. Forever may hide the threat numbers asked through
--- a nameplate yet show them through your target, focus or a group member's target, so those
--- are asked first.
+-- a nameplate yet show them through your target or focus, so those are asked first. A group
+-- member's target can't be matched: GetNamePlateForUnit refuses party<n> and raid<n> tokens.
 local aliasesAt, aliases = nil, {}
 
-local function aliasCandidates()
-    local list = { "target", "focus", "pettarget" }
-    if IsInRaid() then
-        for i = 1, GetNumGroupMembers() do
-            list[#list + 1] = "raid" .. i .. "target"
-        end
-    else
-        for i = 1, GetNumSubgroupMembers() do
-            list[#list + 1] = "party" .. i .. "target"
-        end
-    end
-    return list
-end
+local CANDIDATES = { "target", "focus" }
 
 --- Works the aliases out again: someone's target changed.
 function Plates.ForgetAliases()
@@ -137,9 +125,12 @@ function Plates.ReadUnit(marker)
     local now = GetTime()
     if aliasesAt ~= now then
         aliasesAt, aliases = now, {}
-        for _, token in ipairs(aliasCandidates()) do
-            local plate = UnitExists(token) and C_NamePlate.GetNamePlateForUnit(token)
-            if plate and not aliases[plate] then
+        for _, token in ipairs(CANDIDATES) do
+            local ok, plate = false, nil
+            if UnitExists(token) then
+                ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, token)
+            end
+            if ok and plate and not aliases[plate] then
                 aliases[plate] = token
             end
         end
